@@ -1,0 +1,2466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0B5D3B">
+<title>ShopBill ERP</title>
+<style>
+  :root{
+    --ink:#111111; --brand:#0B5D3B; --brand-dark:#084029; --muted:#6B6B6B;
+    --line:#DDDDD8; --paper:#F7F7F5; --white:#FFFFFF; --danger:#B3261E; --soft:#EAF3EE;
+    --radius:12px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+    font-size:15px;line-height:1.4;}
+  #app{max-width:520px;margin:0 auto;min-height:100vh;background:var(--paper);
+    display:flex;flex-direction:column;position:relative;}
+  @media(min-width:560px){ #app{box-shadow:0 0 40px rgba(0,0,0,.08);} }
+  .topbar{background:var(--brand);color:#fff;display:flex;align-items:center;gap:6px;
+    padding:12px 12px;position:sticky;top:0;z-index:20;}
+  .topbar h1{font-size:17px;margin:0;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .topbar .tb-btn{background:none;border:0;color:#fff;font-size:15px;padding:4px 8px;cursor:pointer;border-radius:6px;}
+  .topbar .tb-btn:active{background:rgba(255,255,255,.15);}
+  .body{padding:14px 16px 32px;flex:1;}
+  .card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:10px;}
+  .card.tap{cursor:pointer;}
+  .card.tap:active{background:#FCFCFB;}
+  .card.sel{border:2px solid var(--brand);background:var(--soft);}
+  h2.sec{font-size:15px;margin:16px 0 8px;font-weight:600;}
+  h2.sec:first-child{margin-top:0;}
+  .muted{color:var(--muted);font-size:12px;}
+  .small{font-size:12px;}
+  .bold{font-weight:600;}
+  .big{font-size:26px;font-weight:600;}
+  label.f{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;}
+  input[type=text],input[type=number],input[type=tel],input[type=password],select,textarea{
+    width:100%;padding:11px 12px;font-size:15px;color:var(--ink);background:#fff;
+    border:1px solid var(--line);border-radius:8px;font-family:inherit;outline:none;}
+  input:focus,select:focus,textarea:focus{border-color:var(--brand);}
+  textarea{min-height:64px;resize:vertical;}
+  .btn{display:flex;align-items:center;justify-content:center;width:100%;padding:13px 16px;
+    border-radius:10px;border:1px solid var(--soft);background:var(--soft);color:var(--brand);
+    font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;margin-top:8px;}
+  .btn:active{opacity:.85;}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;}
+  .btn.ghost{background:#fff;border-color:var(--line);color:var(--ink);}
+  .btn.danger{background:#FDECEA;border-color:#FDECEA;color:var(--danger);}
+  .btn.sm{padding:8px 12px;font-size:13px;width:auto;margin:0;}
+  .row{display:flex;gap:8px;align-items:center;}
+  .row>*{flex:1;min-width:0;}
+  .row.tight>*{flex:0 0 auto;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .pill{display:inline-block;background:var(--soft);color:var(--brand);font-size:11px;
+    font-weight:600;padding:4px 10px;border-radius:20px;margin-right:6px;}
+  .kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:14px;}
+  .kv .k{color:var(--muted);}
+  .kv .v{text-align:right;}
+  hr.sep{border:0;border-top:1px solid var(--line);margin:8px 0;}
+  .suggest{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+    margin-bottom:6px;cursor:pointer;}
+  .suggest:active{background:var(--soft);}
+  .cartline{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;}
+  .qtybtn{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:#fff;
+    font-size:18px;color:var(--brand);cursor:pointer;}
+  .qtyrow{display:flex;gap:8px;align-items:center;margin-top:8px;}
+  .qtyrow .qtybtn{flex:0 0 auto;}
+  .qtyrow .qtyval{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;font-size:13px;padding:8px;cursor:pointer;}
+  .tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 14px;cursor:pointer;}
+  .tile:active{background:var(--soft);}
+  .tile .t{font-size:16px;font-weight:600;}
+  .tile .s{font-size:11px;color:var(--muted);margin-top:2px;}
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;padding:4px 2px;border-bottom:1px solid var(--line);}
+  td{padding:5px 2px;border-bottom:1px solid #F0F0EE;vertical-align:top;}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;
+    justify-content:center;z-index:60;}
+  .sheet{background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px 16px 24px;
+    max-height:88vh;overflow:auto;}
+  .sheet h3{margin:0 0 10px;font-size:17px;}
+  .step{font-size:12px;color:var(--muted);margin-bottom:6px;}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--brand);margin-right:6px;}
+  .empty{color:var(--muted);font-size:13px;padding:8px 0;}
+  .logo-slot{width:96px;height:96px;border:1px dashed var(--line);border-radius:12px;
+    display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px;
+    text-align:center;margin:0 auto;cursor:pointer;overflow:hidden;background:#fff;}
+  .logo-slot img{width:100%;height:100%;object-fit:cover;}
+  .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;}
+  .key{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 0;font-size:20px;
+    text-align:center;cursor:pointer;user-select:none;}
+  .key:active{background:var(--soft);}
+  .pinDots{display:flex;gap:10px;justify-content:center;margin:16px 0 4px;}
+  .pinDot{width:14px;height:14px;border-radius:50%;border:1px solid var(--brand);}
+  .pinDot.on{background:var(--brand);}
+  video{width:100%;border-radius:12px;background:#000;}
+  .banner{background:#FDECEA;color:var(--danger);border-radius:10px;padding:10px 12px;font-size:12px;margin-bottom:10px;}
+  .ok{background:var(--soft);color:var(--brand);border-radius:10px;padding:10px 12px;font-size:12px;margin-bottom:10px;}
+  .chk{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:14px;}
+  .chk input{width:20px;height:20px;flex:0 0 auto;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+/* ------------------------------- utilities -------------------------------- */
+const Money = {
+  r2: v => Math.round((Number(v) + Number.EPSILON) * 100) / 100,
+  roundRupee: v => Math.round(Number(v)),
+  group(d) {
+    if (d.length <= 3) return d;
+    const last3 = d.slice(-3);
+    let rest = d.slice(0, -3);
+    const parts = [];
+    while (rest.length > 2) { parts.unshift(rest.slice(-2)); rest = rest.slice(0, -2); }
+    if (rest.length) parts.unshift(rest);
+    return parts.join(',') + ',' + last3;
+  },
+  fmt(v) {
+    const neg = Number(v) < 0;
+    const a = Math.abs(this.r2(v));
+    const whole = Math.floor(a);
+    const paise = Math.round((a - whole) * 100);
+    const s = this.group(String(whole)) + '.' + String(paise).padStart(2, '0');
+    return neg ? '-' + s : s;
+  },
+  qty(v) {
+    const n = Number(v);
+    if (Math.abs(n - Math.round(n)) < 0.0001) return String(Math.round(n));
+    let s = n.toFixed(3);
+    while (s.endsWith('0')) s = s.slice(0, -1);
+    if (s.endsWith('.')) s = s.slice(0, -1);
+    return s;
+  },
+  ONES: ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'],
+  TENS: ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'],
+  below100(n) {
+    if (n < 20) return this.ONES[n];
+    if (n % 10 === 0) return this.TENS[n / 10];
+    return this.TENS[Math.floor(n / 10)] + ' ' + this.ONES[n % 10];
+  },
+  below1000(n) {
+    const h = Math.floor(n / 100), r = n % 100;
+    let s = '';
+    if (h > 0) s += this.ONES[h] + ' Hundred';
+    if (r > 0) s += (s ? ' ' : '') + this.below100(r);
+    return s;
+  },
+  words(amount) {
+    const a = this.r2(Math.abs(amount));
+    let whole = Math.floor(a);
+    const paise = Math.round((a - whole) * 100);
+    const sb = [];
+    const crore = Math.floor(whole / 10000000); whole %= 10000000;
+    const lakh = Math.floor(whole / 100000); whole %= 100000;
+    const thousand = Math.floor(whole / 1000); whole %= 1000;
+    if (crore > 0) sb.push(this.below1000(crore) + ' Crore');
+    if (lakh > 0) sb.push(this.below1000(lakh) + ' Lakh');
+    if (thousand > 0) sb.push(this.below1000(thousand) + ' Thousand');
+    if (whole > 0) sb.push(this.below1000(whole));
+    let s = sb.join(' ').replace(/\s+/g, ' ').trim() || 'Zero';
+    s = 'Rupees ' + s;
+    if (paise > 0) s += ' and ' + this.below100(paise) + ' Paise';
+    return s + ' Only';
+  }
+};
+
+const Catalog = {
+  UNITS: [
+    ['pcs', 'pcs', false], ['kg', 'kg', true], ['g', 'g', true], ['litre', 'litre', true],
+    ['ml', 'ml', true], ['mtr', 'mtr', true], ['sqft', 'sqft', true], ['box', 'box', false],
+    ['dozen', 'dozen', true], ['packet', 'packet', false], ['bag', 'bag', false],
+    ['bundle', 'bundle', false], ['plate', 'plate', false], ['cup', 'cup', false],
+    ['strip', 'strip', false], ['bottle', 'bottle', false], ['service', 'service', false]
+  ],
+  unitLabel(c) { const u = this.UNITS.find(x => x[0] === c); return u ? u[1] : c; },
+  isDecimal(c) { const u = this.UNITS.find(x => x[0] === c); return u ? u[2] : false; },
+  TAX: [0, 5, 12, 18, 28],
+  PRESETS: [
+    { name: 'Mobile & Electronics', units: ['pcs'], cats: ['Mobiles', 'Accessories', 'Spares', 'Service'], serial: true },
+    { name: 'Grocery / Kirana', units: ['pcs', 'kg', 'g', 'litre', 'ml', 'packet', 'dozen', 'bag'], cats: ['Staples', 'Oil & Ghee', 'Dairy', 'Snacks', 'Beverages', 'Household'] },
+    { name: 'Vegetable & Fruits', units: ['kg', 'g', 'dozen', 'pcs', 'bundle'], cats: ['Vegetables', 'Fruits', 'Leafy', 'Exotic'] },
+    { name: 'Chaat / Food Counter', units: ['plate', 'cup', 'pcs', 'service'], cats: ['Chaat', 'Snacks', 'Beverages', 'Sweets'] },
+    { name: 'Hardware', units: ['pcs', 'kg', 'mtr', 'sqft', 'box', 'bundle', 'bag'], cats: ['Tools', 'Fittings', 'Paints', 'Electrical', 'Plumbing'] },
+    { name: 'Pharmacy', units: ['strip', 'bottle', 'pcs', 'box'], cats: ['Tablets', 'Syrups', 'Ointments', 'Surgical'] },
+    { name: 'Apparel', units: ['pcs', 'dozen', 'bundle'], cats: ['Men', 'Women', 'Kids', 'Accessories'] },
+    { name: 'General / Variety', units: ['pcs', 'kg', 'litre', 'packet', 'box', 'dozen'], cats: ['General', 'Fancy', 'Stationery', 'Gifts'] }
+  ]
+};
+
+
+/* ------------------------------ shared helpers ---------------------------- */
+function blankShop() {
+  return {
+    name: '', addr1: '', addr2: '', city: '', state: '', pincode: '', phone: '', email: '',
+    gstin: '', logo: '', businessType: '', taxMode: 'GST', jurisdiction: '',
+    declaration: 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
+    footerNote: 'Computer generated invoice.',
+    invoicePrefix: '', invoiceTemplate: '{PREFIX}/{YYYY}/{SEQ}', nextNumber: 1,
+    noteDefault: 'Cash', termsDefault: 'Cash', rateIncludesTax: false,
+    showHsn: true, showLogo: true, enabledUnits: ['pcs', 'kg', 'g', 'litre', 'ml', 'packet', 'box', 'dozen']
+  };
+}
+
+function invoiceNumber() {
+  const p = DB.shop, d = new Date();
+  const yyyy = String(d.getFullYear()), yy = yyyy.slice(2);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const fyStart = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
+  const fy = String(fyStart).slice(2) + '-' + String(fyStart + 1).slice(2);
+  return (p.invoiceTemplate || '{PREFIX}/{YYYY}/{SEQ}')
+    .replace('{PREFIX}', p.invoicePrefix || 'INV')
+    .replace('{YYYY}', yyyy).replace('{YY}', yy).replace('{MM}', mm)
+    .replace('{FY}', fy).replace('{SEQ}', String(p.nextNumber || 1).padStart(3, '0'));
+}
+
+function fmtDate(ts) {
+  const d = new Date(ts);
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return d.getDate() + '-' + m[d.getMonth()] + '-' + d.getFullYear();
+}
+function fmtDateTime(ts) {
+  const d = new Date(ts);
+  return fmtDate(ts) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function dayStart(d) { const x = new Date(d || Date.now()); x.setHours(0, 0, 0, 0); return x.getTime(); }
+function dayEnd(d) { const x = new Date(d || Date.now()); x.setHours(23, 59, 59, 999); return x.getTime(); }
+
+/* --------------------------- encrypted storage ---------------------------- */
+const META_KEY = 'shopbill.meta.v2';
+const DATA_KEY = 'shopbill.data.v2';
+const LEGACY_KEY = 'shopbill.erp.v1';
+const KDF_ITER = 210000;
+
+const SEC = {
+  dataKey: null,          // AES-GCM CryptoKey, only in memory while unlocked
+  dataKeyRaw: null,       // the same key as bytes, needed to add or re-PIN users
+  meta: null,
+  fails: 0,
+  lockUntil: 0,
+  lockAfterMs: 3 * 60 * 1000,
+  last: Date.now(),
+  hiddenAt: 0
+};
+
+let DB = blankDB();
+let LEGACY_JSON = null;
+
+function blankDB() {
+  return {
+    shop: blankShop(), users: [], categories: [], items: [],
+    invoices: [], moves: [], purchases: [], seq: { item: 1, cat: 1, user: 1, inv: 1 }
+  };
+}
+
+/* ---------- encoding helpers ---------- */
+function b64(buf) {
+  const b = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return btoa(s);
+}
+function unb64(str) {
+  const bin = atob(str);
+  const a = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return a;
+}
+function randB64(n) {
+  const a = new Uint8Array(n);
+  crypto.getRandomValues(a);
+  return b64(a);
+}
+
+/* ---------- key handling ---------- */
+function cryptoAvailable() {
+  return !!(window.crypto && window.crypto.subtle && window.crypto.getRandomValues);
+}
+
+async function deriveKey(secret, saltB64) {
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: unb64(saltB64), iterations: KDF_ITER, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+async function wrapDataKey(rawBytes, kek) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, kek, rawBytes);
+  return { iv: b64(iv), ct: b64(ct) };
+}
+
+async function unwrapDataKey(kek, ivB64, ctB64) {
+  const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(ivB64) }, kek, unb64(ctB64));
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+/* the same unwrap, but returning the raw bytes so a new user's PIN can wrap them */
+async function unwrapRaw(kek, ivB64, ctB64) {
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(ivB64) }, kek, unb64(ctB64)));
+}
+async function importDataKey(raw) {
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+async function sealJson(key, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(text));
+  return { iv: b64(iv), ct: b64(ct) };
+}
+async function openJson(key, payload) {
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(payload.iv) }, key, unb64(payload.ct));
+  return new TextDecoder().decode(pt);
+}
+
+/* ---------- meta (profiles live here, data does not) ---------- */
+function loadMeta() {
+  try { return JSON.parse(localStorage.getItem(META_KEY) || 'null'); } catch (e) { return null; }
+}
+function saveMeta(m) { localStorage.setItem(META_KEY, JSON.stringify(m)); }
+
+/* ---------- saving ---------- */
+let saveChain = Promise.resolve();
+function saveDB() {
+  if (!SEC.dataKey) return;
+  const snapshot = JSON.stringify(DB);
+  saveChain = saveChain.then(async () => {
+    try {
+      const sealed = await sealJson(SEC.dataKey, snapshot);
+      localStorage.setItem(DATA_KEY, JSON.stringify(sealed));
+    } catch (e) { console.warn('save failed', e); }
+  });
+}
+
+/* ---------- session ---------- */
+async function unlockAs(userId, pin) {
+  const meta = loadMeta();
+  if (!meta) throw new Error('no profiles');
+  const u = meta.users.find(x => x.id === userId);
+  if (!u) throw new Error('unknown profile');
+  const kek = await deriveKey(pin, u.salt);
+  const keyBytes = await unwrapRaw(kek, u.iv, u.ct);   // throws if the PIN is wrong
+  const dk = await importDataKey(keyBytes);
+  const raw = localStorage.getItem(DATA_KEY);
+  const data = raw ? JSON.parse(await openJson(dk, JSON.parse(raw))) : blankDB();
+  DB = Object.assign(blankDB(), data);
+  DB.shop = Object.assign(blankShop(), data.shop || {});
+  DB.users = meta.users.filter(x => x.role !== 'RECOVERY').map(x => ({ id: x.id, name: x.name, role: x.role }));
+  SEC.dataKey = dk;
+  SEC.dataKeyRaw = keyBytes;
+  SEC.meta = meta;
+  SEC.last = Date.now();
+  UI.session = { role: u.role, user: u.name };
+}
+
+function lockNow() {
+  SEC.dataKey = null;
+  SEC.dataKeyRaw = null;
+  DB = blankDB();
+  UI.cart = [];
+  UI.search = '';
+  UI.customer = { name: '', phone: '', gstin: '' };
+  UI.lockUser = null;
+  UI.pinBuf = '';
+  UI.view = 'lock';
+  render();
+}
+
+async function verifyUserPin(userId, pin) {
+  const meta = SEC.meta || loadMeta();
+  if (!meta) return false;
+  const u = meta.users.find(x => x.id === userId);
+  if (!u) return false;
+  try {
+    await unwrapRaw(await deriveKey(pin, u.salt), u.iv, u.ct);
+    return true;
+  } catch (e) { return false; }
+}
+
+async function addProfile(name, role, pin) {
+  const meta = SEC.meta || loadMeta();
+  if (!SEC.dataKeyRaw) throw new Error('Unlock again, then add the user');
+  const raw = SEC.dataKeyRaw;
+  const salt = randB64(16);
+  const wrapped = await wrapDataKey(raw, await deriveKey(pin, salt));
+  const id = 'u' + Date.now() + Math.floor(Math.random() * 1000);
+  meta.users.push({ id: id, name: name, role: role, salt: salt, iv: wrapped.iv, ct: wrapped.ct });
+  saveMeta(meta);
+  SEC.meta = meta;
+  DB.users = meta.users.filter(x => x.role !== 'RECOVERY').map(x => ({ id: x.id, name: x.name, role: x.role }));
+  saveDB();
+  return id;
+}
+
+async function rewrapPin(userId, newPin) {
+  const meta = SEC.meta || loadMeta();
+  const u = meta.users.find(x => x.id === userId);
+  if (!u) return false;
+  if (!SEC.dataKeyRaw) throw new Error('Unlock again, then change the PIN');
+  const raw = SEC.dataKeyRaw;
+  u.salt = randB64(16);
+  const wrapped = await wrapDataKey(raw, await deriveKey(newPin, u.salt));
+  u.iv = wrapped.iv; u.ct = wrapped.ct;
+  saveMeta(meta);
+  SEC.meta = meta;
+  return true;
+}
+
+function removeProfile(userId) {
+  const meta = SEC.meta || loadMeta();
+  meta.users = meta.users.filter(u => u.id !== userId);
+  saveMeta(meta);
+  SEC.meta = meta;
+  DB.users = meta.users.filter(x => x.role !== 'RECOVERY').map(x => ({ id: x.id, name: x.name, role: x.role }));
+  saveDB();
+}
+
+function newRecoveryCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(20);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < 20; i++) {
+    out += alphabet[bytes[i] % alphabet.length];
+    if ((i + 1) % 5 === 0 && i < 19) out += '-';
+  }
+  return out;
+}
+
+/* ---------- legacy plaintext migration ---------- */
+function checkLegacy() {
+  try {
+    const raw = localStorage.getItem(LEGACY_KEY);
+    if (raw && !loadMeta()) { LEGACY_JSON = raw; return true; }
+  } catch (e) { }
+  return false;
+}
+function clearLegacy() {
+  try { localStorage.removeItem(LEGACY_KEY); } catch (e) { }
+  LEGACY_JSON = null;
+}
+
+/* ------------------------------ app shell --------------------------------- */
+const UI = {
+  view: '', params: {}, cart: [], search: '',
+  customer: { name: '', phone: '', gstin: '' }, payment: 'Cash',
+  session: { role: 'OWNER', user: 'Owner' },
+  lockUser: null, pinBuf: '', pinBusy: false, pinMsg: '',
+  range: { from: 0, to: 0, label: 'Today' },
+  scanTarget: null
+};
+let SETUP = null;
+
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function money(v) { return '\u20B9' + Money.fmt(v); }
+function num(v) {
+  const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, ''));
+  return isNaN(n) ? 0 : n;
+}
+function val(id) { const e = $(id); return e ? e.value : ''; }
+function chk(id) { const e = $(id); return e ? !!e.checked : false; }
+
+function toast(msg) {
+  let t = $('toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast';
+    t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:34px;background:#111;color:#fff;' +
+      'padding:10px 16px;border-radius:20px;font-size:13px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none;max-width:80%;text-align:center';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.opacity = 1;
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.style.opacity = 0; }, 2200);
+}
+
+function modal(title, bodyHtml, buttons) {
+  closeModal();
+  const wrap = document.createElement('div');
+  wrap.className = 'overlay';
+  wrap.id = 'overlay';
+  wrap.innerHTML = '<div class="sheet"><h3>' + esc(title) + '</h3><div id="modalBody">' + bodyHtml + '</div>' +
+    '<div id="modalActions"></div></div>';
+  document.body.appendChild(wrap);
+  const act = $('modalActions');
+  (buttons || []).forEach(b => {
+    const btn = document.createElement('button');
+    btn.className = 'btn ' + (b.cls || 'ghost');
+    btn.textContent = b.label;
+    btn.onclick = () => { if (b.fn) b.fn(); };
+    act.appendChild(btn);
+  });
+  const close = document.createElement('button');
+  close.className = 'btn ghost';
+  close.textContent = 'Close';
+  close.onclick = closeModal;
+  act.appendChild(close);
+}
+function closeModal() { const o = $('overlay'); if (o) o.remove(); }
+
+function go(view, params) {
+  UI.view = view;
+  UI.params = params || {};
+  closeModal();
+  render();
+  window.scrollTo(0, 0);
+}
+
+const TITLES = {
+  setup: 'Shop setup', lock: 'Unlock', home: 'Home', billing: 'New bill', items: 'Items',
+  item: 'Item', stock: 'Stock', reports: 'Reports', invoices: 'Invoices', settings: 'Settings'
+};
+
+function render() {
+  const app = $('app');
+  const v = UI.view;
+  let title = TITLES[v] || 'ShopBill ERP';
+  if (v === 'home') title = DB.shop.name || 'ShopBill ERP';
+  if (v === 'item') title = UI.params.id ? 'Edit item' : 'New item';
+  const back = !['home', 'setup', 'lock'].includes(v);
+  let bar = '<div class="topbar">';
+  if (back) bar += '<button class="tb-btn" onclick="backNav()">\u2190</button>';
+  bar += '<h1>' + esc(title) + '</h1>';
+  if (v === 'home') bar += '<button class="tb-btn" onclick="lockNow()">LOCK</button>';
+  bar += '</div>';
+  app.innerHTML = bar + '<div class="body" id="bodyEl">' + screenHtml(v) + '</div>';
+  if (v === 'lock') renderLockBody();
+  if (v === 'billing') { const s = $('billSearch'); if (s) s.value = UI.search; }
+}
+
+function backNav() {
+  if (UI.view === 'item') { go('items'); return; }
+  if (UI.view === 'billing') { go('home'); return; }
+  go('home');
+}
+
+function screenHtml(v) {
+  switch (v) {
+    case 'setup': return setupHtml();
+    case 'lock': return '<div id="lockBody"></div>';
+    case 'home': return homeHtml();
+    case 'billing': return billingHtml();
+    case 'items': return itemsHtml();
+    case 'item': return itemFormHtml();
+    case 'stock': return stockHtml();
+    case 'reports': return reportsHtml();
+    case 'invoices': return invoicesHtml();
+    case 'settings': return settingsHtml();
+    default: return '<div class="empty">Unknown screen</div>';
+  }
+}
+
+/* ------------------------------- setup ------------------------------------ */
+function startSetup() {
+  SETUP = {
+    step: 0, businessType: '', units: ['pcs', 'kg', 'g', 'litre', 'ml', 'packet', 'box', 'dozen'],
+    logo: '', draft: blankShop()
+  };
+  go('setup');
+}
+
+function setupHtml() {
+  if (!SETUP) startSetup();
+  const s = SETUP;
+  let h = '<div class="step">Step ' + (s.step + 1) + ' of 5</div>';
+  if (s.step === 0 && LEGACY_JSON) {
+    h += '<div class="ok">Your earlier data from this browser was found. It will be carried over and encrypted with your new PIN.</div>';
+  }
+  if (s.step === 0) {
+    h += '<h2 class="sec">What kind of shop is this?</h2><div class="muted" style="margin-bottom:12px">This only decides default units and categories. Everything can be changed later.</div>';
+    Catalog.PRESETS.forEach((p, i) => {
+      const sel = s.businessType === p.name;
+      h += '<div class="card tap' + (sel ? ' sel' : '') + '" onclick="setupType(' + i + ')">' +
+        '<div class="bold">' + esc(p.name) + '</div>' +
+        '<div class="muted">Units: ' + esc(p.units.join(', ')) + '</div></div>';
+    });
+    h += '<button class="btn primary" onclick="setupNext()">Next</button>';
+  } else if (s.step === 1) {
+    const d = s.draft;
+    h += '<h2 class="sec">Shop identity</h2><div class="muted" style="margin-bottom:8px">This prints on the top-left of every invoice.</div>';
+    h += '<label class="f">Shop name *</label><input type="text" id="sName" value="' + esc(d.name) + '">';
+    h += '<label class="f">Address line 1</label><input type="text" id="sAddr1" value="' + esc(d.addr1) + '">';
+    h += '<label class="f">Address line 2</label><input type="text" id="sAddr2" value="' + esc(d.addr2) + '">';
+    h += '<div class="row"><div><label class="f">City</label><input type="text" id="sCity" value="' + esc(d.city) + '"></div>' +
+      '<div><label class="f">State</label><input type="text" id="sState" value="' + esc(d.state) + '"></div></div>';
+    h += '<div class="row"><div><label class="f">PIN code</label><input type="tel" inputmode="numeric" id="sPin" value="' + esc(d.pincode) + '"></div>' +
+      '<div><label class="f">Phone</label><input type="tel" id="sPhone" value="' + esc(d.phone) + '"></div></div>';
+    h += '<label class="f">Email</label><input type="text" id="sEmail" value="' + esc(d.email) + '">';
+    h += '<label class="f">GSTIN (leave blank if not registered)</label><input type="text" id="sGstin" value="' + esc(d.gstin) + '">';
+    h += '<label class="f">Logo (optional, square)</label><div class="logo-slot" onclick="pickLogo()">' +
+      (s.logo ? '<img src="' + s.logo + '">' : 'Tap to<br>choose logo') + '</div>' +
+      '<input type="file" id="logoFile" accept="image/*" class="hidden" onchange="logoChosen(this)">';
+    h += '<button class="btn primary" onclick="setupNext()">Next</button><button class="btn ghost" onclick="setupBack()">Back</button>';
+  } else if (s.step === 2) {
+    const d = s.draft;
+    h += '<h2 class="sec">Tax & invoice settings</h2>';
+    h += '<label class="f">Tax mode</label><select id="sTaxMode">' +
+      '<option value="GST"' + (d.taxMode === 'GST' ? ' selected' : '') + '>GST invoice</option>' +
+      '<option value="NONGST"' + (d.taxMode === 'NONGST' ? ' selected' : '') + '>Non-GST simple bill</option></select>';
+    h += '<label class="f">Invoice number prefix</label><input type="text" id="sPrefix" value="' + esc(d.invoicePrefix || 'INV') + '">';
+    h += '<label class="f">Number format</label><input type="text" id="sTemplate" value="' + esc(d.invoiceTemplate) + '">' +
+      '<div class="muted">Tokens: {PREFIX} {YYYY} {YY} {MM} {FY} {SEQ}</div>';
+    h += '<label class="f">Next invoice number</label><input type="tel" inputmode="numeric" id="sNext" value="' + esc(d.nextNumber) + '">';
+    h += '<label class="f">Jurisdiction city</label><input type="text" id="sJuris" value="' + esc(d.jurisdiction) + '">';
+    h += '<label class="f">Declaration text</label><textarea id="sDecl">' + esc(d.declaration) + '</textarea>';
+    h += '<label class="f">Footer line</label><input type="text" id="sFooter" value="' + esc(d.footerNote) + '">';
+    h += '<div class="chk"><input type="checkbox" id="sIncl"' + (d.rateIncludesTax ? ' checked' : '') + '><label for="sIncl">Item rates include GST (back-calculate tax)</label></div>';
+    h += '<button class="btn primary" onclick="setupNext()">Next</button><button class="btn ghost" onclick="setupBack()">Back</button>';
+  } else if (s.step === 3) {
+    h += '<h2 class="sec">Units & categories</h2><div class="muted" style="margin-bottom:8px">Tick every unit your shop sells in. Decimal units allow 0.750 kg etc.</div>';
+    Catalog.UNITS.forEach(u => {
+      h += '<div class="chk"><input type="checkbox" data-unit="' + u[0] + '"' + (s.units.includes(u[0]) ? ' checked' : '') +
+        ' onchange="toggleUnit(\'' + u[0] + '\', this.checked)"><label>' + esc(u[1]) + (u[2] ? '  (decimal)' : '') + '</label></div>';
+    });
+    h += '<h2 class="sec">Categories</h2>';
+    if (!DB.categories.length) h += '<div class="empty">No categories yet.</div>';
+    DB.categories.forEach(c => {
+      h += '<div class="kv"><span class="k">' + esc(c.name) + '</span>' +
+        '<span class="v"><button class="btn sm danger" onclick="removeCategory(' + c.id + ')">remove</button></span></div>';
+    });
+    h += '<button class="btn ghost" onclick="addCategoryDialog()">+ Add category</button>';
+    h += '<button class="btn primary" onclick="setupNext()">Next</button><button class="btn ghost" onclick="setupBack()">Back</button>';
+  } else {
+    h += '<h2 class="sec">Owner profile & PIN</h2>';
+    h += '<div class="muted" style="margin-bottom:8px">Your PIN encrypts everything on this phone. It is never stored, so nobody \u2014 including this app \u2014 can read the data without it.</div>';
+    h += '<label class="f">Owner name</label><input type="text" id="sOwner" value="">';
+    h += '<label class="f">PIN (6 digits or more)</label><input type="tel" inputmode="numeric" id="sPin1" maxlength="12">';
+    h += '<label class="f">Confirm PIN</label><input type="tel" inputmode="numeric" id="sPin2" maxlength="12">';
+    if (!cryptoAvailable()) h += '<div class="banner">This browser cannot encrypt (no Web Crypto). Use Chrome, Edge or Firefox for a secure setup.</div>';
+    h += '<button class="btn primary" onclick="finishSetup()">Finish setup</button><button class="btn ghost" onclick="setupBack()">Back</button>';
+  }
+  return h;
+}
+
+function setupType(i) {
+  SETUP.businessType = Catalog.PRESETS[i].name;
+  SETUP.units = Catalog.PRESETS[i].units.slice();
+  render();
+}
+function toggleUnit(code, on) {
+  if (on) { if (!SETUP.units.includes(code)) SETUP.units.push(code); }
+  else SETUP.units = SETUP.units.filter(u => u !== code);
+}
+function setupBack() { SETUP.step = Math.max(0, SETUP.step - 1); render(); }
+
+function setupNext() {
+  const s = SETUP;
+  if (s.step === 0) { if (!s.businessType) s.businessType = 'General / Variety'; s.step = 1; }
+  else if (s.step === 1) {
+    s.draft.name = val('sName').trim();
+    s.draft.addr1 = val('sAddr1').trim();
+    s.draft.addr2 = val('sAddr2').trim();
+    s.draft.city = val('sCity').trim();
+    s.draft.state = val('sState').trim();
+    s.draft.pincode = val('sPin').trim();
+    s.draft.phone = val('sPhone').trim();
+    s.draft.email = val('sEmail').trim();
+    s.draft.gstin = val('sGstin').trim().toUpperCase();
+    s.draft.logo = s.logo;
+    if (!s.draft.name) { toast('Shop name is required'); return; }
+    s.step = 2;
+  } else if (s.step === 2) {
+    s.draft.taxMode = val('sTaxMode');
+    s.draft.invoicePrefix = val('sPrefix').trim();
+    s.draft.invoiceTemplate = val('sTemplate').trim() || '{PREFIX}/{YYYY}/{SEQ}';
+    s.draft.nextNumber = Math.max(1, Math.round(num(val('sNext'))));
+    s.draft.jurisdiction = val('sJuris').trim();
+    s.draft.declaration = val('sDecl').trim();
+    s.draft.footerNote = val('sFooter').trim();
+    s.draft.rateIncludesTax = chk('sIncl');
+    s.step = 3;
+  } else if (s.step === 3) {
+    s.draft.enabledUnits = s.units.length ? s.units.slice() : ['pcs'];
+    s.step = 4;
+  }
+  render();
+}
+
+async function finishSetup() {
+  const pin = val('sPin1');
+  if (pin.length < 6) { toast('Use at least 6 digits'); return; }
+  if (pin !== val('sPin2')) { toast('PINs do not match'); return; }
+  if (!cryptoAvailable()) { toast('This browser cannot encrypt data'); return; }
+  const s = SETUP;
+  s.draft.businessType = s.businessType;
+  s.draft.enabledUnits = s.units;
+
+  // build the starting database
+  let start = blankDB();
+  if (LEGACY_JSON) {
+    try {
+      const old = JSON.parse(LEGACY_JSON);
+      start = Object.assign(blankDB(), old);
+      start.shop = Object.assign(blankShop(), old.shop || {}, { name: s.draft.name });
+      start.seq = Object.assign({ item: 1, cat: 1, user: 1, inv: 1 }, old.seq || {});
+    } catch (e) { }
+  }
+  start.shop = Object.assign(blankShop(), start.shop, s.draft, {
+    businessType: s.businessType,
+    enabledUnits: s.units,
+    logo: s.logo || s.draft.logo || start.shop.logo,
+    nextNumber: s.draft.nextNumber || start.shop.nextNumber || 1
+  });
+  if (!start.categories.length) {
+    const preset = Catalog.PRESETS.find(p => p.name === s.businessType);
+    if (preset) preset.cats.forEach(c => start.categories.push({ id: nextId(start, 'cat'), name: c }));
+  }
+
+  const ownerName = val('sOwner').trim() || 'Owner';
+  const raw = crypto.getRandomValues(new Uint8Array(32));
+  const dataKey = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const salt = randB64(16);
+  const wrapped = await wrapDataKey(raw, await deriveKey(pin, salt));
+  const recovery = newRecoveryCode();
+  const rSalt = randB64(16);
+  const rWrapped = await wrapDataKey(raw, await deriveKey(recovery.replace(/-/g, ''), rSalt));
+
+  const meta = {
+    v: 2,
+    users: [{ id: 'u1', name: ownerName, role: 'OWNER', salt: salt, iv: wrapped.iv, ct: wrapped.ct }],
+    recovery: { salt: rSalt, iv: rWrapped.iv, ct: rWrapped.ct }
+  };
+  saveMeta(meta);
+  SEC.meta = meta;
+  SEC.dataKey = dataKey;
+  SEC.dataKeyRaw = new Uint8Array(raw);
+  DB = start;
+  DB.users = [{ id: 'u1', name: ownerName, role: 'OWNER' }];
+  UI.session = { role: 'OWNER', user: ownerName };
+  saveDB();
+  clearLegacy();
+  SETUP = null;
+
+  UI.view = 'home';
+  render();
+  modal('Write this down now',
+    '<div class="banner">This code is the only way back in if you forget the PIN. It is shown once and cannot be recovered later.</div>' +
+    '<div style="font-family:ui-monospace,monospace;font-size:20px;letter-spacing:2px;text-align:center;padding:14px 0;font-weight:700">' +
+    esc(recovery) + '</div>' +
+    '<div class="muted">Keep it on paper, away from the phone. Anyone with this code can open the app.</div>',
+    [{ label: 'I have written it down', cls: 'primary', fn: closeModal }]);
+}
+
+function pickLogo() { const f = $('logoFile'); if (f) f.click(); }
+function logoChosen(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+      const data = c.toDataURL('image/jpeg', 0.85);
+      if (SETUP) { SETUP.logo = data; render(); }
+      else { DB.shop.logo = data; saveDB(); toast('Logo updated'); render(); }
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function addCategoryDialog() {
+  modal('New category', '<label class="f">Category name</label><input type="text" id="catName">', [{
+    label: 'Add', cls: 'primary', fn: () => {
+      const n = val('catName').trim();
+      if (n && !DB.categories.some(c => c.name.toLowerCase() === n.toLowerCase())) {
+        DB.categories.push({ id: nextId(DB, 'cat'), name: n });
+        saveDB();
+      }
+      closeModal(); render();
+    }
+  }]);
+}
+function removeCategory(id) {
+  DB.categories = DB.categories.filter(c => c.id !== id);
+  saveDB(); render();
+}
+
+/* -------------------------------- lock ------------------------------------ */
+function renderLockBody() {
+  const box = $('lockBody');
+  if (!box) return;
+  const meta = loadMeta();
+  if (!meta) { box.innerHTML = '<div class="empty">No profiles yet.</div>'; return; }
+
+  if (!UI.lockUser) {
+    let h = '<div class="big" style="margin-bottom:2px">' + esc(DB.shop.name || 'ShopBill') + '</div>' +
+      '<div class="muted" style="margin-bottom:4px">Your data is encrypted. Choose a profile and enter its PIN.</div>' +
+      '<div style="margin-bottom:16px"></div>';
+    meta.users.forEach(u => {
+      h += '<div class="card tap" onclick="chooseUser(\'' + u.id + '\')"><div class="bold">' + esc(u.name) + '</div>' +
+        '<div class="muted">' + (u.role === 'OWNER' ? 'Owner' : 'Cashier') + '</div></div>';
+    });
+    h += '<div class="muted" style="margin-top:14px;text-align:center">' +
+      '<a href="#" onclick="useRecovery();return false" style="color:#0B5D3B">Forgot PIN? Use recovery code</a></div>';
+    box.innerHTML = h;
+    return;
+  }
+
+  const u = meta.users.find(x => x.id === UI.lockUser);
+  const locked = SEC.lockUntil > Date.now();
+  let h = '<div class="big">' + esc(u ? u.name : '') + '</div>';
+  h += '<div class="muted">' + (locked ? 'Too many wrong tries. Wait a moment.' : 'Enter your PIN') + '</div>';
+  h += '<div class="pinDots">' + Array.from({ length: 6 }, (_, i) =>
+    '<div class="pinDot' + (i < UI.pinBuf.length ? ' on' : '') + '"></div>').join('') + '</div>';
+  if (UI.pinMsg) h += '<div class="banner" style="text-align:center">' + esc(UI.pinMsg) + '</div>';
+  h += '<div class="keypad">';
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '\u232B', '0', '\u2713'].forEach(k => {
+    h += '<div class="key" onclick="pinKey(\'' + k + '\')">' + k + '</div>';
+  });
+  h += '</div>';
+  h += '<div class="muted" style="margin-top:14px;text-align:center">' +
+    '<a href="#" onclick="UI.lockUser=null;UI.pinBuf=\'\';UI.pinMsg=\'\';renderLockBody();return false" style="color:#0B5D3B">Switch profile</a></div>';
+  box.innerHTML = h;
+}
+function chooseUser(id) { UI.lockUser = id; UI.pinBuf = ''; UI.pinMsg = ''; renderLockBody(); }
+function pinKey(k) {
+  if (SEC.lockUntil > Date.now()) return;
+  if (k === '\u232B') { UI.pinBuf = UI.pinBuf.slice(0, -1); renderLockBody(); return; }
+  if (k === '\u2713') { attemptUnlock(); return; }
+  if (UI.pinBuf.length < 12) { UI.pinBuf += k; renderLockBody(); }
+}
+async function attemptUnlock() {
+  if (UI.pinBusy || SEC.lockUntil > Date.now()) return;
+  UI.pinBusy = true;
+  UI.pinMsg = 'Unlocking\u2026';
+  renderLockBody();
+  const pin = UI.pinBuf;
+  const uid = UI.lockUser;
+  try {
+    await unlockAs(uid, pin);
+    SEC.fails = 0;
+    UI.pinBuf = '';
+    UI.pinMsg = '';
+    UI.pinBusy = false;
+    go('home');
+  } catch (e) {
+    SEC.fails++;
+    UI.pinBuf = '';
+    UI.pinBusy = false;
+    if (SEC.fails >= 5) {
+      SEC.lockUntil = Date.now() + 30000;
+      SEC.fails = 0;
+      UI.pinMsg = 'Too many wrong tries. Wait 30 seconds.';
+      setTimeout(() => { UI.pinMsg = ''; renderLockBody(); }, 30000);
+    } else {
+      UI.pinMsg = 'Wrong PIN';
+    }
+    renderLockBody();
+  }
+}
+
+function useRecovery() {
+  modal('Recovery code',
+    '<div class="muted" style="margin-bottom:8px">Enter the code you wrote down at setup.</div>' +
+    '<input type="text" id="recCode" autocapitalize="characters" style="text-transform:uppercase">',
+    [{
+      label: 'Unlock', cls: 'primary', fn: async () => {
+        const code = val('recCode').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        const meta = loadMeta();
+        if (!meta || !meta.recovery) { toast('No recovery code on this device'); return; }
+        try {
+          const kek = await deriveKey(code, meta.recovery.salt);
+          const keyBytes = await unwrapRaw(kek, meta.recovery.iv, meta.recovery.ct);
+          const dk = await importDataKey(keyBytes);
+          const raw = localStorage.getItem(DATA_KEY);
+          const data = raw ? JSON.parse(await openJson(dk, JSON.parse(raw))) : blankDB();
+          DB = Object.assign(blankDB(), data);
+          DB.shop = Object.assign(blankShop(), data.shop || {});
+          DB.users = meta.users.map(x => ({ id: x.id, name: x.name, role: x.role }));
+          SEC.dataKey = dk; SEC.dataKeyRaw = keyBytes; SEC.meta = meta; SEC.last = Date.now();
+          const owner = meta.users.find(x => x.role === 'OWNER') || meta.users[0];
+          UI.session = { role: owner.role, user: owner.name };
+          closeModal();
+          go('home');
+          toast('Unlocked with recovery code \u2014 set a new PIN in Settings');
+        } catch (e) {
+          toast('That code does not match');
+        }
+      }
+    }]);
+}
+
+/* -------------------------------- home ------------------------------------ */
+function homeHtml() {
+  const from = dayStart(), to = Date.now();
+  const bills = DB.invoices.filter(i => i.ts >= from && i.ts <= to && i.status !== 'VOID');
+  const sales = bills.reduce((s, i) => s + i.grandTotal, 0);
+  const stockVal = DB.items.reduce((s, i) => s + i.stock * i.cost, 0);
+  let h = '<div class="card"><div class="muted">Today\u2019s sales</div><div class="big">' + money(sales) + '</div>' +
+    '<div style="margin-top:8px"><span class="pill">' + bills.length + (bills.length === 1 ? ' bill' : ' bills') + '</span>' +
+    '<span class="pill" style="background:#fff;color:#6B6B6B">Stock ' + money(stockVal) + '</span></div></div>';
+  h += '<h2 class="sec">Quick actions</h2><div class="grid2">';
+  const acts = [
+    ['New bill', 'Billing & invoice', 'billing'],
+    ['Items', 'Products & rates', 'items'],
+    ['Stock', 'Purchases & levels', 'stock'],
+    ['Reports', 'GST, profit, day book', 'reports'],
+    ['Invoices', 'Reprint & share', 'invoices'],
+    ['Settings', 'Shop, users, backup', 'settings']
+  ];
+  acts.forEach(a => {
+    h += '<div class="tile" onclick="go(\'' + a[2] + '\')"><div class="t">' + a[0] + '</div><div class="s">' + a[1] + '</div></div>';
+  });
+  h += '</div>';
+  const low = DB.items.filter(i => i.active !== false && i.stock <= i.lowStock).slice(0, 5);
+  if (low.length) {
+    h += '<div class="card" style="margin-top:12px"><div class="bold" style="color:#B3261E">Low stock</div>';
+    low.forEach(i => { h += '<div class="kv"><span class="k">' + esc(itemName(i)) + '</span><span class="v">' + Money.qty(i.stock) + ' ' + esc(i.unit) + '</span></div>'; });
+    h += '</div>';
+  }
+  return h;
+}
+
+function itemName(i) {
+  return [i.brand, i.name, i.variant].filter(Boolean).join(' ');
+}
+
+/* ------------------------------ PDF engine -------------------------------- */
+/*PDFCORE_START*/
+const HW_REG = [3,3,4,6,6,9,7,2,3,3,4,6,3,3,3,3,6,6,6,6,6,6,6,6,6,6,3,3,6,6,6,6,10,7,7,7,7,7,6,8,7,3,5,7,6,8,7,8,7,8,7,7,6,7,7,9,7,7,6,3,3,3,5,6,3,6,6,5,6,6,3,6,6,2,2,5,2,8,6,6,6,6,3,5,3,6,5,7,5,5,5,3,3,3,6];
+const HW_BOLD = [3,3,5,6,6,9,7,2,3,3,4,6,3,3,3,3,6,6,6,6,6,6,6,6,6,6,3,3,6,6,6,6,10,7,7,7,7,7,6,8,7,3,6,7,6,8,7,8,7,8,7,7,6,7,7,9,7,7,6,3,3,3,6,6,3,6,6,6,6,6,3,6,6,3,3,6,3,9,6,6,6,6,4,6,3,6,6,8,6,6,5,4,3,4,6];
+
+function pdfTextWidth(s, size, bold) {
+  let w = 0;
+  for (const ch of String(s)) {
+    const c = ch.charCodeAt(0);
+    w += (c >= 32 && c < 127) ? (bold ? HW_BOLD[c - 32] : HW_REG[c - 32]) : 6;
+  }
+  return w * size / 10;
+}
+function pdfEsc(s) {
+  return String(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+}
+function pdfNum(n) { return (Math.round(n * 100) / 100).toString(); }
+function pdfSanitize(s) {
+  return String(s == null ? '' : s)
+    .replace(/\u20B9/g, 'Rs.')
+    .replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"')
+    .replace(/\u2013|\u2014/g, '-')
+    .replace(/[^\x20-\x7E]/g, '?');
+}
+function pdfWrap(text, size, bold, maxW) {
+  const out = [];
+  for (const para of String(text == null ? '' : text).split('\n')) {
+    let cur = '';
+    for (const word of para.trim().split(/\s+/)) {
+      const t = cur ? cur + ' ' + word : word;
+      if (pdfTextWidth(t, size, bold) <= maxW) cur = t;
+      else { if (cur) out.push(cur); cur = word; }
+    }
+    if (cur) out.push(cur);
+  }
+  return out;
+}
+
+function PDFPage(w, h) { this.w = w; this.h = h; this.ops = []; }
+PDFPage.prototype.line = function (x1, y1, x2, y2, lw) {
+  const t = lw || 1, H = this.h;
+  this.ops.push('q ' + t + ' w 0 0 0 RG ' + pdfNum(x1) + ' ' + pdfNum(H - y1) + ' m ' +
+    pdfNum(x2) + ' ' + pdfNum(H - y2) + ' l S Q');
+};
+PDFPage.prototype.text = function (s, x, y, o) {
+  o = o || {};
+  const size = o.size || 10, bold = !!o.bold, align = o.align || 'l';
+  const str = pdfSanitize(s);
+  if (!str) return;
+  let xx = x;
+  if (align === 'c') xx = x - pdfTextWidth(str, size, bold) / 2;
+  else if (align === 'r') xx = x - pdfTextWidth(str, size, bold);
+  this.ops.push('BT /' + (bold ? 'F2' : 'F1') + ' ' + pdfNum(size) + ' Tf 1 0 0 1 ' +
+    pdfNum(xx) + ' ' + pdfNum(this.h - y) + ' Tm (' + pdfEsc(str) + ') Tj ET');
+};
+/* rupee glyph drawn as strokes: two bars, a stem and a leg */
+PDFPage.prototype.rupee = function (x, y, size) {
+  const s = size, t = Math.max(0.45, size * 0.08), H = this.h;
+  const Y = v => pdfNum(H - v), X = v => pdfNum(v);
+  const seg = (x1, y1, x2, y2) => this.ops.push('q ' + t + ' w 0 0 0 RG ' + X(x1) + ' ' + Y(y1) + ' m ' + X(x2) + ' ' + Y(y2) + ' l S Q');
+  seg(x + 0.04 * s, y - 0.70 * s, x + 0.56 * s, y - 0.70 * s);
+  seg(x + 0.04 * s, y - 0.50 * s, x + 0.56 * s, y - 0.50 * s);
+  seg(x + 0.19 * s, y - 0.70 * s, x + 0.19 * s, y);
+  seg(x + 0.56 * s, y - 0.70 * s, x + 0.21 * s, y);
+};
+PDFPage.prototype.image = function (name, x, y, w, h) {
+  this.ops.push('q ' + pdfNum(w) + ' 0 0 ' + pdfNum(h) + ' ' + pdfNum(x) + ' ' + pdfNum(this.h - y - h) + ' cm /' + name + ' Do Q');
+};
+
+function PDFDoc() { this.pages = []; this.images = []; }
+PDFDoc.prototype.addPage = function (w, h) { const p = new PDFPage(w, h); this.pages.push(p); return p; };
+PDFDoc.prototype.addJpeg = function (bytes, w, h) {
+  this.images.push({ bytes: bytes, w: w, h: h });
+  return 'Im' + this.images.length;
+};
+PDFDoc.prototype.build = function () {
+  const enc = s => { const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 0xff; return a; };
+  const chunks = []; let pos = 0;
+  const push = b => { if (typeof b === 'string') b = enc(b); chunks.push(b); pos += b.length; };
+  const offsets = {};
+
+  const nPages = this.pages.length;
+  const imgNums = this.images.map((_, i) => 5 + nPages * 2 + i);
+  const contentNums = this.pages.map((_, i) => 5 + i * 2);
+  const pageNums = this.pages.map((_, i) => 6 + i * 2);
+
+  push('%PDF-1.4\n');
+  const writeObj = (num, body) => { offsets[num] = pos; push(num + ' 0 obj\n'); push(body); push('\nendobj\n'); };
+
+  writeObj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  writeObj(2, '<< /Type /Pages /Kids [' + pageNums.map(n => n + ' 0 R').join(' ') + '] /Count ' + nPages + ' >>');
+  writeObj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  writeObj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+
+  this.images.forEach((im, i) => {
+    offsets[imgNums[i]] = pos;
+    push(imgNums[i] + ' 0 obj\n');
+    push('<< /Type /XObject /Subtype /Image /Width ' + im.w + ' /Height ' + im.h +
+      ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + im.bytes.length + ' >>\nstream\n');
+    push(im.bytes);
+    push('\nendstream\nendobj\n');
+  });
+
+  this.pages.forEach((pg, i) => {
+    const content = pg.ops.join('\n');
+    writeObj(contentNums[i], '<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream');
+    const res = '/Font << /F1 3 0 R /F2 4 0 R >>' +
+      (imgNums.length ? ' /XObject << ' + imgNums.map((n, k) => '/Im' + (k + 1) + ' ' + n + ' 0 R').join(' ') + ' >>' : '');
+    writeObj(pageNums[i], '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pg.w + ' ' + pg.h +
+      '] /Resources << ' + res + ' >> /Contents ' + contentNums[i] + ' 0 R >>');
+  });
+
+  const maxObj = 4 + nPages * 2 + this.images.length;
+  const xrefPos = pos;
+  push('xref\n0 ' + (maxObj + 1) + '\n0000000000 65535 f \n');
+  for (let n = 1; n <= maxObj; n++) push(String(offsets[n] || 0).padStart(10, '0') + ' 00000 n \n');
+  push('trailer\n<< /Size ' + (maxObj + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF');
+
+  let total = 0; chunks.forEach(c => total += c.length);
+  const out = new Uint8Array(total); let o = 0;
+  chunks.forEach(c => { out.set(c, o); o += c.length; });
+  return out;
+};
+/*PDFCORE_END*/
+
+/* ------------------------- invoice geometry (A4) -------------------------- */
+const GEO = {
+  PW: 595, PH: 842, X0: 20, X1: 575, TOP: 20, BOT: 820, HEADER_BOT: 40,
+  MID: 297.5, VALX: 436.2, BLOCK_BOT: 240, TH_BOT: 260, TABLE_BOT: 620,
+  COL: [20, 50, 250, 300, 360, 430, 480, 575], AMT_RIGHT: 569.6
+};
+
+function logoJpeg(shop) {
+  if (!shop.showLogo || !shop.logo) return null;
+  const m = /^data:image\/jpeg;base64,(.+)$/.exec(shop.logo);
+  if (!m) return null;
+  try {
+    const bin = atob(m[1]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const dim = jpegSize(bytes);
+    if (!dim) return null;
+    return { bytes: bytes, w: dim.w, h: dim.h };
+  } catch (e) { return null; }
+}
+function jpegSize(b) {
+  let i = 2;
+  while (i < b.length - 9) {
+    if (b[i] !== 0xFF) { i++; continue; }
+    const marker = b[i + 1];
+    const len = (b[i + 2] << 8) + b[i + 3];
+    if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
+      return { h: (b[i + 5] << 8) + b[i + 6], w: (b[i + 7] << 8) + b[i + 8] };
+    }
+    i += 2 + len;
+  }
+  return null;
+}
+
+function renderA4(shop, inv) {
+  const G = GEO;
+  const doc = new PDFDoc();
+  const logo = logoJpeg(shop);
+  let logoName = null;
+  if (logo) logoName = doc.addJpeg(logo.bytes, logo.w, logo.h);
+
+  const wrapped = inv.lines.map(l => pdfWrap(l.descr, 10, false, G.COL[2] - G.COL[1] - 10));
+  const heights = inv.lines.map((l, i) => 26 + Math.max(0, (wrapped[i].length || 1) - 1) * 11 + (l.serial ? 12 : 0));
+
+  const pageLimit = G.TABLE_BOT - G.TH_BOT;
+  const pages = [];
+  let cur = [], used = 0;
+  inv.lines.forEach((l, i) => {
+    if (used + heights[i] > pageLimit && cur.length) { pages.push(cur); cur = []; used = 0; }
+    cur.push(i); used += heights[i];
+  });
+  pages.push(cur);
+  if (pages.length > 1 && pages[pages.length - 1].length === 0) pages.pop();
+
+  pages.forEach((pl, pi) => {
+    const page = doc.addPage(G.PW, G.PH);
+    const isLast = pi === pages.length - 1;
+    drawFrame(page, shop, inv, logoName);
+
+    page.line(G.X0, G.TH_BOT, G.X1, G.TH_BOT);
+    const labels = ['SI', 'Desc', 'HSN', 'Qty', 'Rate', 'Per', 'Amt'];
+    labels.forEach((lab, i) => page.text(lab, (G.COL[i] + G.COL[i + 1]) / 2, 253.1, { size: 10, align: 'c' }));
+
+    let y = G.TH_BOT;
+    pl.forEach(idx => {
+      const l = inv.lines[idx];
+      drawRow(page, shop, l, wrapped[idx], y, idx + 1);
+      y += heights[idx];
+    });
+
+    const tb = isLast ? Math.max(G.TABLE_BOT, y + 10) : y;
+    for (let i = 1; i < G.COL.length - 1; i++) page.line(G.COL[i], G.BLOCK_BOT, G.COL[i], tb);
+    page.line(G.X0, tb, G.X1, tb);
+    if (isLast) {
+      drawTotals(page, shop, inv, tb);
+      drawFooter(page, shop, inv, tb);
+    } else {
+      page.text('Continued on next page', G.MID, tb + 14, { size: 8, align: 'c' });
+    }
+  });
+  return doc.build();
+}
+
+function drawFrame(page, shop, inv, logoName) {
+  const G = GEO;
+  page.line(G.X0, G.TOP, G.X1, G.TOP); page.line(G.X0, G.BOT, G.X1, G.BOT);
+  page.line(G.X0, G.TOP, G.X0, G.BOT); page.line(G.X1, G.TOP, G.X1, G.BOT);
+  page.line(G.X0, G.HEADER_BOT, G.X1, G.HEADER_BOT);
+  page.text('TAX INVOICE', G.MID, 35.4, { size: 14, bold: true, align: 'c' });
+
+  page.line(G.MID, G.HEADER_BOT, G.MID, G.BLOCK_BOT);
+  page.line(G.VALX, G.HEADER_BOT, G.VALX, G.BLOCK_BOT);
+  [90, 140, 190, G.BLOCK_BOT].forEach(y => page.line(G.MID, y, G.X1, y));
+  page.line(G.X0, G.BLOCK_BOT, G.X1, G.BLOCK_BOT);
+
+  let tx = 25;
+  if (logoName) { page.image(logoName, 25, 44, 26, 26); tx = 59; }
+  let y0 = 45.6;
+  page.text(shop.name, tx, y0 + 8.6, { size: 12, bold: true });
+  y0 += 16.7;
+  const maxW = G.MID - tx - 6;
+  const addr = [];
+  if (shop.addr1) addr.push(shop.addr1);
+  if (shop.addr2) addr.push(shop.addr2);
+  const tail = [shop.city, shop.state, shop.pincode].filter(Boolean).join(', ');
+  if (tail) addr.push(tail);
+  addr.slice(0, 4).forEach(a => {
+    pdfWrap(a, 10, false, maxW).forEach(w => { page.text(w, tx, y0 + 7.2, { size: 10 }); y0 += 12; });
+  });
+  if (shop.email) { page.text('E-Mail: ' + shop.email, tx, y0 + 7.2, { size: 10 }); y0 += 12; }
+  if (shop.phone) { page.text('PH : ' + shop.phone, tx, y0 + 7.2, { size: 10 }); y0 += 12; }
+  if (shop.gstin) { y0 += 12; page.text('GSTIN: ' + shop.gstin, tx, y0 + 7.2, { size: 10 }); }
+
+  page.text('Buyer:', 25, 154.5, { size: 10 });
+  let by = 166.5;
+  if (inv.customerName) { page.text(inv.customerName, 55, by, { size: 10 }); by += 11; }
+  if (inv.customerPhone) { page.text(inv.customerPhone, 55, by, { size: 10 }); by += 11; }
+  if (inv.customerGstin) page.text('GSTIN: ' + inv.customerGstin, 55, by, { size: 10 });
+
+  page.text('No', 299.5, 51.5, { size: 10 });
+  page.text(inv.number, G.VALX + 2, 51.3, { size: 10 });
+  page.text('Date', 299.5, 101.5, { size: 10 });
+  page.text(fmtDate(inv.ts), G.VALX + 2, 101.3, { size: 10 });
+  page.text('Note', 299.5, 151.5, { size: 10 });
+  page.text(inv.paymentMode || shop.noteDefault, G.VALX + 2, 151.3, { size: 10 });
+  page.text('Terms', 299.5, 201.5, { size: 10 });
+  page.text(shop.termsDefault || 'Cash', G.VALX + 2, 201.3, { size: 10 });
+}
+
+function drawRow(page, shop, l, desc, top, si) {
+  const G = GEO;
+  const lines = (desc && desc.length) ? desc : [''];
+  page.text(String(si), (G.COL[0] + G.COL[1]) / 2, top + 13.5, { size: 10, align: 'c' });
+  lines.forEach((d, i) => page.text(d, G.COL[1] + 5, top + 13.5 + i * 11, { size: 10 }));
+  if (l.serial) {
+    const sy = top + 13.5 + lines.length * 11 + 1;
+    page.text('SR/IMEI:', G.COL[1] + 5, sy, { size: 8 });
+    page.text(l.serial, G.COL[1] + 5, sy + 10, { size: 8 });
+  }
+  const base = top + 13.5;
+  page.text(Money.qty(l.qty), (G.COL[3] + G.COL[4]) / 2, base, { size: 10, align: 'c' });
+  page.text(Money.fmt(l.rate), (G.COL[4] + G.COL[5]) / 2, base, { size: 10, align: 'c' });
+  page.text(l.unit, (G.COL[5] + G.COL[6]) / 2, base, { size: 10, align: 'c' });
+  page.text(Money.fmt(l.amount), G.AMT_RIGHT, base, { size: 10, align: 'r' });
+}
+
+function drawTotals(page, shop, inv, tb) {
+  const G = GEO;
+  const rows = [['Total Value', Money.fmt(inv.taxable)]];
+  if (shop.taxMode === 'GST') {
+    if (inv.igst > 0.004) rows.push(['IGST', Money.fmt(inv.igst)]);
+    else { rows.push(['SGST', Money.fmt(inv.sgst)]); rows.push(['CGST', Money.fmt(inv.cgst)]); }
+  }
+  while (rows.length < 3) rows.push(['', '']);
+
+  page.line(G.COL[6], tb, G.COL[6], tb + 80);
+  [1, 2, 3].forEach(i => page.line(G.COL[6], tb + i * 20, G.X1, tb + i * 20));
+  rows.forEach((r, i) => {
+    if (!r[0]) return;
+    page.text(r[0], G.COL[6] - 10, tb + i * 20 + 13.5, { size: 10, align: 'r' });
+    page.text(r[1], G.AMT_RIGHT, tb + i * 20 + 13.5, { size: 10, align: 'r' });
+  });
+  page.line(G.COL[5], tb + 60, G.X1, tb + 60);
+  page.line(G.COL[5], tb + 80, G.X1, tb + 80);
+  page.text('Grand Total', G.COL[6] - 10, tb + 73.3, { size: 10, bold: true, align: 'r' });
+  const gt = Money.fmt(inv.grandTotal).replace(/\.00$/, '');
+  const wNum = pdfTextWidth(gt, 10, true);
+  page.text(gt, G.AMT_RIGHT, tb + 73.3, { size: 10, bold: true, align: 'r' });
+  page.rupee(G.AMT_RIGHT - wNum - 5.6, tb + 73.3, 10);
+}
+
+function drawFooter(page, shop, inv, tb) {
+  const G = GEO;
+  page.line(G.X0, tb + 60, G.COL[6], tb + 60);
+  let wy = tb + 12.3;
+  pdfWrap('Amount: ' + Money.words(inv.grandTotal), 10, false, G.COL[6] - G.X0 - 10).slice(0, 3).forEach(w => {
+    page.text(w, 25, wy + 7.2, { size: 10 }); wy += 12;
+  });
+
+  page.line(G.COL[5], tb + 80, G.X1, tb + 80);
+  page.line(G.COL[5], tb + 80, G.COL[5], G.BOT);
+
+  let dy = tb + 60 + 13.8;
+  pdfWrap(shop.declaration, 8, false, G.COL[5] - G.X0 - 10).slice(0, 2).forEach(d => {
+    page.text(d, 25, dy, { size: 8 }); dy += 10;
+  });
+  dy += 2.9;
+  if (shop.jurisdiction) { page.text('Subject to ' + shop.jurisdiction + ' Jurisdiction', 25, dy, { size: 8 }); dy += 12.9; }
+  if (shop.taxMode === 'GST') page.text('GOODS ONCE SOLD CANNOT BE RETURNED', 25, dy, { size: 8 });
+
+  page.text('For, ' + shop.name, (G.COL[5] + G.X1) / 2, tb + 60 + 32.1, { size: 10, bold: true, align: 'c' });
+  page.text('Authorised Signatory', (G.COL[5] + G.X1) / 2, 809.3, { size: 10, align: 'c' });
+  if (shop.footerNote) page.text(shop.footerNote, G.MID, 836.8, { size: 8, align: 'c' });
+}
+
+/* ----------------------------- thermal receipt ---------------------------- */
+function renderThermal(shop, inv, widthMm) {
+  const wPt = widthMm * 72 / 25.4, margin = 4, inner = wPt - margin * 2;
+  const rows = [];
+  const add = (t, size, bold, align, gap) => rows.push({ t: t, size: size || 7, bold: !!bold, align: align || 'l', gap: gap == null ? 1.5 : gap });
+  const pair = (l, r, size, bold, gap) => rows.push({ l: l, r: r, size: size || 6.5, bold: !!bold, gap: gap == null ? 1 : gap });
+  const dash = '-'.repeat(Math.max(10, Math.min(60, Math.round(inner / 2.2))));
+  const base = widthMm >= 80 ? 1 : 0.85;
+
+  add(shop.name || 'TAX INVOICE', 9 * base, true, 'c', 2);
+  const addr = [shop.addr1, shop.addr2, [shop.city, shop.state, shop.pincode].filter(Boolean).join(', ')].filter(Boolean);
+  addr.forEach(a => add(a, 6 * base, false, 'c', 1));
+  if (shop.phone) add('Ph: ' + shop.phone, 6 * base, false, 'c', 1);
+  if (shop.gstin) add('GSTIN: ' + shop.gstin, 6 * base, false, 'c', 2);
+  add(dash, 6 * base, false, 'c', 2);
+  add((shop.taxMode === 'GST' ? 'TAX INVOICE' : 'BILL') + '  ' + inv.number, 6.5 * base, true, 'l', 1);
+  add(fmtDateTime(inv.ts), 6 * base, false, 'l', 1);
+  if (inv.customerName) add('Cust: ' + inv.customerName, 6 * base, false, 'l', 1);
+  add(dash, 6 * base, false, 'c', 2);
+  inv.lines.forEach(l => {
+    add(l.descr, 6.5 * base, true, 'l', 1);
+    pair('  ' + Money.qty(l.qty) + ' ' + l.unit + ' x ' + Money.fmt(l.rate), Money.fmt(l.amount), 6 * base, false, 1);
+    if (l.serial) add('  IMEI: ' + l.serial, 5.5 * base, false, 'l', 1);
+  });
+  add(dash, 6 * base, false, 'c', 2);
+  pair('Total Value', Money.fmt(inv.taxable), 6.5 * base, false, 1);
+  if (shop.taxMode === 'GST') {
+    if (inv.igst > 0.004) pair('IGST', Money.fmt(inv.igst), 6.5 * base, false, 1);
+    else { pair('SGST', Money.fmt(inv.sgst), 6.5 * base, false, 1); pair('CGST', Money.fmt(inv.cgst), 6.5 * base, false, 1); }
+  }
+  add(dash, 6 * base, false, 'c', 1);
+  pair('GRAND TOTAL', 'Rs.' + Money.fmt(inv.grandTotal).replace(/\.00$/, ''), 8.5 * base, true, 2);
+  const words = Money.words(inv.grandTotal);
+  let buf = '';
+  words.split(' ').forEach(w => {
+    const t = buf ? buf + ' ' + w : w;
+    if (t.length <= 34) buf = t; else { add(buf, 5.5 * base, false, 'l', 0.5); buf = w; }
+  });
+  if (buf) add(buf, 5.5 * base, false, 'l', 0.5);
+  add(dash, 6 * base, false, 'c', 2);
+  if (shop.jurisdiction) add('Subject to ' + shop.jurisdiction + ' Jurisdiction', 5.5 * base, false, 'c', 1);
+  add('Thank you, visit again', 6 * base, false, 'c', 1);
+  if (shop.footerNote) add(shop.footerNote, 5 * base, false, 'c', 1);
+
+  const out = [];
+  let height = 10;
+  rows.forEach(r => {
+    const full = r.r ? r.l + '  ' + r.r : r.t;
+    if (!full || pdfTextWidth(full, r.size, r.bold) <= inner) { out.push(r); height += r.size + 1.4 + r.gap; return; }
+    let cur = '';
+    String(r.t || '').split(' ').forEach(w => {
+      const t = cur ? cur + ' ' + w : w;
+      if (pdfTextWidth(t, r.size, r.bold) <= inner) cur = t;
+      else { if (cur) { out.push({ t: cur, size: r.size, bold: r.bold, gap: r.gap }); height += r.size + 1.4 + r.gap; } cur = w; }
+    });
+    if (cur) { out.push({ t: cur, size: r.size, bold: r.bold, gap: r.gap }); height += r.size + 1.4 + r.gap; }
+  });
+  height += 12;
+
+  const doc = new PDFDoc();
+  const page = doc.addPage(wPt, Math.max(120, height));
+  let y = 10;
+  out.forEach(r => {
+    y += r.size;
+    if (r.r) {
+      page.text(r.l, margin, y, { size: r.size, bold: r.bold });
+      page.text(r.r, wPt - margin, y, { size: r.size, bold: r.bold, align: 'r' });
+    } else if (r.t) {
+      page.text(r.t, r.align === 'c' ? wPt / 2 : margin, y, { size: r.size, bold: r.bold, align: r.align });
+    }
+    y += 1.4 + r.gap;
+  });
+  return doc.build();
+}
+
+
+/* ------------------------------- billing ---------------------------------- */
+function nextId(store, kind) {
+  const n = (store.seq && store.seq[kind]) || 1;
+  store.seq[kind] = n + 1;
+  return n;
+}
+
+function billingHtml() {
+  let h = '<div class="row"><input type="text" id="billSearch" placeholder="Search item or scan barcode" ' +
+    'oninput="billingSearch(this.value)" autocomplete="off" enterkeyhint="done">' +
+    '<button class="btn ghost" style="width:auto;flex:0 0 auto;margin:0;padding:11px 14px" onclick="scanInto(\'search\')">Scan</button></div>';
+  h += '<div id="sugList" style="margin-top:8px"></div>';
+  h += '<h2 class="sec">Cart</h2><div id="cartBox">' + cartHtml() + '</div>';
+  h += '<div id="totalsBox">' + totalsHtml() + '</div>';
+  h += '<details style="margin-top:12px"><summary class="muted" style="padding:6px 0">Add customer details (optional)</summary>' +
+    '<label class="f">Customer name</label><input type="text" id="cName" value="' + esc(UI.customer.name) + '">' +
+    '<label class="f">Phone</label><input type="tel" id="cPhone" value="' + esc(UI.customer.phone) + '">' +
+    '<label class="f">Customer GSTIN</label><input type="text" id="cGstin" value="' + esc(UI.customer.gstin) + '"></details>';
+  h += '<label class="f">Payment mode</label><select id="payMode" onchange="UI.payment=this.value">' +
+    ['Cash', 'UPI', 'Card', 'Credit'].map(m => '<option' + (UI.payment === m ? ' selected' : '') + '>' + m + '</option>').join('') +
+    '</select>';
+  h += '<div class="muted" style="margin-top:10px">Billing as <b>' + esc(UI.session.user) + '</b>. Your name is recorded on the bill.</div>';
+  h += '<button class="btn primary" style="margin-top:14px" onclick="saveBill()">Save &amp; print invoice</button>';
+  return h;
+}
+
+function billingSearch(q) {
+  UI.search = q;
+  const box = $('sugList');
+  if (!box) return;
+  box.innerHTML = suggestionsHtml(q);
+}
+
+function searchItems(q) {
+  const t = q.toLowerCase();
+  return DB.items.filter(i => i.active !== false && (
+    (i.name || '').toLowerCase().includes(t) || (i.brand || '').toLowerCase().includes(t) ||
+    (i.variant || '').toLowerCase().includes(t) || (i.barcode || '') === q));
+}
+
+function suggestionsHtml(q) {
+  if (!q || q.trim().length === 0) return '';
+  const list = searchItems(q.trim()).slice(0, 8);
+  if (!list.length) return '<div class="empty">No match. Add the item from Items.</div>';
+  return list.map(i =>
+    '<div class="suggest" onclick="addToCart(' + i.id + ')">' +
+    '<div style="display:flex;gap:8px;align-items:baseline"><div class="bold" style="flex:1 1 auto;min-width:0">' + esc(itemName(i)) + '</div>' +
+    '<div style="flex:0 0 auto">' + money(i.rate) + ' / ' + esc(i.unit) + '</div></div>' +
+    '<div class="muted">Stock ' + Money.qty(i.stock) + ' ' + esc(i.unit) + (i.hsn ? ' \u00B7 HSN ' + esc(i.hsn) : '') + '</div></div>'
+  ).join('');
+}
+
+function cartHtml() {
+  if (!UI.cart.length) return '<div class="empty">Cart is empty. Search or scan an item.</div>';
+  return UI.cart.map((l, idx) => {
+    return '<div class="cartline"><div style="display:flex;gap:8px;align-items:baseline">' +
+      '<div class="bold" style="flex:1 1 auto;min-width:0">' + esc(itemName(l.item)) + '</div>' +
+      '<div class="bold" style="flex:0 0 auto">' + money(lineAmount(l)) + '</div></div>' +
+      (l.serial ? '<div class="muted">IMEI ' + esc(l.serial) + '</div>' : '') +
+      (l.overriddenBy ? '<div class="muted" style="color:#B3261E">Rate changed \u2014 authorised by ' + esc(l.overriddenBy) + '</div>' : '') +
+      '<div class="qtyrow">' +
+      '<button class="qtybtn" onclick="decLine(' + idx + ')">\u2212</button>' +
+      '<div class="qtyval" onclick="editLine(' + idx + ')">' + Money.qty(l.qty) + ' ' + esc(l.item.unit) + ' \u00D7 ' + money(l.rate) + '</div>' +
+      '<button class="qtybtn" onclick="incLine(' + idx + ')">+</button></div>' +
+      '<div style="text-align:right;margin-top:4px"><button class="btn sm ghost" onclick="removeLine(' + idx + ')">Remove</button></div></div>';
+  }).join('');
+}
+
+function lineAmount(l) { return Money.r2(l.rate * l.qty - (l.discount || 0)); }
+
+function addToCart(id) {
+  const item = DB.items.find(i => i.id === id);
+  if (!item) return;
+  const existing = UI.cart.find(l => l.item.id === id && !item.trackSerial);
+  if (existing) existing.qty += 1;
+  else UI.cart.push({ item: item, qty: 1, rate: item.rate, discount: 0, serial: '', overriddenBy: '' });
+  UI.search = '';
+  render();
+  if (item.trackSerial) askSerial(UI.cart[UI.cart.length - 1]);
+}
+
+function askSerial(line) {
+  modal('Serial / IMEI required',
+    '<div class="muted" style="margin-bottom:8px">' + esc(itemName(line.item)) + ' is serial tracked. One unique number per piece.</div>' +
+    '<input type="text" id="serialIn" value="' + esc(line.serial) + '" placeholder="IMEI or serial number" inputmode="numeric">',
+    [
+      {
+        label: 'Save', cls: 'primary', fn: () => {
+          const v = val('serialIn').trim();
+          if (!v) { toast('IMEI / serial is required'); return; }
+          line.serial = v; closeModal(); render();
+        }
+      },
+      {
+        label: 'Remove item', cls: 'danger', fn: () => {
+          UI.cart = UI.cart.filter(l => l !== line);
+          closeModal(); render();
+        }
+      }
+    ]);
+}
+
+function incLine(i) { UI.cart[i].qty += 1; render(); }
+function decLine(i) { if (UI.cart[i].qty > 1) UI.cart[i].qty -= 1; else UI.cart.splice(i, 1); render(); }
+function removeLine(i) { UI.cart.splice(i, 1); render(); }
+
+function editLine(i) {
+  const l = UI.cart[i];
+  modal(itemName(l.item),
+    '<label class="f">Quantity (' + esc(l.item.unit) + ')</label><input type="text" inputmode="decimal" id="lQty" value="' + Money.qty(l.qty) + '">' +
+    '<label class="f">Selling rate</label><input type="text" inputmode="decimal" id="lRate" value="' + l.rate + '">' +
+    '<label class="f">Discount</label><input type="text" inputmode="decimal" id="lDisc" value="' + (l.discount || 0) + '">' +
+    '<div class="muted" style="margin-top:8px">Changing the selling rate needs a PIN and records who authorised it.</div>',
+    [{
+      label: 'Save', cls: 'primary', fn: () => {
+        const newQty = num(val('lQty')) || 1;
+        const newRate = num(val('lRate'));
+        const newDisc = num(val('lDisc'));
+        const apply = () => { l.qty = newQty; l.rate = newRate; l.discount = newDisc; render(); };
+        if (Math.abs(newRate - l.item.rate) > 0.005) {
+          closeModal();
+          authorizeRate(l.item, newRate, who => { l.overriddenBy = who; apply(); toast('Rate change authorised by ' + who); });
+        } else {
+          l.overriddenBy = '';
+          closeModal();
+          apply();
+        }
+      }
+    }]);
+}
+
+function authorizeRate(item, newRate, cb) {
+  const users = DB.users;
+  if (!users.length) { toast('No users set up'); return; }
+  modal('Authorise rate change',
+    '<div class="kv"><span class="k">Listed rate</span><span class="v">' + money(item.rate) + '</span></div>' +
+    '<div class="kv"><span class="k">New rate</span><span class="v bold">' + money(newRate) + '</span></div>' +
+    (item.cost > 0 && newRate < item.cost
+      ? '<div class="banner">Warning: this is below the purchase cost of ' + money(item.cost) + '</div>' : '') +
+    '<label class="f">Who is authorising this?</label><select id="authUser">' +
+    users.map(u => '<option value="' + u.id + '">' + esc(u.name) + '</option>').join('') + '</select>' +
+    '<label class="f">PIN</label><input type="tel" inputmode="numeric" id="authPin">',
+    [{
+      label: 'Authorise', cls: 'primary', fn: async () => {
+        const uid = val('authUser');
+        const pin = val('authPin');
+        const ok = await verifyUserPin(uid, pin);
+        if (!ok) { toast('Wrong PIN'); return; }
+        const u = users.find(x => x.id === uid);
+        closeModal();
+        cb(u ? u.name : 'user');
+      }
+    }]);
+}
+
+function billTotals() {
+  const shop = DB.shop;
+  let taxable = 0, tax = 0, gross = 0;
+  UI.cart.forEach(l => {
+    const amt = lineAmount(l);
+    gross += amt;
+    if (shop.taxMode !== 'GST') { taxable += amt; return; }
+    if (shop.rateIncludesTax) { const base = amt / (1 + l.item.taxRate / 100); taxable += base; tax += amt - base; }
+    else { taxable += amt; tax += amt * l.item.taxRate / 100; }
+  });
+  const exact = taxable + tax;
+  return { taxable: taxable, tax: tax, gross: gross, exact: exact, rounded: Money.roundRupee(exact) };
+}
+
+function totalsHtml() {
+  const t = billTotals();
+  let h = '<div class="card"><div class="kv"><span class="k">Total value</span><span class="v">' + money(t.taxable) + '</span></div>';
+  if (DB.shop.taxMode === 'GST') {
+    h += '<div class="kv"><span class="k">SGST</span><span class="v">' + money(t.tax / 2) + '</span></div>';
+    h += '<div class="kv"><span class="k">CGST</span><span class="v">' + money(t.tax / 2) + '</span></div>';
+  }
+  h += '<hr class="sep"><div class="kv"><span class="k bold">Grand total</span><span class="v bold" style="font-size:17px">' + money(t.rounded) + '</span></div></div>';
+  return h;
+}
+
+function saveBill() {
+  if (!UI.cart.length) { toast('Cart is empty'); return; }
+  const missing = UI.cart.find(l => l.item.trackSerial && !l.serial);
+  if (missing) { toast('Enter the IMEI for ' + itemName(missing.item)); askSerial(missing); return; }
+  const shop = DB.shop;
+  const t = billTotals();
+  UI.customer.name = ($('cName') || {}).value || '';
+  UI.customer.phone = ($('cPhone') || {}).value || '';
+  UI.customer.gstin = (($('cGstin') || {}).value || '').toUpperCase();
+  const inv = {
+    id: nextId(DB, 'inv'),
+    uuid: 'i' + Date.now() + Math.floor(Math.random() * 10000),
+    number: invoiceNumber(),
+    ts: Date.now(),
+    customerName: UI.customer.name.trim(),
+    customerPhone: UI.customer.phone.trim(),
+    customerGstin: UI.customer.gstin.trim(),
+    paymentMode: UI.payment,
+    subtotal: Money.r2(t.gross),
+    discount: Money.r2(UI.cart.reduce((s, l) => s + (l.discount || 0), 0)),
+    taxable: Money.r2(t.taxable),
+    cgst: shop.taxMode === 'GST' ? Money.r2(t.tax / 2) : 0,
+    sgst: shop.taxMode === 'GST' ? Money.r2(t.tax / 2) : 0,
+    igst: 0,
+    roundOff: Money.r2(t.rounded - t.exact),
+    grandTotal: t.rounded,
+    status: UI.payment === 'Credit' ? 'CREDIT' : 'PAID',
+    createdBy: UI.session.user,
+    lines: UI.cart.map(l => ({
+      itemId: l.item.id,
+      descr: itemName(l.item),
+      hsn: l.item.hsn || '',
+      qty: l.qty,
+      unit: l.item.unit,
+      rate: l.rate,
+      amount: lineAmount(l),
+      taxRate: shop.taxMode === 'GST' ? l.item.taxRate : 0,
+      taxAmount: shop.taxMode === 'GST' ? Money.r2(lineAmount(l) * l.item.taxRate / 100) : 0,
+      serial: l.serial || '',
+      overriddenBy: l.overriddenBy || ''
+    }))
+  };
+  DB.invoices.unshift(inv);
+  UI.cart.forEach(l => {
+    const it = DB.items.find(x => x.id === l.item.id);
+    if (it) {
+      it.stock = Money.r2(it.stock - l.qty);
+      DB.moves.unshift({
+        id: Date.now() + Math.random(), itemId: it.id, ts: Date.now(), qty: -l.qty,
+        type: 'SALE', ref: inv.number, note: UI.session.user
+      });
+    }
+  });
+  DB.shop.nextNumber = (DB.shop.nextNumber || 1) + 1;
+  saveDB();
+  UI.cart = [];
+  UI.customer = { name: '', phone: '', gstin: '' };
+  UI.search = '';
+  render();
+  showBillOptions(inv);
+}
+
+function showBillOptions(inv) {
+  const overrides = inv.lines.filter(l => l.overriddenBy).length;
+  modal('Invoice ' + inv.number + ' saved',
+    '<div class="kv"><span class="k">Grand total</span><span class="v bold">' + money(inv.grandTotal) + '</span></div>' +
+    '<div class="kv"><span class="k">Billed by</span><span class="v">' + esc(inv.createdBy) + '</span></div>' +
+    (overrides ? '<div class="kv"><span class="k">Rate changes</span><span class="v">' + overrides + '</span></div>' : '') +
+    '<div class="muted" style="margin:10px 0">Choose an output:</div>',
+    [
+      { label: 'Download A4 tax invoice (PDF)', cls: 'primary', fn: () => { closeModal(); downloadPdf(inv, 'a4'); } },
+      { label: 'Download 58 mm receipt', cls: 'ghost', fn: () => { closeModal(); downloadPdf(inv, '58'); } },
+      { label: 'Download 80 mm receipt', cls: 'ghost', fn: () => { closeModal(); downloadPdf(inv, '80'); } },
+      { label: 'Share PDF', cls: 'ghost', fn: () => { closeModal(); sharePdf(inv); } }
+    ]);
+}
+
+function pdfBytes(inv, kind) {
+  if (kind === 'a4') return renderA4(DB.shop, inv);
+  return renderThermal(DB.shop, inv, kind === '80' ? 80 : 58);
+}
+function pdfName(inv, kind) {
+  const safe = inv.number.replace(/[^A-Za-z0-9._-]/g, '_');
+  return kind === 'a4' ? 'Invoice_' + safe + '.pdf' : 'Receipt_' + kind + 'mm_' + safe + '.pdf';
+}
+function downloadPdf(inv, kind) {
+  try {
+    const blob = new Blob([pdfBytes(inv, kind)], { type: 'application/pdf' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = pdfName(inv, kind);
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    toast('PDF saved to downloads');
+  } catch (e) { toast('Could not create PDF: ' + e.message); }
+}
+function sharePdf(inv) {
+  try {
+    const blob = new Blob([pdfBytes(inv, 'a4')], { type: 'application/pdf' });
+    const file = new File([blob], pdfName(inv, 'a4'), { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Invoice ' + inv.number }).catch(() => { });
+    } else { downloadPdf(inv, 'a4'); }
+  } catch (e) { downloadPdf(inv, 'a4'); }
+}
+
+/* -------------------------------- items ----------------------------------- */
+let ITEM_Q = '', ITEM_CAT = 0;
+
+function itemsHtml() {
+  let h = '<button class="btn primary" onclick="go(\'item\',{})">+ Add item</button>';
+  h += '<div style="margin-top:10px"><input type="text" id="itemSearch" placeholder="Search name or barcode" value="' + esc(ITEM_Q) + '" oninput="itemSearch(this.value)"></div>';
+  if (DB.categories.length) {
+    h += '<label class="f">Category</label><select onchange="ITEM_CAT=Number(this.value);render()">' +
+      '<option value="0">All categories</option>' +
+      DB.categories.map(c => '<option value="' + c.id + '"' + (ITEM_CAT === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') +
+      '</select>';
+  }
+  h += '<div id="itemsList" style="margin-top:10px">' + itemsListHtml() + '</div>';
+  return h;
+}
+function itemSearch(q) { ITEM_Q = q; const b = $('itemsList'); if (b) b.innerHTML = itemsListHtml(); }
+function itemsListHtml() {
+  const t = ITEM_Q.toLowerCase();
+  const list = DB.items.filter(i => i.active !== false &&
+    (!t || (i.name || '').toLowerCase().includes(t) || (i.brand || '').toLowerCase().includes(t) || (i.barcode || '').includes(t)) &&
+    (!ITEM_CAT || i.categoryId === ITEM_CAT));
+  if (!list.length) return '<div class="empty">No items yet. Tap \u2018+ Add item\u2019.</div>';
+  return list.map(i =>
+    '<div class="card tap" onclick="go(\'item\',{id:' + i.id + '})">' +
+    '<div class="bold">' + esc(itemName(i)) + '</div>' +
+    '<div class="muted">' + money(i.rate) + ' / ' + esc(i.unit) + ' \u00B7 Stock ' + Money.qty(i.stock) + ' ' + esc(i.unit) + '</div>' +
+    (i.barcode ? '<div class="muted">Barcode ' + esc(i.barcode) + '</div>' : '') + '</div>').join('');
+}
+
+function itemFormHtml() {
+  const id = UI.params.id || 0;
+  const i = id ? DB.items.find(x => x.id === id) : {
+    name: '', brand: '', variant: '', categoryId: 0, hsn: '', barcode: '', unit: 'pcs',
+    rate: 0, mrp: 0, cost: 0, taxRate: 18, stock: 0, lowStock: 0,
+    trackSerial: (DB.shop.businessType || '').toLowerCase().includes('mobile'), active: true
+  };
+  const units = (DB.shop.enabledUnits && DB.shop.enabledUnits.length ? DB.shop.enabledUnits : Catalog.UNITS.map(u => u[0]));
+  let h = '<label class="f">Item name *</label><input type="text" id="iName" value="' + esc(i.name) + '">';
+  h += '<label class="f">Brand</label><input type="text" id="iBrand" value="' + esc(i.brand) + '">';
+  h += '<label class="f">Variant / size / pack</label><input type="text" id="iVariant" value="' + esc(i.variant) + '">';
+  h += '<label class="f">Category</label><select id="iCat"><option value="0">Uncategorised</option>' +
+    DB.categories.map(c => '<option value="' + c.id + '"' + (i.categoryId === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>';
+  h += '<label class="f">HSN / SAC code</label><input type="text" id="iHsn" value="' + esc(i.hsn) + '">';
+  h += '<label class="f">Barcode</label><div class="row"><input type="text" id="iBarcode" value="' + esc(i.barcode) + '">' +
+    '<button class="btn ghost" style="width:auto;flex:0 0 auto;margin:0;padding:11px 14px" onclick="scanInto(\'item\')">Scan</button></div>';
+  h += '<label class="f">Unit of measure</label><select id="iUnit">' +
+    units.map(u => '<option value="' + u + '"' + (i.unit === u ? ' selected' : '') + '>' + esc(Catalog.unitLabel(u)) + '</option>').join('') + '</select>';
+  h += '<label class="f">GST rate</label><select id="iTax">' +
+    Catalog.TAX.map(r => '<option value="' + r + '"' + (Number(i.taxRate) === r ? ' selected' : '') + '>' + (r === 0 ? '0% (exempt)' : r + '%') + '</option>').join('') + '</select>';
+  h += '<div class="row"><div><label class="f">Selling rate</label><input type="text" inputmode="decimal" id="iRate" value="' + i.rate + '"></div>' +
+    '<div><label class="f">MRP</label><input type="text" inputmode="decimal" id="iMrp" value="' + i.mrp + '"></div></div>';
+  h += '<div class="row"><div><label class="f">Purchase cost</label><input type="text" inputmode="decimal" id="iCost" value="' + i.cost + '"></div>' +
+    '<div><label class="f">Stock</label><input type="text" inputmode="decimal" id="iStock" value="' + i.stock + '"></div></div>';
+  h += '<label class="f">Low stock alert at</label><input type="text" inputmode="decimal" id="iLow" value="' + i.lowStock + '">';
+  h += '<div class="chk"><input type="checkbox" id="iSerial"' + (i.trackSerial ? ' checked' : '') + '><label for="iSerial">Track serial / IMEI for every unit (one unique number per piece)</label></div>';
+  h += '<button class="btn primary" style="margin-top:16px" onclick="saveItem(' + (id || 0) + ')">Save item</button>';
+  if (id) h += '<button class="btn danger" onclick="deleteItem(' + id + ')">Delete item</button>';
+  return h;
+}
+
+function saveItem(id) {
+  const name = val('iName').trim();
+  if (!name) { toast('Item name is required'); return; }
+  const data = {
+    name: name,
+    brand: val('iBrand').trim(),
+    variant: val('iVariant').trim(),
+    categoryId: Number(val('iCat')) || 0,
+    hsn: val('iHsn').trim(),
+    barcode: val('iBarcode').trim(),
+    unit: val('iUnit'),
+    taxRate: Number(val('iTax')),
+    rate: num(val('iRate')),
+    mrp: num(val('iMrp')),
+    cost: num(val('iCost')),
+    stock: num(val('iStock')),
+    lowStock: num(val('iLow')),
+    trackSerial: chk('iSerial'),
+    active: true
+  };
+  if (id) {
+    const it = DB.items.find(x => x.id === id);
+    Object.assign(it, data);
+  } else {
+    data.id = nextId(DB, 'item');
+    DB.items.push(data);
+  }
+  saveDB();
+  toast('Saved');
+  go('items');
+}
+function deleteItem(id) {
+  modal('Delete item', '<div class="muted">Remove this item from the catalogue?</div>', [{
+    label: 'Delete', cls: 'danger', fn: () => {
+      const it = DB.items.find(x => x.id === id);
+      if (it) it.active = false;
+      saveDB(); closeModal(); go('items');
+    }
+  }]);
+}
+
+
+/* -------------------------------- stock ----------------------------------- */
+function moveSentence(m) {
+  const type = m.type, ref = m.ref || '', note = m.note || '';
+  if (type === 'SALE') return 'Sold on bill ' + ref + (note ? ' \u00B7 billed by ' + note : '');
+  if (type === 'SALE_SYNC') return 'Sold on bill ' + ref + ' \u00B7 received from a staff phone';
+  if (type === 'PURCHASE') return 'Goods received' + (note ? ' from ' + note : '') + (ref ? ' (supplier bill ' + ref + ')' : '');
+  if (type === 'ADJUST') return 'Adjusted by hand \u2014 ' + (note || 'no reason given');
+  if (type === 'VOID') return 'Put back after bill ' + ref + ' was cancelled';
+  return (type || '').toLowerCase();
+}
+
+function stockHtml() {
+  const stockVal = DB.items.reduce((s, i) => s + i.stock * i.cost, 0);
+  let h = '<div class="card"><div class="bold">How stock works</div>' +
+    '<div class="muted" style="margin-top:4px">Stock changes by itself when you bill an item (sale) or receive goods (purchase).<br><br>' +
+    'Use \u2018Adjust stock\u2019 only when the shelf does not match the app \u2014 broken, expired, lost, returned to the supplier or a counting mistake. ' +
+    'Every change is written below in plain words, so you can always see what happened and why.</div></div>';
+
+  h += '<div class="row"><button class="btn primary" onclick="pickItem(\'Purchase \\u2014 which item arrived?\', purchaseDialog)">Purchase entry</button>' +
+    '<button class="btn ghost" onclick="pickItem(\'Adjust \\u2014 which item?\', adjustDialog)">Adjust stock</button></div>';
+
+  h += '<div class="card" style="margin-top:12px"><div class="muted">Stock value</div>' +
+    '<div class="big" style="font-size:20px">' + money(stockVal) + '</div>' +
+    '<div class="muted">' + DB.items.filter(i => i.active !== false).length + ' items in the catalogue</div></div>';
+
+  h += '<h2 class="sec">Running low</h2><div class="muted" style="margin-bottom:6px">Items at or below their alert level.</div>';
+  const low = DB.items.filter(i => i.active !== false && i.stock <= i.lowStock);
+  if (!low.length) h += '<div class="empty">Everything is above the alert level.</div>';
+  low.forEach(i => {
+    h += '<div class="card tap" onclick="purchaseDialog(' + i.id + ')"><div class="bold">' + esc(itemName(i)) + '</div>' +
+      '<div class="muted" style="color:#B3261E">Only ' + Money.qty(i.stock) + ' ' + esc(i.unit) + ' left \u00B7 alert at ' + Money.qty(i.lowStock) + ' ' + esc(i.unit) + '</div>' +
+      '<div class="muted">Tap to record a purchase</div></div>';
+  });
+
+  h += '<h2 class="sec">What happened to the stock</h2><div class="muted" style="margin-bottom:6px">Newest first, with the reason for every change.</div>';
+  const moves = DB.moves.slice(0, 40);
+  if (!moves.length) h += '<div class="empty">Nothing has moved yet. Bill an item or record a purchase and it will appear here.</div>';
+  moves.forEach(m => {
+    const it = DB.items.find(x => x.id === m.itemId);
+    const up = m.qty > 0;
+    h += '<div class="card"><div style="display:flex;gap:8px;align-items:baseline">' +
+      '<div class="bold" style="flex:1 1 auto;min-width:0">' + esc(it ? itemName(it) : 'item') + '</div>' +
+      '<div class="bold" style="flex:0 0 auto;color:' + (up ? '#0B5D3B' : '#B3261E') + '">' +
+      (up ? '+' : '') + Money.qty(m.qty) + ' ' + esc(it ? it.unit : '') + '</div></div>' +
+      '<div style="font-size:12px">' + esc(moveSentence(m)) + '</div>' +
+      '<div class="muted">' + fmtDateTime(m.ts) + '</div></div>';
+  });
+  return h;
+}
+
+function pickItem(title, fn) {
+  const items = DB.items.filter(i => i.active !== false).slice(0, 200);
+  if (!items.length) { toast('Add items first'); return; }
+  window._pickItems = items;
+  window._pickFn = fn;
+  modal(title,
+    '<input type="text" id="pickQ" placeholder="Filter items" oninput="filterPick(this.value)">' +
+    '<div id="pickList" style="margin-top:8px">' + pickListHtml(items) + '</div>', []);
+}
+function pickListHtml(items) {
+  if (!items.length) return '<div class="empty">No match.</div>';
+  return items.map(i => '<div class="suggest" onclick="pickChosen(' + i.id + ')">' + esc(itemName(i)) +
+    ' <span class="muted">(' + Money.qty(i.stock) + ' ' + esc(i.unit) + ')</span></div>').join('');
+}
+function filterPick(q) {
+  const t = q.toLowerCase();
+  const list = (window._pickItems || []).filter(i => itemName(i).toLowerCase().includes(t));
+  const box = $('pickList');
+  if (box) box.innerHTML = pickListHtml(list);
+}
+function pickChosen(id) { closeModal(); if (window._pickFn) window._pickFn(id); }
+
+function purchaseDialog(id) {
+  const item = DB.items.find(i => i.id === id);
+  if (!item) return;
+  modal(itemName(item),
+    '<div class="muted" style="margin-bottom:8px">You have ' + Money.qty(item.stock) + ' ' + esc(item.unit) + ' now.</div>' +
+    '<label class="f">How many arrived? (' + esc(item.unit) + ')</label><input type="text" inputmode="decimal" id="pQty" value="1">' +
+    '<label class="f">Cost per ' + esc(item.unit) + ' (updates your profit)</label><input type="text" inputmode="decimal" id="pCost" value="' + item.cost + '">' +
+    '<label class="f">Supplier name</label><input type="text" id="pSup">' +
+    '<label class="f">Supplier bill number</label><input type="text" id="pBill">',
+    [{
+      label: 'Add to stock', cls: 'primary', fn: () => {
+        const q = num(val('pQty')), c = num(val('pCost'));
+        if (q <= 0) { toast('Quantity must be more than zero'); return; }
+        item.stock = Money.r2(item.stock + q);
+        item.cost = c;
+        DB.moves.unshift({
+          id: Date.now(), itemId: item.id, ts: Date.now(), qty: q,
+          type: 'PURCHASE', ref: val('pBill').trim(), note: val('pSup').trim()
+        });
+        DB.purchases.unshift({ id: Date.now(), ts: Date.now(), supplier: val('pSup'), billNo: val('pBill'), total: q * c });
+        saveDB(); closeModal(); toast('Stock updated'); render();
+      }
+    }]);
+}
+
+function adjustDialog(id) {
+  const item = DB.items.find(i => i.id === id);
+  if (!item) return;
+  const reasons = ['Broken / damaged', 'Expired', 'Lost or stolen', 'Counting mistake', 'Returned to supplier', 'Sample / personal use', 'Other'];
+  modal(itemName(item),
+    '<div class="muted" style="margin-bottom:8px">The app shows ' + Money.qty(item.stock) + ' ' + esc(item.unit) + '. Use this only when the shelf is different.</div>' +
+    '<label class="f">Why is the stock changing?</label><select id="aReason">' +
+    reasons.map(r => '<option>' + r + '</option>').join('') + '</select>' +
+    '<label class="f">How much? (use \u2212 to reduce, e.g. -2)</label><input type="text" inputmode="decimal" id="aQty" value="0">' +
+    '<label class="f">Anything to add? (optional)</label><input type="text" id="aNote">',
+    [{
+      label: 'Apply', cls: 'primary', fn: () => {
+        const q = num(val('aQty'));
+        if (!q) { toast('Enter a quantity'); return; }
+        const note = val('aReason') + (val('aNote').trim() ? ' \u2014 ' + val('aNote').trim() : '');
+        item.stock = Money.r2(item.stock + q);
+        DB.moves.unshift({ id: Date.now(), itemId: item.id, ts: Date.now(), qty: q, type: 'ADJUST', ref: UI.session.user, note: note });
+        saveDB(); closeModal(); toast('Stock adjusted'); render();
+      }
+    }]);
+}
+
+/* ------------------------------- reports ---------------------------------- */
+function setRange(kind) {
+  const now = new Date();
+  if (kind === 'today') { UI.range = { from: dayStart(), to: Date.now(), label: 'Today' }; }
+  else if (kind === '7') { const d = new Date(); d.setDate(d.getDate() - 6); UI.range = { from: dayStart(d), to: Date.now(), label: 'Last 7 days' }; }
+  else if (kind === '30') { const d = new Date(); d.setDate(d.getDate() - 29); UI.range = { from: dayStart(d), to: Date.now(), label: 'Last 30 days' }; }
+  else if (kind === 'month') { const d = new Date(now.getFullYear(), now.getMonth(), 1); UI.range = { from: dayStart(d), to: Date.now(), label: 'This month' }; }
+  render();
+}
+
+function inRange(inv) { return inv.ts >= UI.range.from && inv.ts <= UI.range.to && inv.status !== 'VOID'; }
+
+function tableHtml(head, rows, weights) {
+  if (!rows.length) return '<div class="card"><div class="empty">No data for this period.</div></div>';
+  const total = weights.reduce((a, b) => a + b, 0);
+  let h = '<div class="card"><table><thead><tr>' +
+    head.map((x, i) => '<th' + (i > 0 ? ' class="num"' : '') + ' style="width:' + (weights[i] * 100 / total) + '%">' + esc(x) + '</th>').join('') +
+    '</tr></thead><tbody>';
+  rows.forEach(r => {
+    h += '<tr>' + r.map((c, i) => '<td' + (i > 0 ? ' class="num"' : '') + '>' + esc(c) + '</td>').join('') + '</tr>';
+  });
+  return h + '</tbody></table></div>';
+}
+
+function reportsHtml() {
+  if (!UI.range.from) setRange('today');
+  const invs = DB.invoices.filter(inRange);
+  const sales = invs.reduce((s, i) => s + i.grandTotal, 0);
+  const bills = invs.length;
+  let profit = 0;
+  invs.forEach(i => i.lines.forEach(l => {
+    const it = DB.items.find(x => x.id === l.itemId);
+    profit += (l.rate - (it ? it.cost : 0)) * l.qty;
+  }));
+  let h = '<div class="row"><button class="btn ghost sm" style="flex:1" onclick="setRange(\'today\')">Today</button>' +
+    '<button class="btn ghost sm" style="flex:1" onclick="setRange(\'7\')">7 days</button>' +
+    '<button class="btn ghost sm" style="flex:1" onclick="setRange(\'30\')">30 days</button>' +
+    '<button class="btn ghost sm" style="flex:1" onclick="setRange(\'month\')">Month</button></div>';
+  h += '<div class="muted" style="margin:10px 0 6px">' + esc(UI.range.label) + '</div>';
+  h += '<div class="card"><div class="muted bold">Sales summary</div>' +
+    '<div class="kv"><span class="k">Total sales</span><span class="v bold">' + money(sales) + '</span></div>' +
+    '<div class="kv"><span class="k">Bills</span><span class="v">' + bills + '</span></div>' +
+    '<div class="kv"><span class="k">Average bill</span><span class="v">' + money(bills ? sales / bills : 0) + '</span></div>' +
+    '<div class="kv"><span class="k">Estimated gross profit</span><span class="v">' + money(profit) + '</span></div></div>';
+
+  const pay = {};
+  invs.forEach(i => { pay[i.paymentMode] = pay[i.paymentMode] || { n: 0, amt: 0 }; pay[i.paymentMode].n++; pay[i.paymentMode].amt += i.grandTotal; });
+  h += '<h2 class="sec">Payment split</h2>' + tableHtml(['Mode', 'Bills', 'Amount'],
+    Object.keys(pay).map(k => [k, String(pay[k].n), Money.fmt(pay[k].amt)]), [1.2, 0.6, 1]);
+
+  const gst = {};
+  invs.forEach(i => i.lines.forEach(l => {
+    const r = Number(l.taxRate) || 0;
+    gst[r] = gst[r] || { taxable: 0, tax: 0 };
+    gst[r].taxable += l.amount;
+    gst[r].tax += Number(l.taxAmount) || 0;
+  }));
+  const gstRows = Object.keys(gst).sort((a, b) => a - b).map(r =>
+    [r + '%', Money.fmt(gst[r].taxable), Money.fmt(gst[r].tax / 2), Money.fmt(gst[r].tax / 2), Money.fmt(gst[r].tax)]);
+  h += '<h2 class="sec">GST summary</h2>' + tableHtml(['Rate', 'Taxable', 'CGST', 'SGST', 'Total tax'], gstRows, [0.6, 1.2, 0.9, 0.9, 1]);
+
+  const items = {};
+  invs.forEach(i => i.lines.forEach(l => {
+    const k = l.descr + '|' + l.unit;
+    items[k] = items[k] || { qty: 0, amt: 0, unit: l.unit };
+    items[k].qty += l.qty; items[k].amt += l.amount;
+  }));
+  const itemRows = Object.keys(items).sort((a, b) => items[b].amt - items[a].amt).slice(0, 15)
+    .map(k => [k.split('|')[0], Money.qty(items[k].qty) + ' ' + items[k].unit, Money.fmt(items[k].amt)]);
+  h += '<h2 class="sec">Top items</h2>' + tableHtml(['Item', 'Qty', 'Amount'], itemRows, [2.2, 1, 1]);
+
+  if (UI.session.role === 'OWNER') {
+    const staff = {};
+    invs.forEach(i => {
+      const k = i.createdBy || 'Owner';
+      staff[k] = staff[k] || { n: 0, amt: 0 };
+      staff[k].n++; staff[k].amt += i.grandTotal;
+    });
+    h += '<h2 class="sec">Sales by staff</h2>' + tableHtml(['Who billed', 'Bills', 'Amount'],
+      Object.keys(staff).map(k => [k, String(staff[k].n), Money.fmt(staff[k].amt)]), [2, 0.7, 1]);
+
+    const ov = [];
+    invs.forEach(i => i.lines.forEach(l => {
+      if (l.overriddenBy) ov.push([l.descr, Money.fmt(l.rate), l.overriddenBy, i.number]);
+    }));
+    h += '<h2 class="sec">Price changes at the counter</h2>' + tableHtml(['Item', 'Rate', 'Authorised by', 'Bill'], ov.slice(0, 25), [1.9, 0.9, 1.1, 1.3]);
+
+    const credit = {};
+    DB.invoices.filter(i => i.status === 'CREDIT').forEach(i => {
+      const k = i.customerName || 'Walk-in (credit)';
+      credit[k] = credit[k] || { n: 0, amt: 0 };
+      credit[k].n++; credit[k].amt += i.grandTotal;
+    });
+    h += '<h2 class="sec">Credit outstanding</h2>' + tableHtml(['Customer', 'Bills', 'Due'],
+      Object.keys(credit).map(k => [k, String(credit[k].n), Money.fmt(credit[k].amt)]), [2, 0.7, 1]);
+  }
+  return h;
+}
+
+/* ------------------------------- invoices --------------------------------- */
+function invoicesHtml() {
+  const from = Date.now() - 90 * 86400000;
+  const list = DB.invoices.filter(i => i.ts >= from).slice(0, 200);
+  if (!list.length) return '<div class="empty">No invoices in the last 90 days.</div>';
+  return list.map(i =>
+    '<div class="card tap" onclick="invoiceSheet(' + i.id + ')">' +
+    '<div class="row"><div class="bold" style="flex:1">' + esc(i.number) + '</div><div class="bold">' + money(i.grandTotal) + '</div></div>' +
+    '<div class="muted">' + fmtDateTime(i.ts) + ' \u00B7 ' + esc(i.paymentMode) + (i.customerName ? ' \u00B7 ' + esc(i.customerName) : '') + '</div>' +
+    (i.status === 'VOID' ? '<div class="muted" style="color:#B3261E">VOIDED</div>' : '') + '</div>').join('');
+}
+
+function invoiceSheet(id) {
+  const inv = DB.invoices.find(i => i.id === id);
+  if (!inv) return;
+  modal(inv.number,
+    '<div class="kv"><span class="k">Date</span><span class="v">' + fmtDateTime(inv.ts) + '</span></div>' +
+    '<div class="kv"><span class="k">Total</span><span class="v bold">' + money(inv.grandTotal) + '</span></div>' +
+    '<div class="kv"><span class="k">Payment</span><span class="v">' + esc(inv.paymentMode) + '</span></div>' +
+    (inv.customerName ? '<div class="kv"><span class="k">Customer</span><span class="v">' + esc(inv.customerName) + '</span></div>' : '') +
+    '<div class="kv"><span class="k">Billed by</span><span class="v">' + esc(inv.createdBy || 'Owner') + '</span></div>' +
+    (inv.lines && inv.lines.some(l => l.overriddenBy)
+      ? '<div class="kv"><span class="k">Rate changes</span><span class="v">' +
+        esc(inv.lines.filter(l => l.overriddenBy).map(l => l.overriddenBy).join(', ')) + '</span></div>' : ''),
+    [
+      { label: 'Download A4 tax invoice', cls: 'primary', fn: () => { closeModal(); downloadPdf(inv, 'a4'); } },
+      { label: 'Download 58 mm receipt', cls: 'ghost', fn: () => { closeModal(); downloadPdf(inv, '58'); } },
+      { label: 'Download 80 mm receipt', cls: 'ghost', fn: () => { closeModal(); downloadPdf(inv, '80'); } },
+      { label: 'Share PDF', cls: 'ghost', fn: () => { closeModal(); sharePdf(inv); } },
+      {
+        label: inv.status === 'VOID' ? 'Invoice is void' : 'Void invoice', cls: 'danger', fn: () => {
+          if (inv.status === 'VOID') { closeModal(); return; }
+          inv.status = 'VOID';
+          inv.lines.forEach(l => {
+            const it = DB.items.find(x => x.id === l.itemId);
+            if (it) {
+              it.stock = Money.r2(it.stock + l.qty);
+              DB.moves.unshift({ id: Date.now() + Math.random(), itemId: it.id, ts: Date.now(),
+                qty: l.qty, type: 'VOID', ref: inv.number, note: 'bill cancelled' });
+            }
+          });
+          saveDB(); closeModal(); render(); toast('Invoice voided');
+        }
+      }
+    ]);
+}
+
+
+/* ------------------------------- settings --------------------------------- */
+const LOCK_KEY = 'shopbill.lock.min';
+
+function lockMinutes() {
+  const v = parseInt(localStorage.getItem(LOCK_KEY) || '3', 10);
+  return isNaN(v) ? 3 : v;
+}
+function setLockMinutes(v) {
+  localStorage.setItem(LOCK_KEY, String(v));
+  SEC.lockAfterMs = v * 60 * 1000;
+  toast('Auto-lock set to ' + (v === 0 ? 'off' : v + ' min'));
+  render();
+}
+
+function settingsHtml() {
+  const s = DB.shop;
+  const lockMin = lockMinutes();
+  let h = '<h2 class="sec">Security</h2>';
+  h += '<div class="card"><div class="bold">Your data is encrypted</div>' +
+    '<div class="muted" style="margin-top:4px">Everything \u2014 items, bills, customers \u2014 is stored encrypted with AES-256. ' +
+    'The key is unlocked by your PIN and never written to disk. Without the PIN or the recovery code, the data cannot be read.</div></div>';
+  h += '<label class="f">Lock automatically after</label><select onchange="setLockMinutes(parseInt(this.value,10))">' +
+    [[0, 'Never (not recommended)'], [1, '1 minute'], [3, '3 minutes'], [10, '10 minutes'], [30, '30 minutes']]
+      .map(o => '<option value="' + o[0] + '"' + (lockMin === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+    '</select>';
+  h += '<button class="btn ghost" onclick="lockNow()">Lock now</button>';
+  h += '<button class="btn ghost" onclick="changePinDialog()">Change my PIN</button>';
+  h += '<button class="btn ghost" onclick="newRecoveryDialog()">Show a new recovery code</button>';
+
+  h += '<h2 class="sec">Users</h2>';
+  h += '<div class="muted" style="margin-bottom:6px">Give each staff member a profile. Their name is stamped on every bill they make, and the owner can see it in Reports.</div>';
+  DB.users.forEach(u => {
+    h += '<div class="kv"><span class="k">' + esc(u.name) + ' \u00B7 ' + (u.role === 'OWNER' ? 'Owner' : 'Cashier') + '</span>' +
+      '<span class="v">' + (u.role === 'OWNER' ? '' :
+        '<button class="btn sm danger" onclick="removeUser(\'' + u.id + '\')">remove</button>') + '</span></div>';
+  });
+  h += '<button class="btn ghost" onclick="addUserDialog()">+ Add a user</button>';
+
+  h += '<h2 class="sec">Shop profile</h2>';
+  h += '<label class="f">Shop name</label><input type="text" id="pName" value="' + esc(s.name) + '">';
+  h += '<label class="f">Address line 1</label><input type="text" id="pAddr1" value="' + esc(s.addr1) + '">';
+  h += '<label class="f">Address line 2</label><input type="text" id="pAddr2" value="' + esc(s.addr2) + '">';
+  h += '<div class="row"><div><label class="f">City</label><input type="text" id="pCity" value="' + esc(s.city) + '"></div>' +
+    '<div><label class="f">State</label><input type="text" id="pState" value="' + esc(s.state) + '"></div></div>';
+  h += '<div class="row"><div><label class="f">PIN code</label><input type="tel" id="pPin" value="' + esc(s.pincode) + '"></div>' +
+    '<div><label class="f">Phone</label><input type="tel" id="pPhone" value="' + esc(s.phone) + '"></div></div>';
+  h += '<label class="f">Email</label><input type="text" id="pEmail" value="' + esc(s.email) + '">';
+  h += '<label class="f">GSTIN</label><input type="text" id="pGstin" value="' + esc(s.gstin) + '">';
+  h += '<label class="f">Logo</label><div class="logo-slot" onclick="pickLogo()">' +
+    (s.logo ? '<img src="' + s.logo + '">' : 'Tap to<br>choose logo') + '</div>' +
+    '<input type="file" id="logoFile" accept="image/*" class="hidden" onchange="logoChosen(this)">';
+
+  h += '<h2 class="sec">Invoice settings</h2>';
+  h += '<label class="f">Number prefix</label><input type="text" id="pPrefix" value="' + esc(s.invoicePrefix) + '">';
+  h += '<label class="f">Number format</label><input type="text" id="pTemplate" value="' + esc(s.invoiceTemplate) + '">';
+  h += '<label class="f">Next number</label><input type="tel" inputmode="numeric" id="pNext" value="' + esc(s.nextNumber) + '">';
+  h += '<label class="f">Jurisdiction city</label><input type="text" id="pJuris" value="' + esc(s.jurisdiction) + '">';
+  h += '<label class="f">Declaration</label><textarea id="pDecl">' + esc(s.declaration) + '</textarea>';
+  h += '<label class="f">Footer line</label><input type="text" id="pFooter" value="' + esc(s.footerNote) + '">';
+  h += '<label class="f">Tax mode</label><select id="pTaxMode">' +
+    '<option value="GST"' + (s.taxMode === 'GST' ? ' selected' : '') + '>GST invoice</option>' +
+    '<option value="NONGST"' + (s.taxMode === 'NONGST' ? ' selected' : '') + '>Non-GST simple bill</option></select>';
+  h += '<div class="chk"><input type="checkbox" id="pIncl"' + (s.rateIncludesTax ? ' checked' : '') + '><label for="pIncl">Item rates include GST</label></div>';
+  h += '<div class="chk"><input type="checkbox" id="pLogo"' + (s.showLogo ? ' checked' : '') + '><label for="pLogo">Print logo on invoice</label></div>';
+  h += '<button class="btn primary" style="margin-top:14px" onclick="saveSettings()">Save settings</button>';
+
+  h += '<h2 class="sec">Staff phones</h2>';
+  h += '<div class="muted" style="margin-bottom:8px">Each phone keeps its own copy of the shop. To bring a sales executive\u2019s bills into your phone, they export a bills pack there and you import it here. Nothing goes through the internet \u2014 you carry the file over WhatsApp, Bluetooth or a pen drive.</div>';
+  h += '<button class="btn ghost" onclick="exportPackDialog()">Export my bills as a pack</button>';
+  h += '<button class="btn ghost" onclick="document.getElementById(\'packInput\').click()">Import a bills pack</button>' +
+    '<input type="file" id="packInput" accept="application/json,.json" class="hidden" onchange="importPackFile(this)">';
+  if (DB.invoices.some(i => i.imported)) {
+    const n = DB.invoices.filter(i => i.imported).length;
+    h += '<div class="muted" style="margin-top:6px">' + n + ' bill(s) on this phone came from a staff pack.</div>';
+  }
+
+  h += '<h2 class="sec">Backup &amp; data</h2>';
+  h += '<div class="muted" style="margin-bottom:8px">A backup is encrypted with the same key. Restoring it needs the PIN that was in use when it was made.</div>';
+  h += '<button class="btn ghost" onclick="backupFile()">Back up now</button>';
+  h += '<button class="btn ghost" onclick="document.getElementById(\'restoreInput\').click()">Restore from backup</button>' +
+    '<input type="file" id="restoreInput" accept="application/json,.json" class="hidden" onchange="restoreFile(this)">';
+  if (UI.session.role === 'OWNER') h += '<button class="btn danger" onclick="eraseAll()">Erase all data</button>';
+  h += '<div class="muted" style="margin-top:16px;font-size:11px">ShopBill ERP (web) 2.0 \u00B7 offline \u00B7 single file \u00B7 AES-256-GCM \u00B7 PBKDF2 ' + KDF_ITER.toLocaleString() + ' rounds</div>';
+  return h;
+}
+
+function saveSettings() {
+  const s = DB.shop;
+  s.name = val('pName').trim();
+  s.addr1 = val('pAddr1').trim();
+  s.addr2 = val('pAddr2').trim();
+  s.city = val('pCity').trim();
+  s.state = val('pState').trim();
+  s.pincode = val('pPin').trim();
+  s.phone = val('pPhone').trim();
+  s.email = val('pEmail').trim();
+  s.gstin = val('pGstin').trim().toUpperCase();
+  s.invoicePrefix = val('pPrefix').trim();
+  s.invoiceTemplate = val('pTemplate').trim() || '{PREFIX}/{YYYY}/{SEQ}';
+  s.nextNumber = Math.max(1, Math.round(num(val('pNext'))));
+  s.jurisdiction = val('pJuris').trim();
+  s.declaration = val('pDecl').trim();
+  s.footerNote = val('pFooter').trim();
+  s.taxMode = val('pTaxMode');
+  s.rateIncludesTax = chk('pIncl');
+  s.showLogo = chk('pLogo');
+  saveDB();
+  toast('Settings saved');
+  render();
+}
+
+function addUserDialog() {
+  modal('Add a user',
+    '<label class="f">Name</label><input type="text" id="uName">' +
+    '<label class="f">PIN (4 digits or more)</label><input type="tel" inputmode="numeric" id="uPin" maxlength="12">' +
+    '<div class="muted" style="margin-top:8px">Their PIN unlocks the same data \u2014 they can bill, but only the owner sees reports and settings.</div>',
+    [{
+      label: 'Add', cls: 'primary', fn: async () => {
+        const n = val('uName').trim();
+        const p = val('uPin');
+        if (!n || p.length < 4) { toast('Name and a 4+ digit PIN are required'); return; }
+        try {
+          await addProfile(n, 'CASHIER', p);
+          closeModal(); render(); toast(n + ' can now unlock this phone');
+        } catch (e) { toast('Could not add user: ' + e.message); }
+      }
+    }]);
+}
+
+function removeUser(id) {
+  modal('Remove user', '<div class="muted">They will no longer be able to unlock the app. Their past bills stay in the records.</div>', [{
+    label: 'Remove', cls: 'danger', fn: () => { removeProfile(id); closeModal(); render(); }
+  }]);
+}
+
+function changePinDialog() {
+  modal('Change my PIN',
+    '<label class="f">Current PIN</label><input type="tel" inputmode="numeric" id="cpOld" maxlength="12">' +
+    '<label class="f">New PIN (4 digits or more)</label><input type="tel" inputmode="numeric" id="cpNew" maxlength="12">' +
+    '<label class="f">Confirm new PIN</label><input type="tel" inputmode="numeric" id="cpNew2" maxlength="12">',
+    [{
+      label: 'Save', cls: 'primary', fn: async () => {
+        const me = DB.users.find(u => u.name === UI.session.user) || DB.users.find(u => u.role === 'OWNER');
+        if (!me) return;
+        if (!await verifyUserPin(me.id, val('cpOld'))) { toast('Current PIN is wrong'); return; }
+        const np = val('cpNew');
+        if (np.length < 4 || np !== val('cpNew2')) { toast('New PINs do not match'); return; }
+        try { await rewrapPin(me.id, np); closeModal(); toast('PIN changed'); }
+        catch (e) { toast('Could not change PIN: ' + e.message); }
+      }
+    }]);
+}
+
+function newRecoveryDialog() {
+  modal('New recovery code',
+    '<div class="banner">The old recovery code stops working as soon as you create a new one.</div>' +
+    '<div class="muted">Create a fresh code and write it down.</div>',
+    [{
+      label: 'Create code', cls: 'primary', fn: async () => {
+        const meta = SEC.meta || loadMeta();
+        if (!SEC.dataKeyRaw) { toast('Unlock again, then create a code'); return; }
+        const raw = SEC.dataKeyRaw;
+        const code = newRecoveryCode();
+        const salt = randB64(16);
+        const wrapped = await wrapDataKey(raw, await deriveKey(code.replace(/-/g, ''), salt));
+        meta.recovery = { salt: salt, iv: wrapped.iv, ct: wrapped.ct };
+        saveMeta(meta); SEC.meta = meta;
+        modal('Write this down now',
+          '<div class="banner">Shown once. Without it, a forgotten PIN means the data is gone.</div>' +
+          '<div style="font-family:ui-monospace,monospace;font-size:20px;letter-spacing:2px;text-align:center;padding:14px 0;font-weight:700">' + esc(code) + '</div>',
+          [{ label: 'I have written it down', cls: 'primary', fn: closeModal }]);
+      }
+    }]);
+}
+
+function backupFile() {
+  const payload = {
+    app: 'shopbill', v: 2, exportedAt: Date.now(),
+    meta: loadMeta(),
+    data: JSON.parse(localStorage.getItem(DATA_KEY) || 'null')
+  };
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'shopbill-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast('Encrypted backup saved');
+}
+
+function restoreFile(input) {
+  const f = input.files && input.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = e => {
+    let payload = null;
+    try { payload = JSON.parse(e.target.result); } catch (err) { toast('That is not a backup file'); return; }
+    if (!payload || !payload.meta || !payload.data) { toast('That is not a ShopBill backup'); return; }
+    modal('Restore backup',
+      '<div class="muted" style="margin-bottom:8px">Enter the PIN that was in use when this backup was made.</div>' +
+      '<input type="tel" inputmode="numeric" id="rsPin">',
+      [{
+        label: 'Restore', cls: 'primary', fn: async () => {
+          const pin = val('rsPin');
+          let ok = false;
+          for (const u of payload.meta.users) {
+            try {
+              await unwrapDataKey(await deriveKey(pin, u.salt), u.iv, u.ct);
+              ok = true; break;
+            } catch (err) { }
+          }
+          if (!ok) { toast('That PIN does not open this backup'); return; }
+          localStorage.setItem(META_KEY, JSON.stringify(payload.meta));
+          localStorage.setItem(DATA_KEY, JSON.stringify(payload.data));
+          closeModal();
+          toast('Restored \u2014 unlocking');
+          setTimeout(() => location.reload(), 600);
+        }
+      }]);
+  };
+  r.readAsText(f);
+}
+
+function eraseAll() {
+  modal('Erase everything',
+    '<div class="banner">This deletes every item, bill and setting on this device, and the encryption key with them. It cannot be undone.</div>',
+    [{
+      label: 'Erase', cls: 'danger', fn: () => {
+        localStorage.removeItem(META_KEY);
+        localStorage.removeItem(DATA_KEY);
+        SEC.dataKey = null;
+        DB = blankDB();
+        closeModal();
+        startSetup();
+      }
+    }]);
+}
+
+
+/* ---------------------------- staff bills pack ---------------------------- */
+async function buildPack(passphrase) {
+  const payload = {
+    app: 'shopbill', kind: 'bills', v: 1,
+    exportedAt: Date.now(), from: DB.shop.name, by: UI.session.user,
+    count: DB.invoices.length, invoices: DB.invoices
+  };
+  const salt = randB64(16);
+  const key = await deriveKey(passphrase, salt);
+  const sealed = await sealJson(key, JSON.stringify(payload));
+  return JSON.stringify({ app: 'shopbill', kind: 'pack', v: 1, salt: salt, iv: sealed.iv, ct: sealed.ct });
+}
+
+async function readPack(json, passphrase) {
+  let p;
+  try { p = JSON.parse(json); } catch (e) { throw new Error('That is not a bills pack'); }
+  if (!p || p.kind !== 'pack' || !p.salt) throw new Error('That is not a bills pack');
+  const key = await deriveKey(passphrase, p.salt);
+  let text;
+  try { text = await openJson(key, p); }
+  catch (e) { throw new Error('Wrong passphrase for this pack'); }
+  return JSON.parse(text);
+}
+
+function mergeBills(pack) {
+  const have = new Set(DB.invoices.map(i => i.uuid));
+  let added = 0;
+  (pack.invoices || []).forEach(inv => {
+    if (!inv.uuid || have.has(inv.uuid)) return;
+    inv.source = pack.from || 'staff phone';
+    inv.imported = true;
+    DB.invoices.push(inv);
+    have.add(inv.uuid);
+    added++;
+    (inv.lines || []).forEach(l => {
+      const it = DB.items.find(x => itemName(x) === l.descr);
+      if (it) {
+        it.stock = Money.r2(it.stock - l.qty);
+        DB.moves.unshift({
+          id: Date.now() + Math.random(), itemId: it.id, ts: inv.ts, qty: -l.qty,
+          type: 'SALE_SYNC', ref: inv.number, note: inv.createdBy || ''
+        });
+      }
+    });
+  });
+  DB.invoices.sort((a, b) => b.ts - a.ts);
+  if (added) saveDB();
+  return added;
+}
+
+function exportPackDialog() {
+  modal('Export bills pack',
+    '<div class="muted" style="margin-bottom:8px">Choose a passphrase and tell it to the owner. The file cannot be opened without it.</div>' +
+    '<label class="f">Passphrase</label><input type="text" id="pkPass">' +
+    '<label class="f">Repeat passphrase</label><input type="text" id="pkPass2">' +
+    '<div class="muted" style="margin-top:8px">' + DB.invoices.length + ' bill(s) will be included.</div>',
+    [{
+      label: 'Create pack', cls: 'primary', fn: async () => {
+        const a = val('pkPass'), b = val('pkPass2');
+        if (a.length < 4) { toast('Use at least 4 characters'); return; }
+        if (a !== b) { toast('Passphrases do not match'); return; }
+        try {
+          const json = await buildPack(a);
+          const blob = new Blob([json], { type: 'application/json' });
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = 'shopbill-bills-' + new Date().toISOString().slice(0, 10) + '.json';
+          document.body.appendChild(link); link.click();
+          setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 1500);
+          closeModal();
+          toast('Pack saved \u2014 send it to the owner');
+        } catch (e) { toast('Could not build the pack: ' + e.message); }
+      }
+    }]);
+}
+
+function importPackFile(input) {
+  const f = input.files && input.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = e => {
+    const text = e.target.result;
+    modal('Import bills pack',
+      '<div class="muted" style="margin-bottom:8px">Enter the passphrase the staff phone used.</div>' +
+      '<input type="text" id="ipPass">',
+      [{
+        label: 'Import', cls: 'primary', fn: async () => {
+          try {
+            const pack = await readPack(text, val('ipPass'));
+            const added = mergeBills(pack);
+            closeModal();
+            render();
+            toast(added + ' new bill(s) imported from ' + (pack.from || 'staff phone'));
+          } catch (err) { toast(err.message); }
+        }
+      }]);
+  };
+  r.readAsText(f);
+}
+
+/* ------------------------------ barcode scan ------------------------------ */
+function scanInto(target) {
+  UI.scanTarget = target;
+  if (!('BarcodeDetector' in window)) {
+    modal('Barcode', '<div class="muted" style="margin-bottom:8px">This browser has no built-in barcode reader. Type or paste the code instead.</div>' +
+      '<input type="text" id="manualCode" inputmode="numeric">', [{
+        label: 'Use code', cls: 'primary', fn: () => { applyScan(val('manualCode').trim()); closeModal(); }
+      }]);
+    return;
+  }
+  modal('Scan barcode', '<video id="scanVid" playsinline muted></video>' +
+    '<div class="muted" style="margin-top:8px">Point the camera at the barcode.</div>', []);
+  const video = $('scanVid');
+  let stream = null, stop = false;
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(s => {
+    stream = s;
+    video.srcObject = s;
+    video.play();
+    const detector = new window.BarcodeDetector();
+    const tick = () => {
+      if (stop) return;
+      detector.detect(video).then(codes => {
+        if (codes && codes.length) {
+          const code = codes[0].rawValue;
+          stopScan();
+          applyScan(code);
+          closeModal();
+        } else if (!stop) requestAnimationFrame(tick);
+      }).catch(() => { if (!stop) requestAnimationFrame(tick); });
+    };
+    requestAnimationFrame(tick);
+    function stopScan() {
+      stop = true;
+      if (stream) stream.getTracks().forEach(t => t.stop());
+    }
+    const origClose = closeModal;
+    window.closeModal = function () { stopScan(); origClose(); window.closeModal = origClose; };
+  }).catch(() => { closeModal(); toast('Camera unavailable'); });
+}
+
+function applyScan(code) {
+  if (!code) return;
+  if (UI.scanTarget === 'item') { const f = $('iBarcode'); if (f) f.value = code; return; }
+  const item = DB.items.find(i => i.barcode === code && i.active !== false);
+  if (item) { UI.search = ''; addToCart(item.id); }
+  else { UI.search = code; render(); toast('No item with barcode ' + code); }
+}
+
+/* --------------------------------- boot ----------------------------------- */
+let booted = false;
+function boot() {
+  if (booted) return;
+  booted = true;
+  SEC.lockAfterMs = lockMinutes() * 60 * 1000;
+
+  if (!cryptoAvailable()) {
+    $('app').innerHTML = '<div class="topbar"><h1>ShopBill ERP</h1></div><div class="body">' +
+      '<div class="card"><div class="bold" style="color:#B3261E">This browser cannot encrypt data</div>' +
+      '<div class="muted" style="margin-top:8px">ShopBill stores everything encrypted, which needs the Web Crypto API. ' +
+      'Open this file in Chrome, Edge, Firefox or Safari on a phone that has a recent version. ' +
+      'If you opened it inside another app\u2019s built-in browser, choose \u201cOpen in Chrome\u201d instead.</div></div></div>';
+    return;
+  }
+
+  const hasLegacy = checkLegacy();
+  const meta = loadMeta();
+  if (meta && meta.users && meta.users.length) {
+    UI.view = 'lock';
+    render();
+  } else {
+    if (hasLegacy) toast('Old data found \u2014 it will be encrypted after setup');
+    startSetup();
+  }
+
+  // idle auto-lock
+  ['click', 'keydown', 'touchstart'].forEach(ev =>
+    document.addEventListener(ev, () => { SEC.last = Date.now(); }, true));
+  setInterval(() => {
+    if (SEC.dataKey && SEC.lockAfterMs > 0 && Date.now() - SEC.last > SEC.lockAfterMs) lockNow();
+  }, 15000);
+
+  // lock when the app has been in the background for a while
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { SEC.hiddenAt = Date.now(); }
+    else if (SEC.hiddenAt && Date.now() - SEC.hiddenAt > 60000 && SEC.dataKey) {
+      SEC.hiddenAt = 0;
+      lockNow();
+    }
+  });
+}
+
+document.addEventListener('DOMContentLoaded', boot);
+if (document.readyState !== 'loading') boot();
+
+/* ------------------------------ barcode scan ------------------------------ */
+function scanInto(target) {
+  UI.scanTarget = target;
+  if (!('BarcodeDetector' in window)) {
+    modal('Barcode', '<div class="muted" style="margin-bottom:8px">This browser has no built-in barcode reader. Type or paste the code instead.</div>' +
+      '<input type="text" id="manualCode" inputmode="numeric">', [{
+        label: 'Use code', cls: 'primary', fn: () => { applyScan(val('manualCode').trim()); closeModal(); }
+      }]);
+    return;
+  }
+  modal('Scan barcode', '<video id="scanVid" playsinline muted></video>' +
+    '<div class="muted" style="margin-top:8px">Point the camera at the barcode.</div>', []);
+  const video = $('scanVid');
+  let stream = null, stop = false;
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(s => {
+    stream = s;
+    video.srcObject = s;
+    video.play();
+    const detector = new window.BarcodeDetector();
+    const tick = () => {
+      if (stop) return;
+      detector.detect(video).then(codes => {
+        if (codes && codes.length) {
+          const code = codes[0].rawValue;
+          stopScan();
+          applyScan(code);
+          closeModal();
+        } else if (!stop) requestAnimationFrame(tick);
+      }).catch(() => { if (!stop) requestAnimationFrame(tick); });
+    };
+    requestAnimationFrame(tick);
+    function stopScan() {
+      stop = true;
+      if (stream) stream.getTracks().forEach(t => t.stop());
+    }
+    const origClose = closeModal;
+    window.closeModal = function () { stopScan(); origClose(); window.closeModal = origClose; };
+  }).catch(() => { closeModal(); toast('Camera unavailable'); });
+}
+
+function applyScan(code) {
+  if (!code) return;
+  if (UI.scanTarget === 'item') { const f = $('iBarcode'); if (f) f.value = code; return; }
+  const item = DB.items.find(i => i.barcode === code && i.active !== false);
+  if (item) { UI.search = ''; addToCart(item.id); }
+  else { UI.search = code; render(); toast('No item with barcode ' + code); }
+}
+
+
+</script>
+</body>
+</html>
