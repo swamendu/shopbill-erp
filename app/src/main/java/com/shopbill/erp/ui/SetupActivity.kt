@@ -1,0 +1,297 @@
+package com.shopbill.erp.ui
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import com.shopbill.erp.data.ShopProfile
+import com.shopbill.erp.data.User
+import com.shopbill.erp.util.Catalog
+import com.shopbill.erp.util.Sec
+import java.io.File
+import java.io.FileOutputStream
+
+class SetupActivity : BaseActivity() {
+
+    private var step = 0
+    private var draft = ShopProfile()
+    private val selectedUnits = LinkedHashSet<String>()
+    private var logoPath = ""
+
+    private lateinit var fName: EditText
+    private lateinit var fAddr1: EditText
+    private lateinit var fAddr2: EditText
+    private lateinit var fCity: EditText
+    private lateinit var fState: EditText
+    private lateinit var fPin: EditText
+    private lateinit var fPhone: EditText
+    private lateinit var fEmail: EditText
+    private lateinit var fGstin: EditText
+    private lateinit var fPrefix: EditText
+    private lateinit var fTemplate: EditText
+    private lateinit var fNext: EditText
+    private lateinit var fJuris: EditText
+    private lateinit var fDecl: EditText
+    private lateinit var fFooter: EditText
+    private lateinit var fOwner: EditText
+    private lateinit var fPin1: EditText
+    private lateinit var fPin2: EditText
+    private var taxMode = "GST"
+    private var rateIncl = false
+    private var logoView: TextView? = null
+
+    private val pickLogo = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                if (bmp != null) {
+                    val side = minOf(bmp.width, bmp.height)
+                    val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+                    val scaled = Bitmap.createScaledBitmap(sq, 512, 512, true)
+                    val f = File(filesDir, "logo.png")
+                    FileOutputStream(f).use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    logoPath = f.absolutePath
+                    logoView?.text = "Logo added (512x512)"
+                    logoView?.setTextColor(Ui.BRAND)
+                }
+            } catch (e: Exception) {
+                Ui.toast(this, "Could not read image")
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        selectedUnits.addAll(listOf("pcs", "kg", "g", "litre", "ml", "packet", "box", "dozen"))
+        screen("Shop setup", back = false) { render() }
+    }
+
+    private fun render() {
+        body.removeAllViews()
+        body.addView(Ui.tv(this, "Step ${step + 1} of 5", 12f, Ui.MUTED))
+        body.addView(Ui.gap(this, 6f))
+        when (step) {
+            0 -> stepType()
+            1 -> stepIdentity()
+            2 -> stepInvoice()
+            3 -> stepUnits()
+            4 -> stepPin()
+        }
+    }
+
+    private fun nav(nextLabel: String = "Next", showBack: Boolean = true, onNext: () -> Unit) {
+        body.addView(Ui.gap(this, 18f))
+        val row = Ui.row(this)
+        if (showBack && step > 0) {
+            val b = Ui.btn(this, "Back", false)
+            b.setOnClickListener { step--; render() }
+            row.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(Ui.gap(this, 0f).also { it.layoutParams = LinearLayout.LayoutParams(dp(10f), 1) })
+        }
+        val n = Ui.btn(this, nextLabel, true)
+        n.setOnClickListener { onNext() }
+        row.addView(n, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, if (showBack && step > 0) 1f else 1f))
+        body.addView(row)
+    }
+
+    // ---------- step 0 ----------
+    private fun stepType() {
+        body.addView(Ui.tv(this, "What kind of shop is this?", 18f, Ui.INK, true))
+        body.addView(Ui.gap(this, 4f))
+        body.addView(Ui.tv(this, "This only decides default units and categories. You can change everything later.", 12f, Ui.MUTED))
+        body.addView(Ui.gap(this, 14f))
+        for (p in Catalog.PRESETS) {
+            val c = Ui.card(this)
+            val sel = draft.businessType == p.name
+            c.background = Ui.rounded(if (sel) Ui.SOFT else Ui.WHITE, 12f, this, if (sel) 2 else 1, if (sel) Ui.BRAND else Ui.LINE)
+            c.addView(Ui.tv(this, p.name, 15f, Ui.INK, true))
+            c.addView(Ui.tv(this, "Units: " + p.units.joinToString(", "), 11f, Ui.MUTED))
+            c.setOnClickListener {
+                draft.businessType = p.name
+                selectedUnits.clear()
+                selectedUnits.addAll(p.units)
+                render()
+            }
+            body.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            body.addView(Ui.gap(this, 8f))
+        }
+        nav("Next") {
+            if (draft.businessType.isBlank()) draft.businessType = "General / Variety"
+            step = 1; render()
+        }
+    }
+
+    // ---------- step 1 ----------
+    private fun stepIdentity() {
+        body.addView(Ui.tv(this, "Shop identity", 18f, Ui.INK, true))
+        body.addView(Ui.gap(this, 4f))
+        body.addView(Ui.tv(this, "This prints on the top-left of every invoice.", 12f, Ui.MUTED))
+        body.addView(Ui.gap(this, 12f))
+
+        fName = Ui.field(this, body, "Shop name *", draft.name)
+        fAddr1 = Ui.field(this, body, "Address line 1", draft.addr1)
+        fAddr2 = Ui.field(this, body, "Address line 2", draft.addr2)
+        fCity = Ui.field(this, body, "City", draft.city)
+        fState = Ui.field(this, body, "State", draft.state)
+        fPin = Ui.field(this, body, "PIN code", draft.pincode, numeric = true)
+        fPhone = Ui.field(this, body, "Phone", draft.phone)
+        fEmail = Ui.field(this, body, "Email", draft.email)
+        fGstin = Ui.field(this, body, "GSTIN (leave blank if not registered)", draft.gstin)
+
+        body.addView(Ui.gap(this, 6f))
+        body.addView(Ui.label(this, "Logo (optional, square)"))
+        val logoCard = Ui.card(this)
+        logoView = Ui.tv(this, if (logoPath.isBlank()) "Tap to choose logo image" else "Logo added (512x512)", 14f, if (logoPath.isBlank()) Ui.MUTED else Ui.BRAND, true)
+        logoCard.gravity = Gravity.CENTER
+        logoCard.setPadding(dp(14f), dp(24f), dp(14f), dp(24f))
+        logoCard.addView(logoView)
+        logoCard.setOnClickListener { pickLogo.launch("image/*") }
+        body.addView(logoCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        nav("Next") {
+            draft.name = fName.text.toString().trim()
+            draft.addr1 = fAddr1.text.toString().trim()
+            draft.addr2 = fAddr2.text.toString().trim()
+            draft.city = fCity.text.toString().trim()
+            draft.state = fState.text.toString().trim()
+            draft.pincode = fPin.text.toString().trim()
+            draft.phone = fPhone.text.toString().trim()
+            draft.email = fEmail.text.toString().trim()
+            draft.gstin = fGstin.text.toString().trim().uppercase()
+            draft.logoPath = logoPath
+            if (draft.name.isBlank()) { Ui.toast(this, "Shop name is required"); return@nav }
+            step = 2; render()
+        }
+    }
+
+    // ---------- step 2 ----------
+    private fun stepInvoice() {
+        body.addView(Ui.tv(this, "Tax & invoice settings", 18f, Ui.INK, true))
+        body.addView(Ui.gap(this, 12f))
+
+        body.addView(Ui.label(this, "Tax mode"))
+        val modes = listOf("GST invoice", "Non-GST simple bill")
+        val sp = Ui.spinner(this, modes, if (taxMode == "GST") modes[0] else modes[1])
+        body.addView(sp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { taxMode = if (pos == 0) "GST" else "NONGST" }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+
+        fPrefix = Ui.field(this, body, "Invoice number prefix", draft.invoicePrefix.ifBlank { "INV" })
+        fTemplate = Ui.field(this, body, "Number format ({PREFIX} {YYYY} {YY} {MM} {FY} {SEQ})", draft.invoiceTemplate)
+        fNext = Ui.field(this, body, "Next invoice number", draft.nextNumber.toString(), numeric = true)
+        fJuris = Ui.field(this, body, "Jurisdiction city (Subject to ___ Jurisdiction)", draft.jurisdiction)
+        fDecl = Ui.field(this, body, "Declaration text", draft.declaration, multiline = true)
+        fFooter = Ui.field(this, body, "Footer line", draft.footerNote)
+
+        body.addView(Ui.gap(this, 8f))
+        val cb = CheckBox(this).apply {
+            text = "Item rates include GST (back-calculate tax)"
+            isChecked = draft.rateIncludesTax
+            setOnCheckedChangeListener { _, v -> rateIncl = v }
+        }
+        body.addView(cb)
+
+        nav("Next") {
+            draft.taxMode = taxMode
+            draft.invoicePrefix = fPrefix.text.toString().trim()
+            draft.invoiceTemplate = fTemplate.text.toString().trim().ifBlank { "{PREFIX}/{YYYY}/{SEQ}" }
+            draft.nextNumber = Ui.num(fNext.text.toString()).toLong().let { if (it < 1) 1 else it }
+            draft.jurisdiction = fJuris.text.toString().trim()
+            draft.declaration = fDecl.text.toString().trim()
+            draft.footerNote = fFooter.text.toString().trim()
+            draft.rateIncludesTax = rateIncl
+            step = 3; render()
+        }
+    }
+
+    // ---------- step 3 ----------
+    private fun stepUnits() {
+        body.addView(Ui.tv(this, "Units & categories", 18f, Ui.INK, true))
+        body.addView(Ui.gap(this, 4f))
+        body.addView(Ui.tv(this, "Tick every unit your shop sells in. Decimal units allow 0.750 kg etc.", 12f, Ui.MUTED))
+        body.addView(Ui.gap(this, 12f))
+
+        val card = Ui.card(this)
+        for (u in Catalog.UNITS) {
+            val cb = CheckBox(this).apply {
+                text = u.label + if (u.decimal) "   (decimal)" else ""
+                isChecked = selectedUnits.contains(u.code)
+                setOnCheckedChangeListener { _, v -> if (v) selectedUnits.add(u.code) else selectedUnits.remove(u.code) }
+            }
+            card.addView(cb)
+        }
+        body.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        body.addView(Ui.gap(this, 14f))
+
+        body.addView(Ui.tv(this, "Categories", 15f, Ui.INK, true))
+        body.addView(Ui.gap(this, 6f))
+        val cats = db.categories()
+        if (cats.isEmpty()) body.addView(Ui.tv(this, "No categories yet.", 13f, Ui.MUTED))
+        for (c in cats) {
+            val r = Ui.kv(this, c.name, "remove")
+            r.setOnClickListener {
+                confirm("Remove category", "Remove ${c.name}?") { db.deleteCategory(c.id); render() }
+            }
+            body.addView(r)
+        }
+        body.addView(Ui.gap(this, 6f))
+        val addBtn = Ui.btn(this, "+ Add category", false)
+        addBtn.setOnClickListener { addCategoryDialog() }
+        body.addView(addBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        nav("Next") {
+            if (selectedUnits.isEmpty()) selectedUnits.add("pcs")
+            draft.enabledUnits = selectedUnits.joinToString(",")
+            step = 4; render()
+        }
+    }
+
+    private fun addCategoryDialog() {
+        val e = EditText(this).apply { hint = "Category name" }
+        AlertDialog.Builder(this).setTitle("New category").setView(e)
+            .setPositiveButton("Add") { _, _ ->
+                val n = e.text.toString().trim()
+                if (n.isNotEmpty() && db.categories().none { it.name.equals(n, true) }) {
+                    db.addCategory(n); render()
+                }
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    // ---------- step 4 ----------
+    private fun stepPin() {
+        body.addView(Ui.tv(this, "Owner profile & PIN", 18f, Ui.INK, true))
+        body.addView(Ui.gap(this, 4f))
+        body.addView(Ui.tv(this, "The PIN unlocks the app. It is stored as a PBKDF2 hash, never as plain text.", 12f, Ui.MUTED))
+        body.addView(Ui.gap(this, 12f))
+        fOwner = Ui.field(this, body, "Owner name")
+        fPin1 = Ui.field(this, body, "PIN (4-6 digits)", numeric = true)
+        fPin2 = Ui.field(this, body, "Confirm PIN", numeric = true)
+
+        nav("Finish setup") {
+            val pin = fPin1.text.toString()
+            if (pin.length < 4) { Ui.toast(this, "PIN must be at least 4 digits"); return@nav }
+            if (pin != fPin2.text.toString()) { Ui.toast(this, "PINs do not match"); return@nav }
+            val salt = Sec.newSalt()
+            db.saveProfile(draft)
+            db.saveUser(User(name = fOwner.text.toString().trim().ifBlank { "Owner" }, role = "OWNER", pinHash = Sec.hash(pin, salt), salt = salt))
+            if (db.categories().isEmpty()) {
+                val preset = Catalog.PRESETS.firstOrNull { it.name == draft.businessType }
+                preset?.categories?.forEach { db.addCategory(it) }
+            }
+            Session.role = "OWNER"
+            Session.user = fOwner.text.toString().trim().ifBlank { "Owner" }
+            startActivity(Intent(this, HomeActivity::class.java))
+            finish()
+        }
+    }
+}

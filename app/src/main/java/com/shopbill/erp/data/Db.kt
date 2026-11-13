@@ -1,0 +1,807 @@
+package com.shopbill.erp.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.shopbill.erp.util.Money
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 2) {
+
+    companion object {
+        @Volatile private var inst: Db? = null
+        fun get(ctx: Context): Db {
+            if (inst == null) synchronized(Db::class.java) {
+                if (inst == null) inst = Db(ctx)
+            }
+            return inst!!
+        }
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE shop(id INTEGER PRIMARY KEY CHECK(id=1), name TEXT, addr1 TEXT, addr2 TEXT,
+            city TEXT, state TEXT, pincode TEXT, phone TEXT, email TEXT, gstin TEXT, logoPath TEXT,
+            businessType TEXT, taxMode TEXT, jurisdiction TEXT, declaration TEXT, footerNote TEXT,
+            invoicePrefix TEXT, invoiceTemplate TEXT, nextNumber INTEGER, noteDefault TEXT, termsDefault TEXT,
+            stateCode TEXT, rateIncludesTax INTEGER, showLogo INTEGER, showHsn INTEGER, upiId TEXT,
+            preventScreenshots INTEGER, enabledUnits TEXT, deviceRole TEXT, deviceName TEXT,
+            deviceId TEXT, syncPin TEXT)""")
+        db.execSQL("""CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, role TEXT,
+            pinHash TEXT, salt TEXT, active INTEGER)""")
+        db.execSQL("CREATE TABLE categories(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")
+        db.execSQL("""CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, brand TEXT, variant TEXT,
+            categoryId INTEGER, hsn TEXT, barcode TEXT, unit TEXT, rate REAL, mrp REAL, cost REAL, taxRate REAL,
+            stock REAL, lowStock REAL, trackSerial INTEGER, active INTEGER)""")
+        db.execSQL("CREATE TABLE serials(id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER, serial TEXT, status TEXT, invoiceId INTEGER)")
+        db.execSQL("""CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT, ts INTEGER,
+            customerName TEXT, customerPhone TEXT, customerGstin TEXT, paymentMode TEXT, subtotal REAL,
+            discount REAL, taxable REAL, cgst REAL, sgst REAL, igst REAL, roundOff REAL, grandTotal REAL,
+            notes TEXT, createdBy TEXT, status TEXT, uuid TEXT, deviceId TEXT)""")
+        db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
+            itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
+            taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+        db.execSQL("CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, supplier TEXT, billNo TEXT, total REAL, createdBy TEXT)")
+        db.execSQL("CREATE TABLE purchase_items(id INTEGER PRIMARY KEY AUTOINCREMENT, purchaseId INTEGER, itemId INTEGER, qty REAL, cost REAL, amount REAL)")
+        db.execSQL("CREATE TABLE stock_moves(id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER, ts INTEGER, qty REAL, type TEXT, ref TEXT, note TEXT)")
+        db.execSQL("CREATE INDEX idx_items_barcode ON items(barcode)")
+        db.execSQL("CREATE INDEX idx_inv_ts ON invoices(ts)")
+        db.execSQL("CREATE INDEX idx_ii_inv ON invoice_items(invoiceId)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        if (old < 2) {
+            db.execSQL("ALTER TABLE shop ADD COLUMN deviceRole TEXT")
+            db.execSQL("ALTER TABLE shop ADD COLUMN deviceName TEXT")
+            db.execSQL("ALTER TABLE shop ADD COLUMN deviceId TEXT")
+            db.execSQL("ALTER TABLE shop ADD COLUMN syncPin TEXT")
+            db.execSQL("ALTER TABLE invoices ADD COLUMN uuid TEXT")
+            db.execSQL("ALTER TABLE invoices ADD COLUMN deviceId TEXT")
+            db.execSQL("ALTER TABLE invoice_items ADD COLUMN overriddenBy TEXT")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_uuid ON invoices(uuid)")
+        }
+    }
+
+    // ---------------- profile ----------------
+
+    fun profile(): ShopProfile {
+        readableDatabase.rawQuery("SELECT * FROM shop WHERE id=1", null).use { c ->
+            if (!c.moveToFirst()) return ShopProfile()
+            return ShopProfile(
+                name = s(c, "name"), addr1 = s(c, "addr1"), addr2 = s(c, "addr2"),
+                city = s(c, "city"), state = s(c, "state"), pincode = s(c, "pincode"),
+                phone = s(c, "phone"), email = s(c, "email"), gstin = s(c, "gstin"),
+                logoPath = s(c, "logoPath"), businessType = s(c, "businessType"),
+                taxMode = s(c, "taxMode").ifBlank { "GST" }, jurisdiction = s(c, "jurisdiction"),
+                declaration = s(c, "declaration"), footerNote = s(c, "footerNote"),
+                invoicePrefix = s(c, "invoicePrefix"),
+                invoiceTemplate = s(c, "invoiceTemplate").ifBlank { "{PREFIX}/{YYYY}/{SEQ}" },
+                nextNumber = c.getLong(c.getColumnIndexOrThrow("nextNumber")).let { if (it < 1) 1 else it },
+                noteDefault = s(c, "noteDefault"), termsDefault = s(c, "termsDefault"),
+                stateCode = s(c, "stateCode"),
+                rateIncludesTax = c.getInt(c.getColumnIndexOrThrow("rateIncludesTax")) == 1,
+                showLogo = c.getInt(c.getColumnIndexOrThrow("showLogo")) == 1,
+                showHsn = c.getInt(c.getColumnIndexOrThrow("showHsn")) == 1,
+                upiId = s(c, "upiId"),
+                preventScreenshots = c.getInt(c.getColumnIndexOrThrow("preventScreenshots")) == 1,
+                enabledUnits = s(c, "enabledUnits"),
+                deviceRole = s(c, "deviceRole").ifBlank { "OWNER" },
+                deviceName = s(c, "deviceName"),
+                deviceId = s(c, "deviceId"),
+                syncPin = s(c, "syncPin")
+            )
+        }
+    }
+
+    fun saveProfile(p: ShopProfile) {
+        val cv = ContentValues().apply {
+            put("id", 1)
+            put("name", p.name); put("addr1", p.addr1); put("addr2", p.addr2)
+            put("city", p.city); put("state", p.state); put("pincode", p.pincode)
+            put("phone", p.phone); put("email", p.email); put("gstin", p.gstin)
+            put("logoPath", p.logoPath); put("businessType", p.businessType)
+            put("taxMode", p.taxMode); put("jurisdiction", p.jurisdiction)
+            put("declaration", p.declaration); put("footerNote", p.footerNote)
+            put("invoicePrefix", p.invoicePrefix); put("invoiceTemplate", p.invoiceTemplate)
+            put("nextNumber", p.nextNumber); put("noteDefault", p.noteDefault)
+            put("termsDefault", p.termsDefault); put("stateCode", p.stateCode)
+            put("rateIncludesTax", if (p.rateIncludesTax) 1 else 0)
+            put("showLogo", if (p.showLogo) 1 else 0)
+            put("showHsn", if (p.showHsn) 1 else 0)
+            put("upiId", p.upiId)
+            put("preventScreenshots", if (p.preventScreenshots) 1 else 0)
+            put("enabledUnits", p.enabledUnits)
+            put("deviceRole", p.deviceRole)
+            put("deviceName", p.deviceName)
+            put("deviceId", p.deviceId)
+            put("syncPin", p.syncPin)
+        }
+        writableDatabase.insertWithOnConflict("shop", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun nextInvoiceNumber(): String {
+        val p = profile()
+        val cal = Calendar.getInstance()
+        val yyyy = SimpleDateFormat("yyyy", Locale.US).format(cal.time)
+        val yy = SimpleDateFormat("yy", Locale.US).format(cal.time)
+        val mm = SimpleDateFormat("MM", Locale.US).format(cal.time)
+        val fyStart = if (cal.get(Calendar.MONTH) >= Calendar.APRIL) cal.get(Calendar.YEAR) else cal.get(Calendar.YEAR) - 1
+        val fy = (fyStart % 100).toString().padStart(2, '0') + "-" + ((fyStart + 1) % 100).toString().padStart(2, '0')
+        var t = p.invoiceTemplate.ifBlank { "{PREFIX}/{YYYY}/{SEQ}" }
+        t = t.replace("{PREFIX}", p.invoicePrefix.ifBlank { "INV" })
+            .replace("{YYYY}", yyyy).replace("{YY}", yy).replace("{MM}", mm)
+            .replace("{FY}", fy).replace("{SEQ}", p.nextNumber.toString().padStart(3, '0'))
+        return t
+    }
+
+    fun bumpInvoiceNumber() {
+        writableDatabase.execSQL("UPDATE shop SET nextNumber = nextNumber + 1 WHERE id=1")
+    }
+
+    // ---------------- users ----------------
+
+    fun users(): List<User> {
+        val out = ArrayList<User>()
+        readableDatabase.rawQuery("SELECT * FROM users WHERE active=1 ORDER BY id", null).use { c ->
+            while (c.moveToNext()) out.add(User(c.getLong(c.getColumnIndexOrThrow("id")), s(c, "name"), s(c, "role"), s(c, "pinHash"), s(c, "salt"), true))
+        }
+        return out
+    }
+
+    fun saveUser(u: User) {
+        val cv = ContentValues().apply {
+            put("name", u.name); put("role", u.role); put("pinHash", u.pinHash)
+            put("salt", u.salt); put("active", if (u.active) 1 else 0)
+        }
+        if (u.id > 0) writableDatabase.update("users", cv, "id=?", arrayOf(u.id.toString()))
+        else writableDatabase.insert("users", null, cv)
+    }
+
+    fun deleteUser(id: Long) { writableDatabase.delete("users", "id=?", arrayOf(id.toString())) }
+
+    // ---------------- categories ----------------
+
+    fun categories(): List<Category> {
+        val out = ArrayList<Category>()
+        readableDatabase.rawQuery("SELECT id,name FROM categories ORDER BY name", null).use { c ->
+            while (c.moveToNext()) out.add(Category(c.getLong(0), c.getString(1)))
+        }
+        return out
+    }
+
+    fun addCategory(name: String): Long {
+        val cv = ContentValues().apply { put("name", name) }
+        return writableDatabase.insert("categories", null, cv)
+    }
+
+    fun deleteCategory(id: Long) { writableDatabase.delete("categories", "id=?", arrayOf(id.toString())) }
+
+    // ---------------- items ----------------
+
+    private fun itemFrom(c: Cursor) = Item(
+        id = c.getLong(c.getColumnIndexOrThrow("id")),
+        name = s(c, "name"), brand = s(c, "brand"), variant = s(c, "variant"),
+        categoryId = c.getLong(c.getColumnIndexOrThrow("categoryId")),
+        hsn = s(c, "hsn"), barcode = s(c, "barcode"), unit = s(c, "unit"),
+        rate = c.getDouble(c.getColumnIndexOrThrow("rate")),
+        mrp = c.getDouble(c.getColumnIndexOrThrow("mrp")),
+        cost = c.getDouble(c.getColumnIndexOrThrow("cost")),
+        taxRate = c.getDouble(c.getColumnIndexOrThrow("taxRate")),
+        stock = c.getDouble(c.getColumnIndexOrThrow("stock")),
+        lowStock = c.getDouble(c.getColumnIndexOrThrow("lowStock")),
+        trackSerial = c.getInt(c.getColumnIndexOrThrow("trackSerial")) == 1,
+        active = c.getInt(c.getColumnIndexOrThrow("active")) == 1
+    )
+
+    fun items(query: String = "", categoryId: Long = 0, lowOnly: Boolean = false, limit: Int = 500): List<Item> {
+        val out = ArrayList<Item>()
+        val sb = StringBuilder("SELECT * FROM items WHERE active=1")
+        val args = ArrayList<String>()
+        if (query.isNotBlank()) {
+            sb.append(" AND (name LIKE ? OR brand LIKE ? OR variant LIKE ? OR barcode LIKE ?)")
+            val q = "%" + query.trim() + "%"
+            args.add(q); args.add(q); args.add(q); args.add(q)
+        }
+        if (categoryId > 0) { sb.append(" AND categoryId=?"); args.add(categoryId.toString()) }
+        if (lowOnly) sb.append(" AND stock <= lowStock")
+        sb.append(" ORDER BY name LIMIT ").append(limit)
+        readableDatabase.rawQuery(sb.toString(), args.toTypedArray()).use { c ->
+            while (c.moveToNext()) out.add(itemFrom(c))
+        }
+        return out
+    }
+
+    fun item(id: Long): Item? {
+        readableDatabase.rawQuery("SELECT * FROM items WHERE id=?", arrayOf(id.toString())).use { c ->
+            return if (c.moveToFirst()) itemFrom(c) else null
+        }
+    }
+
+    fun itemByBarcode(code: String): Item? {
+        if (code.isBlank()) return null
+        readableDatabase.rawQuery("SELECT * FROM items WHERE barcode=? AND active=1", arrayOf(code)).use { c ->
+            return if (c.moveToFirst()) itemFrom(c) else null
+        }
+    }
+
+    fun saveItem(it: Item): Long {
+        val cv = ContentValues().apply {
+            put("name", it.name); put("brand", it.brand); put("variant", it.variant)
+            put("categoryId", it.categoryId); put("hsn", it.hsn); put("barcode", it.barcode)
+            put("unit", it.unit); put("rate", it.rate); put("mrp", it.mrp); put("cost", it.cost)
+            put("taxRate", it.taxRate); put("stock", it.stock); put("lowStock", it.lowStock)
+            put("trackSerial", if (it.trackSerial) 1 else 0); put("active", if (it.active) 1 else 0)
+        }
+        return if (it.id > 0) {
+            writableDatabase.update("items", cv, "id=?", arrayOf(it.id.toString())); it.id
+        } else writableDatabase.insert("items", null, cv)
+    }
+
+    fun deleteItem(id: Long) {
+        writableDatabase.execSQL("UPDATE items SET active=0 WHERE id=?", arrayOf<Any>(id))
+    }
+
+    fun adjustStock(itemId: Long, delta: Double, type: String, ref: String, note: String = "") {
+        val db = writableDatabase
+        db.execSQL("UPDATE items SET stock = stock + ? WHERE id=?", arrayOf<Any>(delta, itemId))
+        val cv = ContentValues().apply {
+            put("itemId", itemId); put("ts", System.currentTimeMillis()); put("qty", delta)
+            put("type", type); put("ref", ref); put("note", note)
+        }
+        db.insert("stock_moves", null, cv)
+    }
+
+    fun recentMoves(limit: Int = 30): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT it.name, sm.qty, it.unit, sm.type, sm.ref, sm.ts, sm.note FROM stock_moves sm
+               LEFT JOIN items it ON it.id = sm.itemId ORDER BY sm.ts DESC LIMIT $limit""", null).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getString(0) ?: "-", Money.qty(c.getDouble(1)), c.getString(2) ?: "",
+                    c.getString(3) ?: "", c.getString(4) ?: "", tsDateTime(c.getLong(5)), c.getString(6) ?: ""))
+            }
+        }
+        return out
+    }
+
+    fun stockValue(): Double {
+        readableDatabase.rawQuery("SELECT SUM(stock*cost) FROM items WHERE active=1", null).use { c ->
+            return if (c.moveToFirst()) c.getDouble(0) else 0.0
+        }
+    }
+
+    // ---------------- invoices ----------------
+
+    fun saveInvoice(inv: Invoice, lines: List<InvoiceLine>): Long {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply {
+                put("number", inv.number); put("ts", inv.ts); put("customerName", inv.customerName)
+                put("customerPhone", inv.customerPhone); put("customerGstin", inv.customerGstin)
+                put("paymentMode", inv.paymentMode); put("subtotal", inv.subtotal)
+                put("discount", inv.discount); put("taxable", inv.taxable); put("cgst", inv.cgst)
+                put("sgst", inv.sgst); put("igst", inv.igst); put("roundOff", inv.roundOff)
+                put("grandTotal", inv.grandTotal); put("notes", inv.notes)
+                put("createdBy", inv.createdBy); put("status", inv.status)
+                put("uuid", inv.uuid.ifBlank { java.util.UUID.randomUUID().toString() })
+                put("deviceId", inv.deviceId)
+            }
+            val id = db.insert("invoices", null, cv)
+            for (l in lines) {
+                val lc = ContentValues().apply {
+                    put("invoiceId", id); put("itemId", l.itemId); put("descr", l.descr)
+                    put("hsn", l.hsn); put("qty", l.qty); put("unit", l.unit); put("rate", l.rate)
+                    put("amount", l.amount); put("taxRate", l.taxRate); put("taxAmount", l.taxAmount)
+                    put("serial", l.serial); put("overriddenBy", l.overriddenBy)
+                }
+                db.insert("invoice_items", null, lc)
+                if (l.itemId > 0) {
+                    db.execSQL("UPDATE items SET stock = stock - ? WHERE id=?", arrayOf<Any>(l.qty, l.itemId))
+                    val sm = ContentValues().apply {
+                        put("itemId", l.itemId); put("ts", inv.ts); put("qty", -l.qty)
+                        put("type", "SALE"); put("ref", inv.number); put("note", "")
+                    }
+                    db.insert("stock_moves", null, sm)
+                    if (l.serial.isNotBlank()) {
+                        val sc = ContentValues().apply {
+                            put("itemId", l.itemId); put("serial", l.serial); put("status", "SOLD"); put("invoiceId", id)
+                        }
+                        db.insert("serials", null, sc)
+                    }
+                }
+            }
+            db.execSQL("UPDATE shop SET nextNumber = nextNumber + 1 WHERE id=1")
+            db.setTransactionSuccessful()
+            return id
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun invoices(from: Long, to: Long, limit: Int = 500): List<Invoice> {
+        val out = ArrayList<Invoice>()
+        readableDatabase.rawQuery("SELECT * FROM invoices WHERE ts BETWEEN ? AND ? ORDER BY ts DESC LIMIT $limit",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) out.add(invFrom(c))
+        }
+        return out
+    }
+
+    fun invoice(id: Long): Invoice? {
+        readableDatabase.rawQuery("SELECT * FROM invoices WHERE id=?", arrayOf(id.toString())).use { c ->
+            if (!c.moveToFirst()) return null
+            val inv = invFrom(c)
+            val lines = ArrayList<InvoiceLine>()
+            readableDatabase.rawQuery("SELECT * FROM invoice_items WHERE invoiceId=? ORDER BY id", arrayOf(id.toString())).use { lc ->
+                while (lc.moveToNext()) lines.add(
+                    InvoiceLine(
+                        descr = s(lc, "descr"), hsn = s(lc, "hsn"),
+                        qty = lc.getDouble(lc.getColumnIndexOrThrow("qty")),
+                        unit = s(lc, "unit"),
+                        rate = lc.getDouble(lc.getColumnIndexOrThrow("rate")),
+                        amount = lc.getDouble(lc.getColumnIndexOrThrow("amount")),
+                        taxRate = lc.getDouble(lc.getColumnIndexOrThrow("taxRate")),
+                        taxAmount = lc.getDouble(lc.getColumnIndexOrThrow("taxAmount")),
+                        serial = s(lc, "serial"), itemId = lc.getLong(lc.getColumnIndexOrThrow("itemId")),
+                        overriddenBy = s(lc, "overriddenBy")
+                    )
+                )
+            }
+            inv.lines = lines
+            return inv
+        }
+    }
+
+    private fun invFrom(c: Cursor) = Invoice(
+        id = c.getLong(c.getColumnIndexOrThrow("id")), number = s(c, "number"),
+        ts = c.getLong(c.getColumnIndexOrThrow("ts")), customerName = s(c, "customerName"),
+        customerPhone = s(c, "customerPhone"), customerGstin = s(c, "customerGstin"),
+        paymentMode = s(c, "paymentMode"),
+        subtotal = c.getDouble(c.getColumnIndexOrThrow("subtotal")),
+        discount = c.getDouble(c.getColumnIndexOrThrow("discount")),
+        taxable = c.getDouble(c.getColumnIndexOrThrow("taxable")),
+        cgst = c.getDouble(c.getColumnIndexOrThrow("cgst")),
+        sgst = c.getDouble(c.getColumnIndexOrThrow("sgst")),
+        igst = c.getDouble(c.getColumnIndexOrThrow("igst")),
+        roundOff = c.getDouble(c.getColumnIndexOrThrow("roundOff")),
+        grandTotal = c.getDouble(c.getColumnIndexOrThrow("grandTotal")),
+        notes = s(c, "notes"), createdBy = s(c, "createdBy"), status = s(c, "status"),
+        uuid = s(c, "uuid"), deviceId = s(c, "deviceId")
+    )
+
+    fun voidInvoice(id: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            var number = ""
+            readableDatabase.rawQuery("SELECT number FROM invoices WHERE id=?", arrayOf(id.toString())).use { c ->
+                if (c.moveToFirst()) number = c.getString(0) ?: ""
+            }
+            db.execSQL("UPDATE invoices SET status='VOID' WHERE id=?", arrayOf<Any>(id))
+            readableDatabase.rawQuery("SELECT itemId, qty FROM invoice_items WHERE invoiceId=?", arrayOf(id.toString())).use { c ->
+                while (c.moveToNext()) {
+                    val iid = c.getLong(0); val q = c.getDouble(1)
+                    if (iid <= 0) continue
+                    db.execSQL("UPDATE items SET stock = stock + ? WHERE id=?", arrayOf<Any>(q, iid))
+                    val sm = ContentValues().apply {
+                        put("itemId", iid); put("ts", System.currentTimeMillis()); put("qty", q)
+                        put("type", "VOID"); put("ref", number); put("note", "bill cancelled")
+                    }
+                    db.insert("stock_moves", null, sm)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    // ---------------- purchases ----------------
+
+    fun savePurchase(supplier: String, billNo: String, lines: List<Pair<Item, Pair<Double, Double>>>): Long {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            var total = 0.0
+            for ((_, qc) in lines) total += qc.first * qc.second
+            val cv = ContentValues().apply {
+                put("ts", System.currentTimeMillis()); put("supplier", supplier)
+                put("billNo", billNo); put("total", total); put("createdBy", "OWNER")
+            }
+            val pid = db.insert("purchases", null, cv)
+            for ((it, qc) in lines) {
+                val qty = qc.first; val cost = qc.second
+                val pcv = ContentValues().apply {
+                    put("purchaseId", pid); put("itemId", it.id); put("qty", qty)
+                    put("cost", cost); put("amount", qty * cost)
+                }
+                db.insert("purchase_items", null, pcv)
+                db.execSQL("UPDATE items SET stock = stock + ?, cost = ? WHERE id=?", arrayOf<Any>(qty, cost, it.id))
+                val sm = ContentValues().apply {
+                    put("itemId", it.id); put("ts", System.currentTimeMillis()); put("qty", qty)
+                    put("type", "PURCHASE"); put("ref", billNo); put("note", supplier)
+                }
+                db.insert("stock_moves", null, sm)
+            }
+            db.setTransactionSuccessful()
+            return pid
+        } finally { db.endTransaction() }
+    }
+
+    // ---------------- reports ----------------
+
+    fun salesBetween(from: Long, to: Long): Double {
+        readableDatabase.rawQuery("SELECT SUM(grandTotal) FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID'",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            return if (c.moveToFirst()) c.getDouble(0) else 0.0
+        }
+    }
+
+    fun billCountBetween(from: Long, to: Long): Int {
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID'",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            return if (c.moveToFirst()) c.getInt(0) else 0
+        }
+    }
+
+    fun gstSummary(from: Long, to: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT ii.taxRate, SUM(ii.amount), SUM(ii.taxAmount) FROM invoice_items ii
+               JOIN invoices i ON i.id = ii.invoiceId
+               WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID' GROUP BY ii.taxRate ORDER BY ii.taxRate""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                val rate = c.getDouble(0); val taxable = c.getDouble(1); val tax = c.getDouble(2)
+                out.add(arrayOf(rate.toString(), Money.fmt(taxable), Money.fmt(tax / 2), Money.fmt(tax / 2), Money.fmt(tax)))
+            }
+        }
+        return out
+    }
+
+    fun profitBetween(from: Long, to: Long): Double {
+        readableDatabase.rawQuery(
+            """SELECT SUM((ii.rate - IFNULL(it.cost,0)) * ii.qty) FROM invoice_items ii
+               JOIN invoices i ON i.id = ii.invoiceId LEFT JOIN items it ON it.id = ii.itemId
+               WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID'""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            return if (c.moveToFirst()) c.getDouble(0) else 0.0
+        }
+    }
+
+    fun itemWiseSales(from: Long, to: Long, limit: Int = 100): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT ii.descr, ii.unit, SUM(ii.qty), SUM(ii.amount) FROM invoice_items ii
+               JOIN invoices i ON i.id = ii.invoiceId WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID'
+               GROUP BY ii.descr, ii.unit ORDER BY SUM(ii.amount) DESC LIMIT $limit""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getString(0), Money.qty(c.getDouble(2)) + " " + c.getString(1), Money.fmt(c.getDouble(3))))
+            }
+        }
+        return out
+    }
+
+    fun paymentSplit(from: Long, to: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT paymentMode, COUNT(*), SUM(grandTotal) FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID' GROUP BY paymentMode",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getDouble(2))))
+        }
+        return out
+    }
+
+    fun creditOutstanding(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(NULLIF(customerName,''),'Walk-in (credit)') n, COUNT(*), SUM(grandTotal)
+               FROM invoices WHERE status='CREDIT' GROUP BY n ORDER BY SUM(grandTotal) DESC""", null).use { c ->
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getDouble(2))))
+        }
+        return out
+    }
+
+    fun markPaid(id: Long) {
+        writableDatabase.execSQL("UPDATE invoices SET status='PAID' WHERE id=?", arrayOf<Any>(id))
+    }
+
+    // ---------------- backup ----------------
+
+    fun exportJson(): String {
+        val root = JSONObject()
+        val db = readableDatabase
+        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials")
+        for (t in tables) {
+            val arr = JSONArray()
+            db.rawQuery("SELECT * FROM $t", null).use { c ->
+                while (c.moveToNext()) {
+                    val o = JSONObject()
+                    for (i in 0 until c.columnCount) {
+                        val name = c.getColumnName(i)
+                        when (c.getType(i)) {
+                            Cursor.FIELD_TYPE_INTEGER -> o.put(name, c.getLong(i))
+                            Cursor.FIELD_TYPE_FLOAT -> o.put(name, c.getDouble(i))
+                            Cursor.FIELD_TYPE_NULL -> o.put(name, JSONObject.NULL)
+                            else -> o.put(name, c.getString(i))
+                        }
+                    }
+                    arr.put(o)
+                }
+            }
+            root.put(t, arr)
+        }
+        root.put("_exportedAt", System.currentTimeMillis())
+        return root.toString()
+    }
+
+    fun importJson(json: String) {
+        val root = JSONObject(json)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop")
+            for (t in tables) db.execSQL("DELETE FROM $t")
+            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials")) {
+                val arr = root.optJSONArray(t) ?: continue
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val cv = ContentValues()
+                    val keys = o.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val v = o.get(k)
+                        when (v) {
+                            is Int -> cv.put(k, v)
+                            is Long -> cv.put(k, v)
+                            is Double -> cv.put(k, v)
+                            is Boolean -> cv.put(k, if (v) 1 else 0)
+                            JSONObject.NULL -> cv.putNull(k)
+                            else -> cv.put(k, v.toString())
+                        }
+                    }
+                    db.insert(t, null, cv)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun wipeAll() {
+        val db = writableDatabase
+        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop"))
+            db.execSQL("DELETE FROM $t")
+    }
+
+    // ---------------- device identity & sync ----------------
+
+    fun ensureDevice(): ShopProfile {
+        val p = profile()
+        var changed = false
+        if (p.deviceId.isBlank()) { p.deviceId = java.util.UUID.randomUUID().toString(); changed = true }
+        if (p.deviceName.isBlank()) { p.deviceName = (android.os.Build.MODEL ?: "phone").trim(); changed = true }
+        if (p.syncPin.isBlank()) { p.syncPin = (1000 + (Math.random() * 9000).toInt()).toString(); changed = true }
+        if (p.deviceRole.isBlank()) { p.deviceRole = "OWNER"; changed = true }
+        if (changed) saveProfile(p)
+        return p
+    }
+
+    fun exportCatalogue(): String {
+        val root = JSONObject()
+        val p = profile()
+        val shop = JSONObject().apply {
+            put("name", p.name); put("gstin", p.gstin); put("taxMode", p.taxMode)
+            put("jurisdiction", p.jurisdiction); put("declaration", p.declaration)
+            put("footerNote", p.footerNote); put("rateIncludesTax", p.rateIncludesTax)
+            put("invoicePrefix", p.invoicePrefix); put("invoiceTemplate", p.invoiceTemplate)
+            put("noteDefault", p.noteDefault); put("termsDefault", p.termsDefault)
+            put("enabledUnits", p.enabledUnits)
+        }
+        root.put("shop", shop)
+        val cats = JSONArray()
+        for (c in categories()) cats.put(JSONObject().apply { put("name", c.name) })
+        root.put("categories", cats)
+        val its = JSONArray()
+        for (i in items(limit = 5000)) {
+            its.put(JSONObject().apply {
+                put("name", i.name); put("brand", i.brand); put("variant", i.variant)
+                put("categoryName", categories().firstOrNull { it.id == i.categoryId }?.name ?: "")
+                put("hsn", i.hsn); put("barcode", i.barcode); put("unit", i.unit)
+                put("rate", i.rate); put("mrp", i.mrp); put("cost", i.cost)
+                put("taxRate", i.taxRate); put("stock", i.stock); put("lowStock", i.lowStock)
+                put("trackSerial", i.trackSerial)
+            })
+        }
+        root.put("items", its)
+        return root.toString()
+    }
+
+    fun importCatalogue(json: String): Int {
+        val root = JSONObject(json)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("DELETE FROM categories")
+            db.execSQL("DELETE FROM items")
+            val catMap = HashMap<String, Long>()
+            val cats = root.optJSONArray("categories")
+            if (cats != null) for (i in 0 until cats.length()) {
+                val n = cats.getJSONObject(i).optString("name")
+                if (n.isNotBlank() && !catMap.containsKey(n)) {
+                    val cv = ContentValues().apply { put("name", n) }
+                    catMap[n] = db.insert("categories", null, cv)
+                }
+            }
+            val its = root.optJSONArray("items")
+            var count = 0
+            if (its != null) for (i in 0 until its.length()) {
+                val o = its.getJSONObject(i)
+                val cv = ContentValues().apply {
+                    put("name", o.optString("name")); put("brand", o.optString("brand"))
+                    put("variant", o.optString("variant"))
+                    put("categoryId", catMap[o.optString("categoryName")] ?: 0L)
+                    put("hsn", o.optString("hsn")); put("barcode", o.optString("barcode"))
+                    put("unit", o.optString("unit", "pcs")); put("rate", o.optDouble("rate", 0.0))
+                    put("mrp", o.optDouble("mrp", 0.0)); put("cost", o.optDouble("cost", 0.0))
+                    put("taxRate", o.optDouble("taxRate", 0.0)); put("stock", o.optDouble("stock", 0.0))
+                    put("lowStock", o.optDouble("lowStock", 0.0))
+                    put("trackSerial", if (o.optBoolean("trackSerial")) 1 else 0)
+                    put("active", 1)
+                }
+                db.insert("items", null, cv); count++
+            }
+            db.setTransactionSuccessful()
+            return count
+        } finally { db.endTransaction() }
+    }
+
+    fun exportBills(sinceTs: Long = 0L): String {
+        val root = JSONObject()
+        val p = profile()
+        root.put("deviceId", p.deviceId)
+        root.put("deviceName", p.deviceName)
+        val arr = JSONArray()
+        val invs = ArrayList<Invoice>()
+        readableDatabase.rawQuery("SELECT id FROM invoices WHERE ts >= ? ORDER BY ts", arrayOf(sinceTs.toString())).use { c ->
+            while (c.moveToNext()) invs.add(invoice(c.getLong(0))!!)
+        }
+        for (inv in invs) arr.put(invoiceToJson(inv))
+        root.put("invoices", arr)
+        return root.toString()
+    }
+
+    private fun invoiceToJson(inv: Invoice): JSONObject {
+        val o = JSONObject()
+        o.put("uuid", inv.uuid.ifBlank { java.util.UUID.randomUUID().toString() })
+        o.put("number", inv.number); o.put("ts", inv.ts)
+        o.put("customerName", inv.customerName); o.put("customerPhone", inv.customerPhone)
+        o.put("customerGstin", inv.customerGstin); o.put("paymentMode", inv.paymentMode)
+        o.put("subtotal", inv.subtotal); o.put("discount", inv.discount)
+        o.put("taxable", inv.taxable); o.put("cgst", inv.cgst); o.put("sgst", inv.sgst)
+        o.put("igst", inv.igst); o.put("roundOff", inv.roundOff); o.put("grandTotal", inv.grandTotal)
+        o.put("notes", inv.notes); o.put("createdBy", inv.createdBy); o.put("status", inv.status)
+        o.put("deviceId", inv.deviceId)
+        val lines = JSONArray()
+        for (l in inv.lines) {
+            lines.put(JSONObject().apply {
+                put("descr", l.descr); put("hsn", l.hsn); put("qty", l.qty); put("unit", l.unit)
+                put("rate", l.rate); put("amount", l.amount); put("taxRate", l.taxRate)
+                put("taxAmount", l.taxAmount); put("serial", l.serial); put("overriddenBy", l.overriddenBy)
+            })
+        }
+        o.put("lines", lines)
+        return o
+    }
+
+    fun mergeIncoming(json: String): Int {
+        val root = JSONObject(json)
+        val arr = root.optJSONArray("invoices") ?: return 0
+        val db = writableDatabase
+        var added = 0
+        db.beginTransaction()
+        try {
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val uuid = o.optString("uuid")
+                if (uuid.isBlank()) continue
+                var exists = false
+                readableDatabase.rawQuery("SELECT id FROM invoices WHERE uuid=?", arrayOf(uuid)).use { c ->
+                    exists = c.moveToFirst()
+                }
+                if (exists) continue
+                val cv = ContentValues().apply {
+                    put("number", o.optString("number")); put("ts", o.optLong("ts"))
+                    put("customerName", o.optString("customerName")); put("customerPhone", o.optString("customerPhone"))
+                    put("customerGstin", o.optString("customerGstin")); put("paymentMode", o.optString("paymentMode"))
+                    put("subtotal", o.optDouble("subtotal", 0.0)); put("discount", o.optDouble("discount", 0.0))
+                    put("taxable", o.optDouble("taxable", 0.0)); put("cgst", o.optDouble("cgst", 0.0))
+                    put("sgst", o.optDouble("sgst", 0.0)); put("igst", o.optDouble("igst", 0.0))
+                    put("roundOff", o.optDouble("roundOff", 0.0)); put("grandTotal", o.optDouble("grandTotal", 0.0))
+                    put("notes", o.optString("notes")); put("createdBy", o.optString("createdBy"))
+                    put("status", o.optString("status", "PAID")); put("uuid", uuid)
+                    put("deviceId", o.optString("deviceId"))
+                }
+                val id = db.insert("invoices", null, cv)
+                val lines = o.optJSONArray("lines")
+                if (lines != null) for (k in 0 until lines.length()) {
+                    val l = lines.getJSONObject(k)
+                    val lc = ContentValues().apply {
+                        put("invoiceId", id); put("itemId", 0)
+                        put("descr", l.optString("descr")); put("hsn", l.optString("hsn"))
+                        put("qty", l.optDouble("qty", 0.0)); put("unit", l.optString("unit"))
+                        put("rate", l.optDouble("rate", 0.0)); put("amount", l.optDouble("amount", 0.0))
+                        put("taxRate", l.optDouble("taxRate", 0.0)); put("taxAmount", l.optDouble("taxAmount", 0.0))
+                        put("serial", l.optString("serial")); put("overriddenBy", l.optString("overriddenBy"))
+                    }
+                    db.insert("invoice_items", null, lc)
+                    val it = itemByBarcodeOrName("", l.optString("descr"))
+                    if (it != null) {
+                        db.execSQL("UPDATE items SET stock = stock - ? WHERE id=?",
+                            arrayOf<Any>(l.optDouble("qty", 0.0), it.id))
+                        val sm = ContentValues().apply {
+                            put("itemId", it.id); put("ts", o.optLong("ts"))
+                            put("qty", -l.optDouble("qty", 0.0)); put("type", "SALE_SYNC")
+                            put("ref", o.optString("number")); put("note", o.optString("createdBy"))
+                        }
+                        db.insert("stock_moves", null, sm)
+                    }
+                }
+                added++
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        return added
+    }
+
+    fun itemByBarcodeOrName(barcode: String, name: String): Item? {
+        if (barcode.isNotBlank()) itemByBarcode(barcode)?.let { return it }
+        if (name.isBlank()) return null
+        readableDatabase.rawQuery("SELECT * FROM items WHERE active=1", null).use { c ->
+            while (c.moveToNext()) {
+                val it = itemFrom(c)
+                if (it.fullName().equals(name, true)) return it
+            }
+        }
+        return null
+    }
+
+    fun salesByUser(from: Long, to: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(NULLIF(createdBy,''),'Owner'), COUNT(*), SUM(grandTotal)
+               FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID'
+               GROUP BY 1 ORDER BY SUM(grandTotal) DESC""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getDouble(2))))
+        }
+        return out
+    }
+
+    fun priceOverrides(from: Long, to: Long, limit: Int = 50): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT ii.descr, ii.rate, ii.overriddenBy, i.number, i.createdBy
+               FROM invoice_items ii JOIN invoices i ON i.id = ii.invoiceId
+               WHERE i.ts BETWEEN ? AND ? AND ii.overriddenBy <> '' ORDER BY i.ts DESC LIMIT $limit""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getString(0), Money.fmt(c.getDouble(1)), c.getString(2) ?: "", c.getString(3) ?: "", c.getString(4) ?: ""))
+            }
+        }
+        return out
+    }
+
+    private fun s(c: Cursor, col: String): String {
+        val i = c.getColumnIndex(col)
+        return if (i < 0) "" else (c.getString(i) ?: "")
+    }
+
+    fun tsDate(ts: Long): String = SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date(ts))
+    fun tsDateTime(ts: Long): String = SimpleDateFormat("dd-MMM-yyyy HH:mm", Locale.US).format(Date(ts))
+}

@@ -1,0 +1,233 @@
+package com.shopbill.erp.ui
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Bundle
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import com.shopbill.erp.data.User
+import com.shopbill.erp.util.Sec
+import java.io.File
+import java.io.FileOutputStream
+
+class SettingsActivity : BaseActivity() {
+
+    private var logoPath = ""
+    private var taxMode = "GST"
+    private var rateIncl = false
+    private var showHsn = true
+    private var showLogo = true
+    private var noShots = false
+
+    private val backupTo = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(db.exportJson().toByteArray()) }
+                Ui.toast(this, "Backup saved")
+            } catch (e: Exception) { Ui.toast(this, "Backup failed: " + e.message) }
+        }
+    }
+
+    private val restoreFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val txt = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+                db.importJson(txt)
+                Ui.toast(this, "Restored. Reopen the app.")
+                recreate()
+            } catch (e: Exception) { Ui.toast(this, "Restore failed: " + e.message) }
+        }
+    }
+
+    private val pickLogo = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                if (bmp != null) {
+                    val side = minOf(bmp.width, bmp.height)
+                    val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+                    val f = File(filesDir, "logo.png")
+                    FileOutputStream(f).use { Bitmap.createScaledBitmap(sq, 512, 512, true).compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    logoPath = f.absolutePath
+                    Ui.toast(this, "Logo updated — save profile to apply")
+                }
+            } catch (e: Exception) { Ui.toast(this, "Could not read image") }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val p = profile
+        logoPath = p.logoPath; taxMode = p.taxMode; rateIncl = p.rateIncludesTax
+        showHsn = p.showHsn; showLogo = p.showLogo; noShots = p.preventScreenshots
+
+        screen("Settings", back = true) { root ->
+            // ---- shop profile
+            root.addView(Ui.tv(this, "Shop profile", 15f, Ui.INK, true))
+            root.addView(Ui.gap(this, 6f))
+            val fName = Ui.field(this, root, "Shop name", p.name)
+            val fAddr1 = Ui.field(this, root, "Address line 1", p.addr1)
+            val fAddr2 = Ui.field(this, root, "Address line 2", p.addr2)
+            val fCity = Ui.field(this, root, "City", p.city)
+            val fState = Ui.field(this, root, "State", p.state)
+            val fPin = Ui.field(this, root, "PIN code", p.pincode, numeric = true)
+            val fPhone = Ui.field(this, root, "Phone", p.phone)
+            val fEmail = Ui.field(this, root, "Email", p.email)
+            val fGstin = Ui.field(this, root, "GSTIN", p.gstin)
+            val logoBtn = Ui.btn(this, if (logoPath.isBlank()) "Upload logo" else "Change logo", false)
+            logoBtn.setOnClickListener { pickLogo.launch("image/*") }
+            root.addView(logoBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 14f))
+
+            // ---- invoice settings
+            root.addView(Ui.tv(this, "Invoice settings", 15f, Ui.INK, true))
+            root.addView(Ui.gap(this, 6f))
+            val fPrefix = Ui.field(this, root, "Number prefix", p.invoicePrefix)
+            val fTemplate = Ui.field(this, root, "Number format", p.invoiceTemplate)
+            val fNext = Ui.field(this, root, "Next number", p.nextNumber.toString(), numeric = true)
+            val fJuris = Ui.field(this, root, "Jurisdiction city", p.jurisdiction)
+            val fDecl = Ui.field(this, root, "Declaration", p.declaration, multiline = true)
+            val fFooter = Ui.field(this, root, "Footer line", p.footerNote)
+
+            root.addView(Ui.label(this, "Tax mode"))
+            val modes = listOf("GST invoice", "Non-GST simple bill")
+            val spTax = Ui.spinner(this, modes, if (taxMode == "GST") modes[0] else modes[1])
+            spTax.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { taxMode = if (pos == 0) "GST" else "NONGST" }
+                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+            }
+            root.addView(spTax)
+
+            val cbIncl = CheckBox(this).apply { text = "Item rates include GST"; isChecked = rateIncl; setOnCheckedChangeListener { _, v -> rateIncl = v } }
+            val cbHsn = CheckBox(this).apply { text = "Show HSN column values"; isChecked = showHsn; setOnCheckedChangeListener { _, v -> showHsn = v } }
+            val cbLogo = CheckBox(this).apply { text = "Print logo on invoice"; isChecked = showLogo; setOnCheckedChangeListener { _, v -> showLogo = v } }
+            val cbSec = CheckBox(this).apply { text = "Block screenshots (security)"; isChecked = noShots; setOnCheckedChangeListener { _, v -> noShots = v } }
+            root.addView(cbIncl); root.addView(cbHsn); root.addView(cbLogo); root.addView(cbSec)
+            root.addView(Ui.gap(this, 12f))
+
+            val save = Ui.btn(this, "Save settings", true)
+            save.setOnClickListener {
+                val np = db.profile()
+                np.name = fName.text.toString().trim()
+                np.addr1 = fAddr1.text.toString().trim()
+                np.addr2 = fAddr2.text.toString().trim()
+                np.city = fCity.text.toString().trim()
+                np.state = fState.text.toString().trim()
+                np.pincode = fPin.text.toString().trim()
+                np.phone = fPhone.text.toString().trim()
+                np.email = fEmail.text.toString().trim()
+                np.gstin = fGstin.text.toString().trim().uppercase()
+                np.logoPath = logoPath
+                np.invoicePrefix = fPrefix.text.toString().trim()
+                np.invoiceTemplate = fTemplate.text.toString().trim()
+                np.nextNumber = Ui.num(fNext.text.toString()).toLong().let { if (it < 1) 1 else it }
+                np.jurisdiction = fJuris.text.toString().trim()
+                np.declaration = fDecl.text.toString().trim()
+                np.footerNote = fFooter.text.toString().trim()
+                np.taxMode = taxMode
+                np.rateIncludesTax = rateIncl
+                np.showHsn = showHsn
+                np.showLogo = showLogo
+                np.preventScreenshots = noShots
+                db.saveProfile(np)
+                Ui.toast(this, "Settings saved")
+            }
+            root.addView(save, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 18f))
+
+            // ---- phones
+            root.addView(Ui.tv(this, "Staff phones", 15f, Ui.INK, true))
+            root.addView(Ui.gap(this, 6f))
+            root.addView(Ui.tv(this, "This phone is set up as: " + (if (p.deviceRole == "STAFF") "Staff phone" else "Owner / manager phone"), 12f, Ui.MUTED))
+            val syncBtn = Ui.btn(this, "Connect phones (share items, receive bills)", false)
+            syncBtn.setOnClickListener { startActivity(Intent(this, SyncActivity::class.java)) }
+            root.addView(syncBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 18f))
+
+            // ---- users
+            root.addView(Ui.tv(this, "Users & PIN", 15f, Ui.INK, true))
+            root.addView(Ui.gap(this, 4f))
+            root.addView(Ui.tv(this, "Add a profile for each staff member. Their name is stamped on every bill they make.", 12f, Ui.MUTED))
+            root.addView(Ui.gap(this, 6f))
+            for (u in db.users()) {
+                val r = Ui.row(this)
+                r.addView(Ui.tv(this, u.name + "  ·  " + if (u.role == "OWNER") "Owner" else "Cashier", 13f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                if (u.role != "OWNER") {
+                    val del = Ui.tv(this, "remove", 12f, Ui.DANGER)
+                    del.setOnClickListener { confirm("Remove user", "Remove ${u.name}?") { db.deleteUser(u.id); recreate() } }
+                    r.addView(del)
+                }
+                root.addView(r)
+            }
+            val addUser = Ui.btn(this, "+ Add cashier", false)
+            addUser.setOnClickListener { addUserDialog() }
+            root.addView(addUser, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val chPin = Ui.btn(this, "Change my PIN", false)
+            chPin.setOnClickListener { changePinDialog() }
+            root.addView(chPin, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 18f))
+
+            // ---- data
+            root.addView(Ui.tv(this, "Backup & data", 15f, Ui.INK, true))
+            root.addView(Ui.gap(this, 6f))
+            root.addView(Ui.tv(this, "The app is fully offline. Back up to a file regularly and keep it safe.", 12f, Ui.MUTED))
+            root.addView(Ui.gap(this, 6f))
+            val bk = Ui.btn(this, "Back up now", false)
+            bk.setOnClickListener { backupTo.launch("shopbill-backup-" + System.currentTimeMillis() + ".json") }
+            root.addView(bk, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val rs = Ui.btn(this, "Restore from backup", false)
+            rs.setOnClickListener { restoreFrom.launch(arrayOf("application/json", "*/*")) }
+            root.addView(rs, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            if (Session.isOwner()) {
+                val wipe = Ui.btn(this, "Erase all data", false)
+                wipe.setOnClickListener {
+                    confirm("Erase everything", "This deletes all items, bills and settings. Take a backup first. Continue?") {
+                        db.wipeAll()
+                        startActivity(Intent(this, SetupActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK })
+                        finish()
+                    }
+                }
+                root.addView(wipe, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            root.addView(Ui.gap(this, 16f))
+            root.addView(Ui.tv(this, "ShopBill ERP 1.0  ·  offline · no internet permission", 11f, Ui.MUTED))
+        }
+    }
+
+    private fun addUserDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        val name = Ui.field(this, box, "Name", "")
+        val pin = Ui.field(this, box, "PIN (4-6 digits)", "", numeric = true)
+        AlertDialog.Builder(this).setTitle("Add cashier").setView(box)
+            .setPositiveButton("Add") { _, _ ->
+                val n = name.text.toString().trim()
+                val pn = pin.text.toString()
+                if (n.isEmpty() || pn.length < 4) { Ui.toast(this, "Name and a 4+ digit PIN are required"); return@setPositiveButton }
+                val salt = Sec.newSalt()
+                db.saveUser(User(name = n, role = "CASHIER", pinHash = Sec.hash(pn, salt), salt = salt))
+                recreate()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun changePinDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        val old = Ui.field(this, box, "Current PIN", "", numeric = true)
+        val n1 = Ui.field(this, box, "New PIN", "", numeric = true)
+        val n2 = Ui.field(this, box, "Confirm new PIN", "", numeric = true)
+        AlertDialog.Builder(this).setTitle("Change PIN").setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                val u = db.users().firstOrNull { it.name == Session.user } ?: db.users().firstOrNull { it.role == "OWNER" } ?: return@setPositiveButton
+                if (!Sec.verify(old.text.toString(), u.salt, u.pinHash)) { Ui.toast(this, "Current PIN is wrong"); return@setPositiveButton }
+                if (n1.text.toString().length < 4 || n1.text.toString() != n2.text.toString()) { Ui.toast(this, "New PINs do not match"); return@setPositiveButton }
+                val salt = Sec.newSalt()
+                u.salt = salt; u.pinHash = Sec.hash(n1.text.toString(), salt)
+                db.saveUser(u)
+                Ui.toast(this, "PIN updated")
+            }.setNegativeButton("Cancel", null).show()
+    }
+}

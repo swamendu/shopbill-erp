@@ -1,0 +1,369 @@
+package com.shopbill.erp.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import com.google.zxing.integration.android.IntentIntegrator
+import com.shopbill.erp.data.CartLine
+import com.shopbill.erp.data.Invoice
+import com.shopbill.erp.data.InvoiceLine
+import com.shopbill.erp.data.Item
+import com.shopbill.erp.pdf.InvoicePdf
+import com.shopbill.erp.pdf.PdfUtil
+import com.shopbill.erp.pdf.ThermalPdf
+import com.shopbill.erp.util.Money
+import com.shopbill.erp.util.Sec
+import java.io.File
+
+class BillingActivity : BaseActivity() {
+
+    private val cart = ArrayList<CartLine>()
+    private lateinit var search: EditText
+    private lateinit var suggestions: LinearLayout
+    private lateinit var cartBox: LinearLayout
+    private lateinit var totalsBox: LinearLayout
+    private lateinit var custName: EditText
+    private lateinit var custPhone: EditText
+    private lateinit var custGstin: EditText
+    private var paymentMode = "Cash"
+    private var customerOpen = false
+    private var p: com.shopbill.erp.data.ShopProfile? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        p = db.profile()
+        screen("New bill", back = true) { root ->
+            val sr = Ui.row(this)
+            search = Ui.et(this, "Search item or scan barcode")
+            search.addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) { renderSuggestions() }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+            sr.addView(search, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val scan = Ui.btn(this, "Scan", false)
+            scan.setOnClickListener { startScan() }
+            sr.addView(scan, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(sr)
+            root.addView(Ui.gap(this, 8f))
+
+            suggestions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            root.addView(suggestions)
+            root.addView(Ui.gap(this, 8f))
+
+            root.addView(Ui.tv(this, "Cart", 14f, Ui.INK, true))
+            root.addView(Ui.gap(this, 6f))
+            cartBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            root.addView(cartBox)
+            root.addView(Ui.gap(this, 10f))
+
+            totalsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            root.addView(totalsBox)
+            root.addView(Ui.gap(this, 10f))
+
+            val custBtn = Ui.btn(this, "Add customer details (optional)", false)
+            custBtn.setOnClickListener { customerOpen = !customerOpen; renderCustomer(); renderCart() }
+            root.addView(custBtn)
+            root.addView(Ui.gap(this, 8f))
+            val custBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "custbox" }
+            custName = Ui.field(this, custBox, "Customer name", "")
+            custPhone = Ui.field(this, custBox, "Phone", "", numeric = true)
+            custGstin = Ui.field(this, custBox, "Customer GSTIN", "")
+            custBox.visibility = android.view.View.GONE
+            root.addView(custBox)
+
+            root.addView(Ui.label(this, "Payment mode"))
+            val sp = Ui.spinner(this, listOf("Cash", "UPI", "Card", "Credit"), "Cash")
+            sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                    paymentMode = listOf("Cash", "UPI", "Card", "Credit")[pos]
+                }
+                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+            }
+            root.addView(sp)
+            root.addView(Ui.gap(this, 14f))
+
+            val save = Ui.btn(this, "Save & print invoice", true)
+            save.setOnClickListener { saveInvoice() }
+            root.addView(save, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+            renderCart()
+        }
+    }
+
+    private fun renderCustomer() {
+        val box = body.findViewWithTag<LinearLayout>("custbox")
+        box?.visibility = if (customerOpen) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    private fun startScan() {
+        try { IntentIntegrator(this).setDesiredBarcodeFormats(IntentIntegrator.ALL_CODE_TYPES).setPrompt("Scan product barcode").setBeepEnabled(false).setOrientationLocked(false).initiateScan() }
+        catch (e: Exception) { Ui.toast(this, "Camera not available") }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val res = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
+        if (res != null) {
+            val code = res.contents
+            if (!code.isNullOrBlank()) {
+                val it = db.itemByBarcode(code)
+                if (it != null) addToCart(it) else {
+                    search.setText(code)
+                    Ui.toast(this, "No item with barcode $code")
+                }
+            }
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    private fun renderSuggestions() {
+        suggestions.removeAllViews()
+        val q = search.text.toString().trim()
+        if (q.isEmpty()) return
+        val list = db.items(q, limit = 8)
+        if (list.isEmpty()) {
+            suggestions.addView(Ui.tv(this, "No match. Add the item from Items.", 12f, Ui.MUTED))
+            return
+        }
+        for (itm in list) {
+            val r = Ui.card(this)
+            val top = Ui.row(this)
+            top.addView(Ui.tv(this, itm.fullName(), 14f, Ui.INK, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            top.addView(Ui.tv(this, "\u20B9" + Money.fmt(itm.rate) + " / " + itm.unit, 13f, Ui.INK))
+            r.addView(top)
+            r.addView(Ui.tv(this, "Stock " + Money.qty(itm.stock) + " " + itm.unit + (if (itm.hsn.isNotBlank()) "  ·  HSN " + itm.hsn else ""), 11f, Ui.MUTED))
+            r.setOnClickListener {
+                addToCart(itm)
+                search.setText("")
+                suggestions.removeAllViews()
+            }
+            suggestions.addView(r, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            suggestions.addView(Ui.gap(this, 6f))
+        }
+    }
+
+    private fun addToCart(item: Item) {
+        val existing = cart.firstOrNull { it.item.id == item.id && !item.trackSerial }
+        if (existing != null) existing.qty += 1.0
+        else cart.add(CartLine(item = item, qty = 1.0, rate = item.rate))
+        if (item.trackSerial) askSerial(cart.last())
+        renderCart()
+    }
+
+    private fun askSerial(line: CartLine) {
+        val e = EditText(this).apply { hint = "IMEI / serial number"; setText(line.serial) }
+        val d = AlertDialog.Builder(this).setTitle(line.item.fullName())
+            .setMessage("This item is serial tracked. Scan or type the IMEI / serial of the unit being sold.")
+            .setView(e)
+            .setPositiveButton("Save", null)
+            .setNegativeButton("Remove item") { _, _ -> cart.remove(line); renderCart() }
+            .create()
+        d.setOnShowListener {
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val v = e.text.toString().trim()
+                if (v.isEmpty()) { e.error = "IMEI / serial is required" } else { line.serial = v; d.dismiss(); renderCart() }
+            }
+        }
+        d.show()
+    }
+
+    private fun renderCart() {
+        cartBox.removeAllViews()
+        if (cart.isEmpty()) {
+            cartBox.addView(Ui.tv(this, "Cart is empty. Search or scan an item.", 13f, Ui.MUTED))
+        }
+        for (line in cart.toList()) {
+            val c = Ui.card(this)
+            val top = Ui.row(this)
+            top.addView(Ui.tv(this, line.item.fullName(), 14f, Ui.INK, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            top.addView(Ui.tv(this, "\u20B9" + Money.fmt(line.amount()), 14f, Ui.INK, true))
+            c.addView(top)
+            if (line.serial.isNotBlank()) c.addView(Ui.tv(this, "IMEI " + line.serial, 11f, Ui.MUTED))
+            if (line.overriddenBy.isNotBlank()) c.addView(Ui.tv(this, "Rate changed — authorised by " + line.overriddenBy, 11f, Ui.DANGER))
+
+            val mid = Ui.row(this)
+            val minus = Ui.btn(this, "-", false)
+            minus.setOnClickListener { if (line.qty > 1) line.qty -= 1 else cart.remove(line); renderCart() }
+            val qtyT = Ui.tv(this, Money.qty(line.qty) + " " + line.item.unit + "  ×  ₹" + Money.fmt(line.rate), 13f, Ui.INK)
+            qtyT.setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+            qtyT.setOnClickListener { editLine(line) }
+            val plus = Ui.btn(this, "+", false)
+            plus.setOnClickListener { line.qty += 1; renderCart() }
+            val rm = Ui.btn(this, "Remove", false)
+            rm.setOnClickListener { cart.remove(line); renderCart() }
+            mid.addView(minus, LinearLayout.LayoutParams(dp(56f), LinearLayout.LayoutParams.WRAP_CONTENT))
+            mid.addView(qtyT, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            mid.addView(plus, LinearLayout.LayoutParams(dp(56f), LinearLayout.LayoutParams.WRAP_CONTENT))
+            c.addView(mid)
+            val rmRow = Ui.row(this)
+            rmRow.addView(rm, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            c.addView(rmRow)
+            cartBox.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            cartBox.addView(Ui.gap(this, 8f))
+        }
+        renderTotals()
+    }
+
+    private fun editLine(line: CartLine) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        val qty = Ui.field(this, box, "Quantity (" + line.item.unit + ")", Money.qty(line.qty), decimal = true)
+        val rate = Ui.field(this, box, "Selling rate", line.rate.toString(), decimal = true)
+        val disc = Ui.field(this, box, "Discount (₹)", line.discount.toString(), decimal = true)
+        box.addView(Ui.tv(this, "Changing the selling rate needs a PIN and records who authorised it.", 11f, Ui.MUTED))
+        AlertDialog.Builder(this).setTitle(line.item.fullName()).setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                val newQty = Ui.num(qty.text.toString()).let { if (it <= 0) 1.0 else it }
+                val newRate = Ui.num(rate.text.toString())
+                val newDisc = Ui.num(disc.text.toString())
+                val apply = {
+                    line.qty = newQty; line.rate = newRate; line.discount = newDisc; renderCart()
+                }
+                if (Math.abs(newRate - line.item.rate) > 0.005) {
+                    authorizeOverride(line.item, newRate) { who ->
+                        line.overriddenBy = who
+                        apply()
+                        Ui.toast(this, "Rate change authorised by " + who)
+                    }
+                } else {
+                    line.overriddenBy = ""
+                    apply()
+                }
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun authorizeOverride(item: Item, newRate: Double, onOk: (String) -> Unit) {
+        val users = db.users()
+        if (users.isEmpty()) { Ui.toast(this, "No users set up"); return }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        box.addView(Ui.tv(this, "Rate ₹" + Money.fmt(item.rate) + "  →  ₹" + Money.fmt(newRate), 14f, Ui.INK, true))
+        if (item.cost > 0 && newRate < item.cost)
+            box.addView(Ui.tv(this, "Warning: this is below the purchase cost of ₹" + Money.fmt(item.cost), 12f, Ui.DANGER))
+        box.addView(Ui.label(this, "Who is authorising this?"))
+        val sp = Ui.spinner(this, users.map { it.name })
+        box.addView(sp)
+        val pin = Ui.field(this, box, "PIN", numeric = true)
+        val d = AlertDialog.Builder(this).setTitle("Authorise rate change").setView(box)
+            .setPositiveButton("Authorise", null).setNegativeButton("Cancel", null).create()
+        d.setOnShowListener {
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val u = users[sp.selectedItemPosition]
+                if (Sec.verify(pin.text.toString(), u.salt, u.pinHash)) { d.dismiss(); onOk(u.name) }
+                else pin.error = "Wrong PIN"
+            }
+        }
+        d.show()
+    }
+
+    private fun totals(): Triple<Double, Double, Double> {
+        val incl = p?.rateIncludesTax == true && p?.taxMode == "GST"
+        var taxable = 0.0; var tax = 0.0; var gross = 0.0
+        for (l in cart) {
+            val amt = l.amount()
+            gross += amt
+            if (p?.taxMode != "GST") { taxable += amt; continue }
+            if (incl) { val base = amt / (1 + l.item.taxRate / 100.0); taxable += base; tax += amt - base }
+            else { taxable += amt; tax += amt * l.item.taxRate / 100.0 }
+        }
+        return Triple(taxable, tax, gross)
+    }
+
+    private fun renderTotals() {
+        totalsBox.removeAllViews()
+        val (taxable, tax, gross) = totals()
+        val exact = taxable + tax
+        val rounded = Money.roundRupee(exact)
+        val card = Ui.card(this)
+        card.addView(Ui.kv(this, "Total value", "\u20B9" + Money.fmt(taxable)))
+        if (p?.taxMode == "GST") {
+            val intra = true
+            if (intra) {
+                card.addView(Ui.kv(this, "SGST", "\u20B9" + Money.fmt(tax / 2)))
+                card.addView(Ui.kv(this, "CGST", "\u20B9" + Money.fmt(tax / 2)))
+            }
+        }
+        card.addView(Ui.rule(this))
+        card.addView(Ui.kv(this, "Grand total", "\u20B9" + Money.fmt(rounded), true))
+        totalsBox.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun saveInvoice() {
+        if (cart.isEmpty()) { Ui.toast(this, "Cart is empty"); return }
+        val pr = p ?: return
+        val (taxable, tax, gross) = totals()
+        val exact = taxable + tax
+        val rounded = Money.roundRupee(exact)
+        val inv = Invoice(
+            number = db.nextInvoiceNumber(),
+            ts = System.currentTimeMillis(),
+            customerName = custName.text.toString().trim(),
+            customerPhone = custPhone.text.toString().trim(),
+            customerGstin = custGstin.text.toString().trim().uppercase(),
+            paymentMode = paymentMode,
+            subtotal = gross,
+            discount = cart.sumOf { it.discount },
+            taxable = Money.r2(taxable),
+            cgst = if (pr.taxMode == "GST") Money.r2(tax / 2) else 0.0,
+            sgst = if (pr.taxMode == "GST") Money.r2(tax / 2) else 0.0,
+            igst = 0.0,
+            roundOff = Money.r2(rounded - exact),
+            grandTotal = rounded,
+            status = if (paymentMode == "Credit") "CREDIT" else "PAID",
+            createdBy = Session.user,
+            uuid = java.util.UUID.randomUUID().toString(),
+            deviceId = pr.deviceId
+        )
+        val lines = cart.map { l ->
+            InvoiceLine(
+                descr = l.item.fullName(), hsn = l.item.hsn, qty = l.qty, unit = l.item.unit,
+                rate = l.rate, amount = Money.r2(l.amount()),
+                taxRate = if (pr.taxMode == "GST") l.item.taxRate else 0.0,
+                taxAmount = if (pr.taxMode == "GST") Money.r2(l.amount() * l.item.taxRate / 100.0) else 0.0,
+                serial = l.serial, itemId = l.item.id, overriddenBy = l.overriddenBy
+            )
+        }
+        val id = db.saveInvoice(inv, lines)
+        val saved = db.invoice(id) ?: inv
+        cart.clear()
+        renderCart()
+        search.setText("")
+        showPrintDialog(saved, pr)
+    }
+
+    private fun showPrintDialog(inv: Invoice, pr: com.shopbill.erp.data.ShopProfile) {
+        val opts = arrayOf("Print / share A4 tax invoice", "Print 58mm receipt", "Print 80mm receipt", "Done")
+        val overrides = inv.lines.count { it.overriddenBy.isNotBlank() }
+        val extra = "Billed by " + (inv.createdBy.ifBlank { Session.user }) +
+            (if (overrides > 0) "  ·  " + overrides + " rate change(s)" else "")
+        AlertDialog.Builder(this)
+            .setTitle("Invoice " + inv.number + " saved")
+            .setMessage(extra)
+            .setItems(opts) { _, which ->
+                try {
+                    when (which) {
+                        0 -> {
+                            val f: File = InvoicePdf.render(this, pr, inv)
+                            PdfUtil.print(this, f, "Invoice " + inv.number)
+                        }
+                        1 -> {
+                            val f = ThermalPdf.render(this, pr, inv, 58)
+                            PdfUtil.print(this, f, "Receipt " + inv.number)
+                        }
+                        2 -> {
+                            val f = ThermalPdf.render(this, pr, inv, 80)
+                            PdfUtil.print(this, f, "Receipt " + inv.number)
+                        }
+                    }
+                } catch (e: Exception) { Ui.toast(this, "Could not create PDF: " + e.message) }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+}

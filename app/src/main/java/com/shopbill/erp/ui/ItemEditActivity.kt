@@ -1,0 +1,131 @@
+package com.shopbill.erp.ui
+
+import android.content.Intent
+import android.os.Bundle
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import com.google.zxing.integration.android.IntentIntegrator
+import com.shopbill.erp.data.Item
+import com.shopbill.erp.util.Catalog
+
+class ItemEditActivity : BaseActivity() {
+
+    private var item = Item()
+    private lateinit var fName: EditText
+    private lateinit var fBrand: EditText
+    private lateinit var fVariant: EditText
+    private lateinit var fHsn: EditText
+    private lateinit var fBarcode: EditText
+    private lateinit var fRate: EditText
+    private lateinit var fMrp: EditText
+    private lateinit var fCost: EditText
+    private lateinit var fStock: EditText
+    private lateinit var fLow: EditText
+    private var unit = "pcs"
+    private var taxRate = 18.0
+    private var catId = 0L
+    private var trackSerial = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val id = intent.getLongExtra("id", 0)
+        if (id > 0) db.item(id)?.let { item = it }
+        unit = item.unit; taxRate = item.taxRate; catId = item.categoryId; trackSerial = item.trackSerial
+        if (id == 0L && profile.businessType.contains("Mobile", true)) trackSerial = true
+
+        screen(if (id > 0) "Edit item" else "New item", back = true) { root ->
+            fName = Ui.field(this, root, "Item name *", item.name)
+            fBrand = Ui.field(this, root, "Brand", item.brand)
+            fVariant = Ui.field(this, root, "Variant / size / pack", item.variant)
+
+            root.addView(Ui.label(this, "Category"))
+            val cats = db.categories()
+            val names = ArrayList<String>()
+            names.add("Uncategorised")
+            cats.forEach { names.add(it.name) }
+            val spCat = Ui.spinner(this, names, cats.firstOrNull { it.id == catId }?.name ?: "Uncategorised")
+            spCat.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id2: Long) { catId = if (pos == 0) 0L else cats[pos - 1].id }
+                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+            }
+            root.addView(spCat)
+
+            fHsn = Ui.field(this, root, "HSN / SAC code", item.hsn)
+
+            root.addView(Ui.label(this, "Barcode"))
+            val br = Ui.row(this)
+            fBarcode = Ui.et(this, "Barcode", item.barcode)
+            br.addView(fBarcode, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val sc = Ui.btn(this, "Scan", false)
+            sc.setOnClickListener {
+                try { IntentIntegrator(this).setPrompt("Scan barcode").setBeepEnabled(false).initiateScan() } catch (e: Exception) { Ui.toast(this, "Camera unavailable") }
+            }
+            br.addView(sc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(br)
+
+            root.addView(Ui.label(this, "Unit of measure"))
+            val units = profile.enabledUnits.split(",").filter { it.isNotBlank() }.map { Catalog.label(it) }
+                .ifEmpty { Catalog.UNITS.map { it.label } }
+            val spUnit = Ui.spinner(this, units, Catalog.label(unit))
+            spUnit.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id2: Long) { unit = units[pos] }
+                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+            }
+            root.addView(spUnit)
+
+            root.addView(Ui.label(this, "GST rate"))
+            val taxes = Catalog.TAX_RATES.map { if (it == 0.0) "0% (exempt)" else "${it.toInt()}%" }
+            val spTax = Ui.spinner(this, taxes, "${taxRate.toInt()}%")
+            spTax.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id2: Long) { taxRate = Catalog.TAX_RATES[pos] }
+                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+            }
+            root.addView(spTax)
+
+            fRate = Ui.field(this, root, "Selling rate (per unit)", item.rate.toString(), decimal = true)
+            fMrp = Ui.field(this, root, "MRP", item.mrp.toString(), decimal = true)
+            fCost = Ui.field(this, root, "Purchase cost (per unit)", item.cost.toString(), decimal = true)
+            fStock = Ui.field(this, root, "Opening / current stock", item.stock.toString(), decimal = true)
+            fLow = Ui.field(this, root, "Low stock alert at", item.lowStock.toString(), decimal = true)
+
+            val cb = CheckBox(this).apply {
+                text = "Track serial / IMEI for every unit (one unique number per piece)"
+                isChecked = trackSerial
+                setOnCheckedChangeListener { _, v -> trackSerial = v }
+            }
+            root.addView(cb)
+            root.addView(Ui.gap(this, 14f))
+
+            val save = Ui.btn(this, "Save item", true)
+            save.setOnClickListener {
+                val name = fName.text.toString().trim()
+                if (name.isEmpty()) { Ui.toast(this, "Item name is required"); return@setOnClickListener }
+                item.name = name
+                item.brand = fBrand.text.toString().trim()
+                item.variant = fVariant.text.toString().trim()
+                item.categoryId = catId
+                item.hsn = fHsn.text.toString().trim()
+                item.barcode = fBarcode.text.toString().trim()
+                item.unit = unit
+                item.taxRate = taxRate
+                item.rate = Ui.num(fRate.text.toString())
+                item.mrp = Ui.num(fMrp.text.toString())
+                item.cost = Ui.num(fCost.text.toString())
+                item.stock = Ui.num(fStock.text.toString())
+                item.lowStock = Ui.num(fLow.text.toString())
+                item.trackSerial = trackSerial
+                db.saveItem(item)
+                Ui.toast(this, "Saved")
+                finish()
+            }
+            root.addView(save, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val res = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
+        if (res?.contents != null) { fBarcode.setText(res.contents); return }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+}
