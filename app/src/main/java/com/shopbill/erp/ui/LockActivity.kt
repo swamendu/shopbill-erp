@@ -1,0 +1,77 @@
+package com.shopbill.erp.ui
+
+import android.content.Intent
+import android.os.Bundle
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import com.shopbill.erp.data.Db
+import com.shopbill.erp.util.Sec
+
+class LockActivity : BaseActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val target = intent.getStringExtra("target") ?: "home"
+        screen("Unlock", back = false) { root ->
+            root.addView(Ui.tv(this, profile.name.ifBlank { "ShopBill ERP" }, 22f, Ui.INK, true))
+            root.addView(Ui.gap(this, 4f))
+            root.addView(Ui.tv(this, "Select your profile to continue", 13f, Ui.MUTED))
+            root.addView(Ui.gap(this, 18f))
+
+            val users = db.users()
+            if (users.isEmpty()) {
+                root.addView(Ui.tv(this, "No profiles found. Please complete setup.", 14f, Ui.DANGER))
+                return@screen
+            }
+            for (u in users) {
+                val card = Ui.card(this)
+                card.addView(Ui.tv(this, u.name.ifBlank { "User" }, 16f, Ui.INK, true))
+                card.addView(Ui.tv(this, if (u.role == "OWNER") "Owner" else "Cashier", 12f, Ui.MUTED))
+                card.setOnClickListener { askPin(u.id, u.name, u.role, target) }
+                root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                root.addView(Ui.gap(this, 10f))
+            }
+        }
+    }
+
+    private fun askPin(id: Long, name: String, role: String, target: String) {
+        val box = LinearLayout(this).apply { setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        val pin = EditText(this).apply {
+            hint = "4-6 digit PIN"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setSingleLine()
+        }
+        box.addView(pin)
+        val d = AlertDialog.Builder(this)
+            .setTitle("PIN for $name")
+            .setView(box)
+            .setPositiveButton("Unlock", null)
+            .setNegativeButton("Cancel", null)
+            .create()
+        d.setOnShowListener {
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val u = db.users().firstOrNull { it.id == id }
+                if (u != null && Sec.verify(pin.text.toString(), u.salt, u.pinHash)) {
+                    d.dismiss()
+                    Session.role = role
+                    Session.user = name
+                    val next = if (target == "billing") BillingActivity::class.java else HomeActivity::class.java
+                    startActivity(Intent(this, next))
+                    finish()
+                } else {
+                    pin.error = "Wrong PIN"
+                }
+            }
+        }
+        d.show()
+    }
+}
+
+object Session {
+    var role: String = "OWNER"
+    var user: String = "Owner"
+    fun isOwner(): Boolean = role == "OWNER"
+}

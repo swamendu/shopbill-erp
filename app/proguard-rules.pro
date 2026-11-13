@@ -1,0 +1,4 @@
+-keep class com.journeyapps.barcodescanner.** { *; }
+-keep class com.google.zxing.** { *; }
+-dontwarn com.google.zxing.**
+-keepclassmembers class com.shopbill.erp.data.** { *; }

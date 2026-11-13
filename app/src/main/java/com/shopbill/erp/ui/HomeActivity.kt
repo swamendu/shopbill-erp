@@ -1,0 +1,82 @@
+package com.shopbill.erp.ui
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.LinearLayout
+import com.shopbill.erp.util.Money
+import java.util.Calendar
+
+class HomeActivity : BaseActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        screen(profile.name.ifBlank { "ShopBill ERP" }, back = false, showLock = true) { root ->
+            val cal = Calendar.getInstance()
+            cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+            val from = cal.timeInMillis
+            val to = System.currentTimeMillis()
+            val sales = db.salesBetween(from, to)
+            val bills = db.billCountBetween(from, to)
+
+            val card = Ui.card(this)
+            card.addView(Ui.tv(this, "Today's sales", 12f, Ui.MUTED))
+            card.addView(Ui.gap(this, 4f))
+            card.addView(Ui.tv(this, "\u20B9" + Money.fmt(sales), 26f, Ui.INK, true))
+            card.addView(Ui.gap(this, 6f))
+            val r = Ui.row(this)
+            r.addView(Ui.pill(this, "$bills bills"))
+            r.addView(Ui.gap(this, 6f).also { it.layoutParams = LinearLayout.LayoutParams(dp(8f), 1) })
+            r.addView(Ui.pill(this, "Stock value \u20B9" + Money.fmt(db.stockValue()), Ui.WHITE, Ui.MUTED))
+            card.addView(r)
+            root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 16f))
+
+            root.addView(Ui.tv(this, "Quick actions", 14f, Ui.INK, true))
+            root.addView(Ui.gap(this, 8f))
+
+            val actions = listOf(
+                Triple("New bill", "Billing & invoice") { BillingActivity::class.java },
+                Triple("Items", "Products & rates") { ItemsActivity::class.java },
+                Triple("Stock", "Purchases & levels") { StockActivity::class.java },
+                Triple("Reports", "GST, profit, day book") { ReportsActivity::class.java },
+                Triple("Invoices", "Reprint & share") { InvoicesActivity::class.java },
+                Triple("Settings", "Shop, users, backup") { SettingsActivity::class.java },
+                Triple("Connect phones", "Owner & staff sync") { SyncActivity::class.java }
+            )
+            var i = 0
+            while (i < actions.size) {
+                val row = Ui.row(this)
+                for (k in 0..1) {
+                    val idx = i + k
+                    if (idx >= actions.size) { row.addView(LinearLayout(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
+                    val (t, sub, cls) = actions[idx]
+                    val tile = Ui.card(this)
+                    tile.gravity = Gravity.CENTER_VERTICAL
+                    tile.addView(Ui.tv(this, t, 16f, Ui.INK, true))
+                    tile.addView(Ui.gap(this, 2f))
+                    tile.addView(Ui.tv(this, sub, 11f, Ui.MUTED))
+                    tile.setPadding(dp(14f), dp(18f), dp(14f), dp(18f))
+                    tile.setOnClickListener { startActivity(Intent(this, cls())) }
+                    row.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    if (k == 0) row.addView(Ui.gap(this, 0f).also { it.layoutParams = LinearLayout.LayoutParams(dp(10f), 1) })
+                }
+                root.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                root.addView(Ui.gap(this, 10f))
+                i += 2
+            }
+
+            root.addView(Ui.gap(this, 10f))
+            val low = db.items(lowOnly = true, limit = 5)
+            if (low.isNotEmpty()) {
+                val c2 = Ui.card(this)
+                c2.addView(Ui.tv(this, "Low stock", 13f, Ui.DANGER, true))
+                for (it2 in low) c2.addView(Ui.kv(this, it2.fullName(), Money.qty(it2.stock) + " " + it2.unit))
+                root.addView(c2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+        }
+    }
+
+    override fun onResume() { super.onResume(); }
+}

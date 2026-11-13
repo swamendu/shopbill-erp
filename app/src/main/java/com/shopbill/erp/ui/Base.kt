@@ -1,0 +1,110 @@
+package com.shopbill.erp.ui
+
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import com.shopbill.erp.data.Db
+import com.shopbill.erp.data.ShopProfile
+
+abstract class BaseActivity : AppCompatActivity() {
+
+    protected lateinit var body: LinearLayout
+    protected val db: Db by lazy { Db.get(this) }
+    protected val profile: ShopProfile by lazy { db.profile() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (profile.preventScreenshots) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    protected fun dp(v: Float): Int = Ui.dp(this, v)
+
+    protected fun screen(title: String, back: Boolean = true, showLock: Boolean = false, content: (LinearLayout) -> Unit) {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.PAPER) }
+        root.addView(topBar(title, back, showLock))
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16f), dp(14f), dp(16f), dp(28f))
+        }
+        scroll.addView(body)
+        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+        content(body)
+    }
+
+    private fun topBar(title: String, back: Boolean, showLock: Boolean): LinearLayout {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Ui.BRAND)
+            setPadding(dp(10f), dp(12f), dp(14f), dp(12f))
+        }
+        if (back) {
+            val b = TextView(this).apply {
+                text = "\u2190"
+                textSize = 22f
+                setTextColor(Ui.WHITE)
+                setPadding(dp(6f), 0, dp(10f), 0)
+                setOnClickListener { finish() }
+            }
+            bar.addView(b)
+        }
+        val t = TextView(this).apply {
+            text = title
+            textSize = 17f
+            setTextColor(Ui.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+        bar.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (showLock) {
+            val l = TextView(this).apply {
+                text = "LOCK"
+                textSize = 12f
+                setTextColor(Ui.WHITE)
+                setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
+                setOnClickListener {
+                    startActivity(Intent(this@BaseActivity, LockActivity::class.java).apply {
+                        putExtra("target", "home")
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    })
+                }
+            }
+            bar.addView(l)
+        }
+        return bar
+    }
+
+    protected fun add(v: View, h: Float = 10f) {
+        body.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        body.addView(Ui.gap(this, h))
+    }
+
+    protected fun title(text: String, size: Float = 16f) {
+        body.addView(Ui.tv(this, text, size, Ui.INK, true))
+        body.addView(Ui.gap(this, 8f))
+    }
+
+    protected fun note(text: String) {
+        body.addView(Ui.tv(this, text, 12f, Ui.MUTED))
+        body.addView(Ui.gap(this, 8f))
+    }
+
+    protected fun confirm(title: String, msg: String, yes: () -> Unit) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(msg)
+            .setPositiveButton("Yes") { _, _ -> yes() }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    protected fun alert(title: String, msg: String) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("OK", null).show()
+    }
+}

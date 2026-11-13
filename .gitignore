@@ -1,0 +1,13 @@
+*.iml
+.gradle/
+build/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+.idea/
+hs_err_pid*.log
+*.log
+captures/
+.externalNativeBuild/
+.cxx/
