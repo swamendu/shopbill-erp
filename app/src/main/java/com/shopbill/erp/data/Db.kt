@@ -1035,10 +1035,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val ids = ArrayList<Long>()
         for (i in items) ids.add(saveItem(i))
 
-        val c1 = saveCustomer(Customer(name = "Rakesh Mishra", phone = "9876500011",
-            address = "Plot 45, Saheed Nagar, Bhubaneswar 751007", gstin = ""))
-        val c2 = saveCustomer(Customer(name = "Sunita Das", phone = "9876500022",
-            address = "Flat 3B, Patia, Bhubaneswar 751024", gstin = ""))
+        val c1 = Customer(name = "Rakesh Mishra", phone = "9876500011",
+            address = "Plot 45, Saheed Nagar, Bhubaneswar 751007", gstin = "")
+        c1.id = saveCustomer(c1)
+        val c2 = Customer(name = "Sunita Das", phone = "9876500022",
+            address = "Flat 3B, Patia, Bhubaneswar 751024", gstin = "")
+        c2.id = saveCustomer(c2)
 
         fun sell(number: String, mode: String, cust: Customer?, lines: List<InvoiceLine>,
                  upi: String = "", company: String = "", down: Double = 0.0, downMode: String = "",

@@ -9,7 +9,6 @@ import com.shopbill.erp.pdf.ThermalPdf
 import com.shopbill.erp.util.Money
 import java.util.Calendar
 import android.widget.EditText
-import android.widget.LinearLayout
 import com.shopbill.erp.data.InvoiceLine
 
 class InvoicesActivity : BaseActivity() {
