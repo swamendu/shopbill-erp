@@ -18,6 +18,7 @@ import com.shopbill.erp.data.Item
 import com.shopbill.erp.pdf.InvoicePdf
 import com.shopbill.erp.pdf.PdfUtil
 import com.shopbill.erp.pdf.ThermalPdf
+import com.shopbill.erp.util.Catalog
 import com.shopbill.erp.util.Money
 import com.shopbill.erp.util.Sec
 import java.io.File
@@ -52,6 +53,9 @@ class BillingActivity : BaseActivity() {
             scan.setOnClickListener { startScan() }
             sr.addView(scan, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(sr)
+            val manual = Ui.btn(this, "Type an item (manual entry)", false)
+            manual.setOnClickListener { manualItemDialog() }
+            root.addView(manual, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 8f))
 
             suggestions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -186,6 +190,7 @@ class BillingActivity : BaseActivity() {
             top.addView(Ui.tv(this, line.item.fullName(), 14f, Ui.INK, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             top.addView(Ui.tv(this, "\u20B9" + Money.fmt(line.amount()), 14f, Ui.INK, true))
             c.addView(top)
+            if (line.item.id == 0L) c.addView(Ui.tv(this, "Manual entry \u2014 not from the item list, stock not changed", 11f, Ui.MUTED))
             if (line.serial.isNotBlank()) c.addView(Ui.tv(this, "IMEI " + line.serial, 11f, Ui.MUTED))
             if (line.overriddenBy.isNotBlank()) c.addView(Ui.tv(this, "Rate changed — authorised by " + line.overriddenBy, 11f, Ui.DANGER))
 
@@ -213,11 +218,15 @@ class BillingActivity : BaseActivity() {
     }
 
     private fun editLine(line: CartLine) {
+        val isManual = line.item.id == 0L
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        val desc = if (isManual) Ui.field(this, box, "Description", line.item.name) else null
+        val hsn = if (isManual) Ui.field(this, box, "HSN / SAC (optional)", line.item.hsn) else null
         val qty = Ui.field(this, box, "Quantity (" + line.item.unit + ")", Money.qty(line.qty), decimal = true)
         val rate = Ui.field(this, box, "Selling rate", line.rate.toString(), decimal = true)
         val disc = Ui.field(this, box, "Discount (₹)", line.discount.toString(), decimal = true)
-        box.addView(Ui.tv(this, "Changing the selling rate needs a PIN and records who authorised it.", 11f, Ui.MUTED))
+        if (isManual) box.addView(Ui.tv(this, "Manual entry: change anything you like, no PIN needed.", 11f, Ui.MUTED))
+        else box.addView(Ui.tv(this, "Changing the selling rate needs a PIN and records who authorised it.", 11f, Ui.MUTED))
         AlertDialog.Builder(this).setTitle(line.item.fullName()).setView(box)
             .setPositiveButton("Save") { _, _ ->
                 val newQty = Ui.num(qty.text.toString()).let { if (it <= 0) 1.0 else it }
@@ -226,7 +235,12 @@ class BillingActivity : BaseActivity() {
                 val apply = {
                     line.qty = newQty; line.rate = newRate; line.discount = newDisc; renderCart()
                 }
-                if (Math.abs(newRate - line.item.rate) > 0.005) {
+                if (isManual) {
+                    desc?.let { line.item.name = it.text.toString().trim().ifBlank { line.item.name } }
+                    hsn?.let { line.item.hsn = it.text.toString().trim() }
+                    line.overriddenBy = ""
+                    apply()
+                } else if (Math.abs(newRate - line.item.rate) > 0.005) {
                     authorizeOverride(line.item, newRate) { who ->
                         line.overriddenBy = who
                         apply()
@@ -237,6 +251,49 @@ class BillingActivity : BaseActivity() {
                     apply()
                 }
             }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun manualItemDialog() {
+        val shop = p ?: return
+        val units = shop.enabledUnits.split(",").filter { it.isNotBlank() }.map { Catalog.label(it) }
+            .ifEmpty { listOf("pcs") }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        box.addView(Ui.tv(this, "For anything not in the item list \u2014 a one-off sale, a service, an odd item. Stock is not changed.", 11f, Ui.MUTED))
+        val desc = Ui.field(this, box, "Item description *", "")
+        val hsn = Ui.field(this, box, "HSN / SAC (optional)", "")
+        val qty = Ui.field(this, box, "Quantity", "1", decimal = true)
+        box.addView(Ui.label(this, "Unit"))
+        val unitSp = Ui.spinner(this, units)
+        box.addView(unitSp)
+        val rate = Ui.field(this, box, "Rate per unit", "0", decimal = true)
+        box.addView(Ui.label(this, "GST rate"))
+        val taxes = Catalog.TAX_RATES.map { if (it == 0.0) "0% (exempt)" else it.toInt().toString() + "%" }
+        val taxSp = Ui.spinner(this, taxes, "18%")
+        box.addView(taxSp)
+        val d = AlertDialog.Builder(this).setTitle("Manual entry").setView(box)
+            .setPositiveButton("Add to bill", null)
+            .setNegativeButton("Cancel", null).create()
+        d.setOnShowListener {
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val name = desc.text.toString().trim()
+                if (name.isEmpty()) { desc.error = "Description is required"; return@setOnClickListener }
+                val q = Ui.num(qty.text.toString()).let { if (it <= 0) 1.0 else it }
+                val r = Ui.num(rate.text.toString())
+                val item = Item(
+                    id = 0L,
+                    name = name,
+                    hsn = hsn.text.toString().trim(),
+                    unit = units[unitSp.selectedItemPosition],
+                    rate = r,
+                    taxRate = Catalog.TAX_RATES[taxSp.selectedItemPosition],
+                    stock = 0.0, cost = 0.0, lowStock = 0.0, trackSerial = false, active = true
+                )
+                cart.add(CartLine(item = item, qty = q, rate = r))
+                d.dismiss()
+                renderCart()
+            }
+        }
+        d.show()
     }
 
     private fun authorizeOverride(item: Item, newRate: Double, onOk: (String) -> Unit) {
