@@ -1,8 +1,11 @@
 package com.shopbill.erp.ui
 
 import android.app.DatePickerDialog
+import android.net.Uri
 import android.os.Bundle
 import android.widget.LinearLayout
+import androidx.activity.result.contract.ActivityResultContracts
+import com.shopbill.erp.util.Xlsx
 import com.shopbill.erp.util.Money
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -10,6 +13,21 @@ import java.util.Date
 import java.util.Locale
 
 class ReportsActivity : BaseActivity() {
+
+    private var exportFrom = 0L
+    private var exportTo = 0L
+    private var exportLabel = ""
+
+    private val createSheet = registerForActivityResult(ActivityResultContracts.CreateDocument(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { out -> Xlsx.write(out, buildWorkbook()) }
+            Ui.toast(this, "Excel file saved")
+        } catch (e: Exception) {
+            Ui.toast(this, "Could not write the file: " + (e.message ?: ""))
+        }
+    }
 
     private lateinit var box: LinearLayout
     private var from = 0L
@@ -33,6 +51,9 @@ class ReportsActivity : BaseActivity() {
                 r1.addView(Ui.gap(this, 0f).also { it.layoutParams = LinearLayout.LayoutParams(dp(6f), 1) })
             }
             root.addView(r1)
+            val xlsBtn = Ui.btn(this, "Export Excel \u2014 bills and customers", false)
+            xlsBtn.setOnClickListener { pickPeriod() }
+            root.addView(xlsBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             val gstBtn = Ui.btn(this, "GST filing \u2014 GSTR-1 and 3B exports", true)
             gstBtn.setOnClickListener { startActivity(android.content.Intent(this, GstActivity::class.java)) }
             root.addView(gstBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -137,5 +158,83 @@ class ReportsActivity : BaseActivity() {
             box.addView(Ui.gap(this, 6f))
             table(listOf("Customer", "Bills", "Due"), db.creditOutstanding(), listOf(2f, 0.7f, 1f))
         }
+    }
+
+    private fun pickPeriod() {
+        val opts = arrayOf("Today", "This week", "This month", "This year", "All time")
+        AlertDialog.Builder(this).setTitle("Export which period?").setItems(opts) { _, which ->
+            val cal = Calendar.getInstance()
+            cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+            when (which) {
+                0 -> { }
+                1 -> cal.set(Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
+                2 -> cal.set(Calendar.DAY_OF_MONTH, 1)
+                3 -> { cal.set(Calendar.DAY_OF_MONTH, 1); cal.set(Calendar.MONTH, Calendar.JANUARY) }
+                4 -> cal.set(2000, Calendar.JANUARY, 1)
+            }
+            exportFrom = cal.timeInMillis
+            exportTo = System.currentTimeMillis()
+            exportLabel = opts[which]
+            createSheet.launch("ShopBill_" + opts[which].replace(" ", "_") + "_" +
+                SimpleDateFormat("ddMMMyyyy", Locale.US).format(java.util.Date(exportTo)) + ".xlsx")
+        }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun buildWorkbook(): List<Xlsx.Sheet> {
+        val bills = db.invoices(exportFrom, exportTo, 100000)
+        val df = SimpleDateFormat("dd-MM-yyyy HH:mm", Locale.US)
+        val dOnly = SimpleDateFormat("dd-MM-yyyy", Locale.US)
+
+        val billRows = ArrayList<List<Any?>>()
+        for (b in bills) {
+            billRows.add(listOf(
+                df.format(java.util.Date(b.ts)), b.number, b.customerName, b.customerPhone,
+                b.customerAddress.replace("\n", " "), b.customerGstin, b.paymentMode,
+                Money.r2(b.taxable), Money.r2(b.cgst), Money.r2(b.sgst), Money.r2(b.grandTotal),
+                b.status, b.createdBy
+            ))
+        }
+
+        val byPhone = bills.groupBy { if (it.customerPhone.isNotBlank()) it.customerPhone else it.customerName }
+        val custRows = ArrayList<List<Any?>>()
+        for (c in db.customers()) {
+            val mine = byPhone[c.phone] ?: emptyList()
+            custRows.add(listOf(
+                c.name, c.phone, c.address.replace("\n", " "), c.gstin,
+                mine.size, Money.r2(mine.sumOf { it.grandTotal }),
+                if (mine.isEmpty()) "" else dOnly.format(java.util.Date(mine.maxOf { it.ts }))
+            ))
+        }
+        for ((key, mine) in byPhone) {
+            if (db.customers().any { it.phone == key }) continue
+            custRows.add(listOf(
+                mine.first().customerName, mine.first().customerPhone, "", "",
+                mine.size, Money.r2(mine.sumOf { it.grandTotal }),
+                dOnly.format(java.util.Date(mine.maxOf { it.ts }))
+            ))
+        }
+
+        val live = bills.filter { it.status != "VOID" }
+        val summary = ArrayList<List<Any?>>()
+        summary.add(listOf("Period", exportLabel))
+        summary.add(listOf("Bills", live.size))
+        summary.add(listOf("Cancelled bills", bills.size - live.size))
+        summary.add(listOf("Taxable value", Money.r2(live.sumOf { it.taxable })))
+        summary.add(listOf("CGST", Money.r2(live.sumOf { it.cgst })))
+        summary.add(listOf("SGST", Money.r2(live.sumOf { it.sgst })))
+        summary.add(listOf("Total collected", Money.r2(live.sumOf { it.grandTotal })))
+        summary.add(listOf("", ""))
+        summary.add(listOf("Tender", "Amount"))
+        for (t in db.tenderSplit(exportFrom, exportTo)) summary.add(listOf(t[0], t[2]))
+
+        return listOf(
+            Xlsx.Sheet("Summary", listOf("Item", "Value"), summary, listOf(28, 20)),
+            Xlsx.Sheet("Bills", listOf("Date", "Bill no", "Customer", "Phone", "Address", "GSTIN",
+                "Payment", "Taxable", "CGST", "SGST", "Total", "Status", "Billed by"),
+                billRows, listOf(18, 16, 22, 14, 34, 18, 12, 12, 10, 10, 12, 10, 14)),
+            Xlsx.Sheet("Customers", listOf("Customer", "Phone", "Address", "GSTIN", "Bills",
+                "Total spent", "Last bill"), custRows, listOf(22, 14, 34, 18, 8, 14, 14))
+        )
     }
 }

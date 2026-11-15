@@ -22,6 +22,11 @@ abstract class BaseActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
+            val sp = db.profile()
+            Ui.apply(sp.theme, sp.night)
+        } catch (e: Exception) {
+        }
         if (profile.preventScreenshots) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
     }
 

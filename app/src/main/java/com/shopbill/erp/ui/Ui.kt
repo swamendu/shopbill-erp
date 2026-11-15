@@ -16,15 +16,79 @@ import android.widget.TextView
 import android.widget.Toast
 
 object Ui {
-    const val INK = 0xFF111111.toInt()
-    const val BRAND = 0xFF0B5D3B.toInt()
-    const val BRAND_DARK = 0xFF084029.toInt()
-    const val MUTED = 0xFF6B6B6B.toInt()
-    const val LINE = 0xFFDDDDD8.toInt()
-    const val PAPER = 0xFFF7F7F5.toInt()
-    const val WHITE = 0xFFFFFFFF.toInt()
+    // ---- palette: all of these change with the chosen theme / night mode ----
+    var INK = 0xFF111111.toInt()
+    var MUTED = 0xFF6B6B6B.toInt()
+    var LINE = 0xFFDDDDD8.toInt()
+    var PAPER = 0xFFF7F7F5.toInt()
+    var WHITE = 0xFFFFFFFF.toInt()
+    var BRAND = 0xFF0B5D3B.toInt()
+    var BRAND_DARK = 0xFF084029.toInt()
+    var SOFT = 0xFFEAF3EE.toInt()
     const val DANGER = 0xFFB3261E.toInt()
-    const val SOFT = 0xFFEAF3EE.toInt()
+
+    /** name, brand colour, soft tint */
+    val THEMES = listOf(
+        Triple("Green", 0xFF0B5D3B.toInt(), 0xFFEAF3EE.toInt()),
+        Triple("Blue", 0xFF1B4F8A.toInt(), 0xFFE8F0FA.toInt()),
+        Triple("Maroon", 0xFF8A1B2E.toInt(), 0xFFFAEAEC.toInt()),
+        Triple("Purple", 0xFF5B2D8E.toInt(), 0xFFF1EAF9.toInt()),
+        Triple("Teal", 0xFF0F6E6E.toInt(), 0xFFE6F4F4.toInt()),
+        Triple("Orange", 0xFFB35A00.toInt(), 0xFFFDF0E3.toInt()),
+        Triple("Indigo", 0xFF2C3E8F.toInt(), 0xFFE9ECF9.toInt()),
+        Triple("Charcoal", 0xFF2F2F33.toInt(), 0xFFEDEDEF.toInt())
+    )
+
+    var themeName = "Green"
+    var night = false
+
+    /** Applies the saved theme and night mode. Called before any screen is drawn. */
+    fun apply(theme: String, nightMode: Boolean) {
+        themeName = theme
+        night = nightMode
+        val t = THEMES.firstOrNull { it.first == theme } ?: THEMES[0]
+        BRAND = if (night) lighten(t.second) else t.second
+        BRAND_DARK = if (night) darken(t.second) else darken(t.second)
+        if (night) {
+            INK = 0xFFEDEDEE.toInt()
+            MUTED = 0xFF9C9CA0.toInt()
+            LINE = 0xFF3A3A3E.toInt()
+            PAPER = 0xFF111113.toInt()
+            WHITE = 0xFF1D1D20.toInt()
+            SOFT = blend(t.second, 0xFF1D1D20.toInt())
+        } else {
+            INK = 0xFF111111.toInt()
+            MUTED = 0xFF6B6B6B.toInt()
+            LINE = 0xFFDDDDD8.toInt()
+            PAPER = 0xFFF7F7F5.toInt()
+            WHITE = 0xFFFFFFFF.toInt()
+            SOFT = t.third
+        }
+    }
+
+    private fun darken(c: Int): Int {
+        val r = ((c shr 16) and 0xFF) * 70 / 100
+        val g = ((c shr 8) and 0xFF) * 70 / 100
+        val b = (c and 0xFF) * 70 / 100
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    private fun lighten(c: Int): Int {
+        val r = (((c shr 16) and 0xFF) + (255 - ((c shr 16) and 0xFF)) * 35 / 100)
+        val g = (((c shr 8) and 0xFF) + (255 - ((c shr 8) and 0xFF)) * 35 / 100)
+        val b = ((c and 0xFF) + (255 - (c and 0xFF)) * 35 / 100)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    /** mix the brand colour into the card colour so tints stay dark in night mode */
+    private fun blend(brand: Int, base: Int): Int {
+        val br = (brand shr 16) and 0xFF; val bg = (brand shr 8) and 0xFF; val bb = brand and 0xFF
+        val cr = (base shr 16) and 0xFF; val cg = (base shr 8) and 0xFF; val cb = base and 0xFF
+        val r = (cr * 78 + br * 22) / 100
+        val g = (cg * 78 + bg * 22) / 100
+        val b = (cb * 78 + bb * 22) / 100
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
 
     fun dp(c: Context, v: Float): Int = (v * c.resources.displayMetrics.density).toInt()
 

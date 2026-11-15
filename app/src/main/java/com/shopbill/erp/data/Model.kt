@@ -32,7 +32,9 @@ data class ShopProfile(
     var deviceName: String = "",
     var deviceId: String = "",
     var syncPin: String = "",
-    var demoMode: Boolean = false
+    var demoMode: Boolean = false,
+    var theme: String = "Green",
+    var night: Boolean = false
 ) {
     fun isConfigured(): Boolean = name.trim().isNotEmpty()
     fun addressLines(): List<String> {

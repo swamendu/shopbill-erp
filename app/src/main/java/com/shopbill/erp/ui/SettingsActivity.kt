@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.graphics.drawable.GradientDrawable
 import android.widget.CheckBox
+import android.widget.HorizontalScrollView
 import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +20,8 @@ import java.io.FileOutputStream
 class SettingsActivity : BaseActivity() {
 
     private var logoPath = ""
+    private var theme = "Green"
+    private var night = false
     private var taxMode = "GST"
     private var rateIncl = false
     private var showHsn = true
@@ -63,6 +67,8 @@ class SettingsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val p = profile
+        theme = p.theme
+        night = p.night
         logoPath = p.logoPath; taxMode = p.taxMode; rateIncl = p.rateIncludesTax
         showHsn = p.showHsn; showLogo = p.showLogo; noShots = p.preventScreenshots
 
@@ -84,6 +90,41 @@ class SettingsActivity : BaseActivity() {
                 root.addView(exit, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 root.addView(Ui.gap(this, 18f))
             }
+
+            // ---- appearance
+            root.addView(Ui.tv(this, "Appearance", 15f, Ui.INK, true))
+            root.addView(Ui.gap(this, 4f))
+            root.addView(Ui.tv(this, "Pick an accent colour and switch night mode on for a dark screen.", 12f, Ui.MUTED))
+            root.addView(Ui.gap(this, 8f))
+            val hs = HorizontalScrollView(this)
+            val swatches = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (t in Ui.THEMES) {
+                val dot = android.view.View(this)
+                val gd = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(t.second)
+                    if (t.first == theme) setStroke(dp(3f), Ui.INK) else setStroke(dp(1f), Ui.LINE)
+                }
+                dot.background = gd
+                val lp = LinearLayout.LayoutParams(dp(42f), dp(42f))
+                lp.setMargins(0, 0, dp(10f), 0)
+                dot.layoutParams = lp
+                dot.setOnClickListener {
+                    theme = t.first
+                    saveAppearance()
+                }
+                swatches.addView(dot)
+            }
+            hs.addView(swatches)
+            root.addView(hs)
+            root.addView(Ui.gap(this, 10f))
+            val cbNight = CheckBox(this).apply {
+                text = "Night mode (dark screen)"
+                isChecked = night
+                setOnCheckedChangeListener { _, v -> night = v; saveAppearance() }
+            }
+            root.addView(cbNight)
+            root.addView(Ui.gap(this, 18f))
 
             // ---- shop profile
             root.addView(Ui.tv(this, "Shop profile", 15f, Ui.INK, true))
@@ -242,6 +283,13 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 16f))
             root.addView(Ui.tv(this, "ShopBill ERP 1.0  ·  offline · no internet permission", 11f, Ui.MUTED))
         }
+    }
+
+    private fun saveAppearance() {
+        val np = db.profile().copy(theme = theme, night = night)
+        db.saveProfile(np)
+        Ui.apply(theme, night)
+        recreate()
     }
 
     private fun categoryDialog(id: Long, current: String) {
