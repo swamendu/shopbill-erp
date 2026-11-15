@@ -136,7 +136,14 @@ data class Invoice(
     var voidNote: String = "",
     var voidAt: Long = 0,
     var voidBy: String = "",
-    var lines: List<InvoiceLine> = emptyList()
+    var lines: List<InvoiceLine> = emptyList(),
+    var payments: List<Payment> = emptyList()
+)
+
+data class Payment(
+    var mode: String = "",
+    var amount: Double = 0.0,
+    var ref: String = ""
 )
 
 data class Customer(

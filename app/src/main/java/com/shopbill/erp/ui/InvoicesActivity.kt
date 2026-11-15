@@ -50,17 +50,23 @@ class InvoicesActivity : BaseActivity() {
     private fun openActions(id: Long, number: String) {
         val inv = db.invoice(id) ?: return
         val pr = db.profile()
-        val opts = arrayOf("Print / share A4 invoice", "Print 58mm receipt", "Print 80mm receipt",
-            "Share PDF on WhatsApp", "Void / cancel bill", "Return a unit (DOA)")
+        val opts = arrayOf("View bill on screen (PDF)", "Print / share A4 invoice", "Print 58mm receipt",
+            "Print 80mm receipt", "Share PDF on WhatsApp", "Void / cancel bill", "Return a unit (DOA)")
         AlertDialog.Builder(this).setTitle(number + (if (inv.createdBy.isNotBlank()) "  \u00B7  " + inv.createdBy else "")).setItems(opts) { _, which ->
             try {
                 when (which) {
-                    0 -> PdfUtil.print(this, InvoicePdf.render(this, pr, inv), "Invoice $number")
-                    1 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 58), "Receipt $number")
-                    2 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 80), "Receipt $number")
-                    3 -> PdfUtil.share(this, InvoicePdf.render(this, pr, inv), "Invoice $number", inv.customerPhone)
-                    4 -> voidDialog(id, number)
-                    5 -> returnDialog(id, number)
+                    0 -> {
+                        val f = InvoicePdf.render(this, pr, inv)
+                        startActivity(android.content.Intent(this, PdfViewerActivity::class.java)
+                            .putExtra("path", f.absolutePath)
+                            .putExtra("title", "Bill " + inv.number))
+                    }
+                    1 -> PdfUtil.print(this, InvoicePdf.render(this, pr, inv), "Invoice $number")
+                    2 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 58), "Receipt $number")
+                    3 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 80), "Receipt $number")
+                    4 -> PdfUtil.share(this, InvoicePdf.render(this, pr, inv), "Invoice $number", inv.customerPhone)
+                    5 -> voidDialog(id, number)
+                    6 -> returnDialog(id, number)
                 }
             } catch (e: Exception) { Ui.toast(this, "Failed: " + e.message) }
         }.setNegativeButton("Close", null).show()

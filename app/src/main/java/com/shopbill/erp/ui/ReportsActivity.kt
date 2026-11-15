@@ -107,9 +107,9 @@ class ReportsActivity : BaseActivity() {
         box.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         box.addView(Ui.gap(this, 10f))
 
-        box.addView(Ui.tv(this, "Payment split", 14f, Ui.INK, true))
+        box.addView(Ui.tv(this, "Money collected by tender", 14f, Ui.INK, true))
         box.addView(Ui.gap(this, 6f))
-        table(listOf("Mode", "Bills", "Amount"), db.paymentSplit(from, to), listOf(1.4f, 0.6f, 1f))
+        table(listOf("Mode", "Bills", "Amount"), db.tenderSplit(from, to), listOf(1.4f, 0.6f, 1f))
 
         box.addView(Ui.tv(this, "GST summary", 14f, Ui.INK, true))
         box.addView(Ui.gap(this, 6f))

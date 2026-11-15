@@ -37,6 +37,7 @@
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.SyncActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.ReturnsActivity" android:exported="false"/>
+        <activity android:name=".ui.PdfViewerActivity" android:exported="false"/>
 
         <provider
             android:name="androidx.core.content.FileProvider"

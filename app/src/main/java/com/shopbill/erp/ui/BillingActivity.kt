@@ -55,6 +55,12 @@ class BillingActivity : BaseActivity() {
     private var finEmi = 0.0
     private var finMonths = 0
     private var finStart = 0L
+    private var splitCash = 0.0
+    private var splitUpi = 0.0
+    private var splitUpiRef = ""
+    private var splitCard = 0.0
+    private var splitCredit = 0.0
+    private var splitFinance = 0.0
     private var paymentMode = "Cash"
     private var upiRef = ""
     private var upiRefField: EditText? = null
@@ -149,10 +155,10 @@ class BillingActivity : BaseActivity() {
             root.addView(custBox)
 
             root.addView(Ui.label(this, "Payment mode"))
-            val sp = Ui.spinner(this, listOf("Cash", "UPI", "Card", "Credit", "Finance"), "Cash")
+            val sp = Ui.spinner(this, listOf("Cash", "UPI", "Card", "Credit", "Finance", "Split"), "Cash")
             sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
-                    paymentMode = listOf("Cash", "UPI", "Card", "Credit", "Finance")[pos]
+                    paymentMode = listOf("Cash", "UPI", "Card", "Credit", "Finance", "Split")[pos]
                 }
                 override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
             }
@@ -160,10 +166,18 @@ class BillingActivity : BaseActivity() {
             upiRefField = Ui.field(this, root, "UPI reference (optional, if paid by UPI)", "")
             val finBtn = Ui.btn(this, "Finance details (company, EMI, down payment)", false)
             finBtn.setOnClickListener {
-                if (paymentMode != "Finance") { Ui.toast(this, "Choose Finance as the payment mode first"); return@setOnClickListener }
+                if (paymentMode != "Finance" && paymentMode != "Split") {
+                    Ui.toast(this, "Choose Finance or Split as the payment mode first"); return@setOnClickListener
+                }
                 financeDialog()
             }
             root.addView(finBtn)
+            val splitBtn = Ui.btn(this, "Enter split payment (cash + UPI + card)", false)
+            splitBtn.setOnClickListener {
+                if (paymentMode != "Split") { Ui.toast(this, "Choose Split as the payment mode first"); return@setOnClickListener }
+                splitDialog()
+            }
+            root.addView(splitBtn)
             root.addView(Ui.gap(this, 14f))
 
             val save = Ui.btn(this, "Save & print invoice", true)
@@ -383,6 +397,42 @@ class BillingActivity : BaseActivity() {
         }
     }
 
+    private fun splitDialog() {
+        val t = totals()
+        val rounded = Money.roundRupee(t.first + t.second)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        box.addView(Ui.tv(this, "Bill total \u20B9" + Money.fmt(rounded) + ". The parts must add up to this.", 12f, Ui.MUTED))
+        val cash = Ui.field(this, box, "Cash", if (splitCash > 0) Money.qty(splitCash) else "0", decimal = true)
+        val upi = Ui.field(this, box, "UPI", if (splitUpi > 0) Money.qty(splitUpi) else "0", decimal = true)
+        val upiRef = Ui.field(this, box, "UPI reference (optional)", splitUpiRef)
+        val card = Ui.field(this, box, "Card", if (splitCard > 0) Money.qty(splitCard) else "0", decimal = true)
+        val credit = Ui.field(this, box, "Credit (pay later)", if (splitCredit > 0) Money.qty(splitCredit) else "0", decimal = true)
+        val finance = Ui.field(this, box, "Finance (company pays later)", if (splitFinance > 0) Money.qty(splitFinance) else "0", decimal = true)
+        val d = AlertDialog.Builder(this).setTitle("Split payment").setView(box)
+            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
+        d.setOnShowListener {
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val c = Ui.num(cash.text.toString())
+                val u = Ui.num(upi.text.toString())
+                val cd = Ui.num(card.text.toString())
+                val cr = Ui.num(credit.text.toString())
+                val fi = Ui.num(finance.text.toString())
+                val sum = Money.r2(c + u + cd + cr + fi)
+                if (sum <= 0.0) { Ui.toast(this, "Enter at least one amount"); return@setOnClickListener }
+                if (Math.abs(sum - rounded) > 0.5) {
+                    Ui.toast(this, "Adds up to \u20B9" + Money.fmt(sum) + " \u2014 bill is \u20B9" + Money.fmt(rounded))
+                    return@setOnClickListener
+                }
+                splitCash = c; splitUpi = u; splitCard = cd; splitCredit = cr; splitFinance = fi
+                splitUpiRef = upiRef.text.toString().trim()
+                d.dismiss()
+                if (fi > 0) financeDialog()
+                Ui.toast(this, "Split saved")
+            }
+        }
+        d.show()
+    }
+
     private fun financeDialog() {
         val companies = listOf("Bajaj Finserv", "HDB Financial", "IDFC First", "TVS Credit", "Home Credit", "Other")
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
@@ -561,14 +611,15 @@ class BillingActivity : BaseActivity() {
             customerAddress = cAddr,
             customerPhoto = custPhotoPath,
             upiRef = upiRefField?.text?.toString()?.trim() ?: "",
-            financeCompany = if (paymentMode == "Finance") finCompany else "",
-            financeRef = if (paymentMode == "Finance") finRef else "",
-            downPayment = if (paymentMode == "Finance") finDown else 0.0,
-            downPaymentMode = if (paymentMode == "Finance") finDownMode else "",
-            financeAmount = if (paymentMode == "Finance") Money.r2(rounded - finDown) else 0.0,
-            emiAmount = if (paymentMode == "Finance") finEmi else 0.0,
-            emiMonths = if (paymentMode == "Finance") finMonths else 0,
-            emiStart = if (paymentMode == "Finance") finStart else 0L,
+            financeCompany = if (paymentMode == "Finance" || splitFinance > 0) finCompany else "",
+            financeRef = if (paymentMode == "Finance" || splitFinance > 0) finRef else "",
+            downPayment = if (paymentMode == "Finance") finDown
+                else if (splitFinance > 0) Money.r2(splitCash + splitUpi + splitCard) else 0.0,
+            downPaymentMode = if (paymentMode == "Finance") finDownMode else if (splitFinance > 0) "Split" else "",
+            financeAmount = if (paymentMode == "Finance") Money.r2(rounded - finDown) else splitFinance,
+            emiAmount = if (paymentMode == "Finance" || splitFinance > 0) finEmi else 0.0,
+            emiMonths = if (paymentMode == "Finance" || splitFinance > 0) finMonths else 0,
+            emiStart = if (paymentMode == "Finance" || splitFinance > 0) finStart else 0L,
             paymentMode = paymentMode,
             subtotal = gross,
             discount = cart.sumOf { it.discount },
@@ -578,7 +629,8 @@ class BillingActivity : BaseActivity() {
             igst = 0.0,
             roundOff = Money.r2(rounded - exact),
             grandTotal = rounded,
-            status = if (paymentMode == "Credit") "CREDIT" else "PAID",
+            payments = buildPayments(),
+            status = if (paymentMode == "Credit" || (paymentMode == "Split" && splitCredit > 0)) "CREDIT" else "PAID",
             createdBy = Session.user,
             uuid = java.util.UUID.randomUUID().toString(),
             deviceId = pr.deviceId

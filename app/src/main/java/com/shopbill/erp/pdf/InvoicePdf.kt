@@ -276,6 +276,10 @@ object InvoicePdf {
         else dy += 2.9f
         if (p.taxMode == "GST") { text(c, "GOODS ONCE SOLD CANNOT BE RETURNED", 25f, dy, 8f); dy += 10f }
         if (inv.upiRef.isNotBlank()) { text(c, "UPI ref: " + inv.upiRef, 25f, dy, 8f); dy += 9f }
+        if (inv.payments.isNotEmpty()) {
+            val parts = inv.payments.joinToString("  \u00B7  ") { it.mode + " \u20B9" + Money.fmt(it.amount) }
+            text(c, "Paid: " + parts, 25f, dy, 8f); dy += 9f
+        }
         if (inv.financeCompany.isNotBlank()) {
             text(c, "Finance: " + inv.financeCompany + (if (inv.financeRef.isNotBlank()) "  \u00B7  Loan " + inv.financeRef else ""), 25f, dy, 8f)
             dy += 9f

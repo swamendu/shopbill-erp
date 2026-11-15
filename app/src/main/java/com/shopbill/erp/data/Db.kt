@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 4) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 5) {
 
     private var DB_SEQ = 1
 
@@ -61,6 +61,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE returns(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             invoiceNumber TEXT, itemId INTEGER, descr TEXT, serial TEXT, qty REAL, reason TEXT,
             brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
+        db.execSQL("""CREATE TABLE payments(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
+            mode TEXT, amount REAL, ref TEXT)""")
+        db.execSQL("CREATE INDEX idx_pay_inv ON payments(invoiceId)")
         db.execSQL("CREATE INDEX idx_cust_phone ON customers(phone)")
         db.execSQL("CREATE INDEX idx_items_barcode ON items(barcode)")
         db.execSQL("CREATE INDEX idx_inv_ts ON invoices(ts)")
@@ -96,6 +99,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 invoiceId INTEGER, invoiceNumber TEXT, itemId INTEGER, descr TEXT, serial TEXT, qty REAL,
                 reason TEXT, brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_cust_phone ON customers(phone)")
+        }
+        if (old < 5) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY AUTOINCREMENT,
+                invoiceId INTEGER, mode TEXT, amount REAL, ref TEXT)""")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_pay_inv ON payments(invoiceId)")
         }
     }
 
@@ -386,6 +394,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     }
                 }
             }
+            for (pm in inv.payments) {
+                if (pm.amount <= 0.0) continue
+                val pcv = ContentValues().apply {
+                    put("invoiceId", id); put("mode", pm.mode); put("amount", pm.amount); put("ref", pm.ref)
+                }
+                db.insert("payments", null, pcv)
+            }
             db.execSQL("UPDATE shop SET nextNumber = nextNumber + 1 WHERE id=1")
             db.setTransactionSuccessful()
             return id
@@ -424,6 +439,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 )
             }
             inv.lines = lines
+            val pays = ArrayList<Payment>()
+            readableDatabase.rawQuery("SELECT mode, amount, ref FROM payments WHERE invoiceId=? ORDER BY id",
+                arrayOf(id.toString())).use { pc ->
+                while (pc.moveToNext()) pays.add(Payment(pc.getString(0) ?: "", pc.getDouble(1), pc.getString(2) ?: ""))
+            }
+            inv.payments = pays
             return inv
         }
     }
@@ -573,6 +594,40 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             arrayOf(from.toString(), to.toString())).use { c ->
             while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getDouble(2))))
         }
+        return out
+    }
+
+    /** Money actually collected, by tender: split bills from the payments table, others from their mode. */
+    fun tenderSplit(from: Long, to: Long): List<Array<String>> {
+        val modes = LinkedHashMap<String, DoubleArray>()
+        fun add(mode: String, n: Int, amt: Double) {
+            val e = modes.getOrPut(mode) { DoubleArray(2) }
+            e[0] += n; e[1] += amt
+        }
+        readableDatabase.rawQuery(
+            """SELECT p.mode, COUNT(DISTINCT p.invoiceId), SUM(p.amount) FROM payments p
+               JOIN invoices i ON i.id = p.invoiceId
+               WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID' GROUP BY p.mode""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) add(c.getString(0) ?: "Other", c.getInt(1), c.getDouble(2))
+        }
+        readableDatabase.rawQuery(
+            """SELECT i.paymentMode, COUNT(*), SUM(i.grandTotal) FROM invoices i
+               WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID'
+                 AND i.id NOT IN (SELECT invoiceId FROM payments) GROUP BY i.paymentMode""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                val mode = c.getString(0) ?: "Other"
+                val amt = c.getDouble(2)
+                val n = c.getInt(1)
+                if (mode == "Finance") {
+                    // only the down payment is money in hand; the rest is receivable
+                    add("Finance (down payment)", n, amt)
+                } else add(mode, n, amt)
+            }
+        }
+        val out = ArrayList<Array<String>>()
+        for ((k, v) in modes) out.add(arrayOf(k, v[0].toInt().toString(), Money.fmt(v[1])))
         return out
     }
 
