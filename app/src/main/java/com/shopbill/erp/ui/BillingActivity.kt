@@ -163,8 +163,8 @@ class BillingActivity : BaseActivity() {
                 override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
             }
             root.addView(sp)
-            if (pr.taxMode == "GST") {
-                root.addView(Ui.tv(this, if (pr.rateIncludesTax) "Prices include GST \u2014 tax is inside the rate."
+            if (p?.taxMode == "GST") {
+                root.addView(Ui.tv(this, if (p?.rateIncludesTax == true) "Prices include GST \u2014 the tax is inside the rate."
                     else "GST is added on top of the rate.", 11f, Ui.MUTED))
             }
             upiRefField = Ui.field(this, root, "UPI reference (optional, if paid by UPI)", "")
