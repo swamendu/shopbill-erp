@@ -25,6 +25,7 @@ abstract class BaseActivity : AppCompatActivity() {
         try {
             val sp = db.profile()
             Ui.apply(sp.theme, sp.night)
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Ui.PAPER))
         } catch (e: Exception) {
         }
         if (profile.preventScreenshots) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -111,5 +112,18 @@ abstract class BaseActivity : AppCompatActivity() {
 
     protected fun alert(title: String, msg: String) {
         AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("OK", null).show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        try {
+            val sp = db.profile()
+            if (sp.theme != Ui.themeName || sp.night != Ui.night) {
+                Ui.apply(sp.theme, sp.night)
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Ui.PAPER))
+                recreate()
+            }
+        } catch (e: Exception) {
+        }
     }
 }

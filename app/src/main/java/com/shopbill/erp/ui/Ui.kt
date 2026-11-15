@@ -139,11 +139,37 @@ object Ui {
             minHeight = dp(c, 46f)
         }
 
+    private class InkAdapter(c: Context, items: List<String>) :
+        ArrayAdapter<String>(c, android.R.layout.simple_spinner_item, items) {
+        override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+            val v = super.getView(position, convertView, parent) as TextView
+            v.setTextColor(INK)
+            v.textSize = 15f
+            return v
+        }
+        override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+            val v = super.getDropDownView(position, convertView, parent) as TextView
+            v.setTextColor(INK)
+            v.setBackgroundColor(WHITE)
+            v.textSize = 15f
+            v.setPadding(dp(context, 14f), dp(context, 12f), dp(context, 14f), dp(context, 12f))
+            return v
+        }
+    }
+
+    fun check(c: Context, text: String, checked: Boolean, onChange: (Boolean) -> Unit): android.widget.CheckBox =
+        android.widget.CheckBox(c).apply {
+            this.text = text
+            this.isChecked = checked
+            setTextColor(INK)
+            textSize = 14f
+            buttonTintList = android.content.res.ColorStateList.valueOf(BRAND)
+            setOnCheckedChangeListener { _, v -> onChange(v) }
+        }
+
     fun spinner(c: Context, items: List<String>, selected: String = ""): Spinner =
         Spinner(c).apply {
-            adapter = ArrayAdapter(c, android.R.layout.simple_spinner_item, items).also {
-                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
+            adapter = InkAdapter(c, items)
             val idx = items.indexOf(selected)
             if (idx >= 0) setSelection(idx)
             background = rounded(WHITE, 8f, c, 1, LINE)

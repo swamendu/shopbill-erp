@@ -22,7 +22,7 @@ data class ShopProfile(
     var noteDefault: String = "Cash",
     var termsDefault: String = "Cash",
     var stateCode: String = "",
-    var rateIncludesTax: Boolean = false,
+    var rateIncludesTax: Boolean = true,
     var showLogo: Boolean = true,
     var showHsn: Boolean = true,
     var upiId: String = "",

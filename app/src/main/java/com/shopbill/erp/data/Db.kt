@@ -1106,7 +1106,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             taxMode = "GST", jurisdiction = "BHUBANESWAR",
             invoicePrefix = "DEMO", invoiceTemplate = "{PREFIX}/{YYYY}/{SEQ}",
             nextNumber = 1, enabledUnits = "pcs,set,box,service",
-            demoMode = true
+            rateIncludesTax = true, demoMode = true
         )
         saveProfile(p)
         val mob = addCategory("Mobiles")
@@ -1115,13 +1115,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
         val items = listOf(
             Item(name = "Galaxy A25 5G", brand = "SAMSUNG", variant = "8/128", categoryId = mob,
-                hsn = "8517", barcode = "8901001", unit = "pcs", rate = 21999.0, mrp = 24999.0,
+                hsn = "8517", barcode = "8901001", unit = "pcs", rate = 24999.0, mrp = 24999.0,
                 cost = 20100.0, taxRate = 18.0, stock = 4.0, lowStock = 1.0, trackSerial = true),
             Item(name = "Narzo 60x 5G", brand = "REALME", variant = "6/128", categoryId = mob,
-                hsn = "8517", barcode = "8901002", unit = "pcs", rate = 13999.0, mrp = 15999.0,
+                hsn = "8517", barcode = "8901002", unit = "pcs", rate = 15999.0, mrp = 15999.0,
                 cost = 12650.0, taxRate = 18.0, stock = 3.0, lowStock = 1.0, trackSerial = true),
             Item(name = "45W Fast Charger", brand = "SAMSUNG", variant = "", categoryId = acc,
-                hsn = "8504", barcode = "8901003", unit = "pcs", rate = 1299.0, mrp = 1799.0,
+                hsn = "8504", barcode = "8901003", unit = "pcs", rate = 1799.0, mrp = 1799.0,
                 cost = 900.0, taxRate = 18.0, stock = 8.0, lowStock = 3.0),
             Item(name = "Tempered Glass", brand = "Generic", variant = "", categoryId = acc,
                 hsn = "7007", barcode = "8901004", unit = "pcs", rate = 199.0, mrp = 399.0,
@@ -1148,7 +1148,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                  emi: Double = 0.0, months: Int = 0) {
             var taxable = 0.0
             var tax = 0.0
-            for (l in lines) { taxable += l.amount; tax += l.amount * l.taxRate / 100 }
+            for (l in lines) {
+                val t = if (l.taxRate > 0) l.amount * l.taxRate / (100 + l.taxRate) else 0.0
+                taxable += l.amount - t
+                tax += t
+            }
             val exact = taxable + tax
             val rounded = Money.roundRupee(exact)
             val inv = Invoice(
@@ -1181,7 +1185,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         DB_SEQ = 3
         sell("DEMO/2026/003", "Finance", c1, listOf(InvoiceLine(
             descr = "SAMSUNG Galaxy A25 5G 8/128", hsn = "8517", qty = 1.0, unit = "pcs",
-            rate = 21999.0, amount = 21999.0, taxRate = 18.0, taxAmount = 3959.82,
+            rate = 24999.0, amount = 24999.0, taxRate = 18.0, taxAmount = 3813.36,
             serial = "352135551600001", itemId = ids[0])),
             company = "Bajaj Finserv", down = 4000.0, downMode = "Cash",
             emi = 2015.0, months = 10)

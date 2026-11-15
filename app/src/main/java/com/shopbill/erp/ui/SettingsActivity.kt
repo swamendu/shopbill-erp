@@ -162,11 +162,13 @@ class SettingsActivity : BaseActivity() {
             }
             root.addView(spTax)
 
-            val cbIncl = CheckBox(this).apply { text = "Item rates include GST"; isChecked = rateIncl; setOnCheckedChangeListener { _, v -> rateIncl = v } }
+            val cbIncl = Ui.check(this, "Prices I type already include GST (MRP pricing)", rateIncl) { v -> rateIncl = v }
+            root.addView(cbIncl)
+            root.addView(Ui.tv(this, "On: you type \u20B924,999 and the bill total is \u20B924,999 \u2014 the GST is split out inside it.\nOff: the rate you type is the base price and GST is added on top.", 11f, Ui.MUTED))
             val cbHsn = CheckBox(this).apply { text = "Show HSN column values"; isChecked = showHsn; setOnCheckedChangeListener { _, v -> showHsn = v } }
             val cbLogo = CheckBox(this).apply { text = "Print logo on invoice"; isChecked = showLogo; setOnCheckedChangeListener { _, v -> showLogo = v } }
             val cbSec = CheckBox(this).apply { text = "Block screenshots (security)"; isChecked = noShots; setOnCheckedChangeListener { _, v -> noShots = v } }
-            root.addView(cbIncl); root.addView(cbHsn); root.addView(cbLogo); root.addView(cbSec)
+            root.addView(cbHsn); root.addView(cbLogo); root.addView(cbSec)
             root.addView(Ui.gap(this, 12f))
 
             val save = Ui.btn(this, "Save settings", true)
