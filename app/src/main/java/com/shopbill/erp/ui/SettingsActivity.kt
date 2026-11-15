@@ -149,6 +149,33 @@ class SettingsActivity : BaseActivity() {
             root.addView(syncBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 18f))
 
+            // ---- categories
+            root.addView(Ui.tv(this, "Categories", 15f, Ui.INK, true))
+            root.addView(Ui.gap(this, 4f))
+            root.addView(Ui.tv(this, "Groups for your items. Add, rename or remove them at any time.", 12f, Ui.MUTED))
+            root.addView(Ui.gap(this, 6f))
+            for (cat in db.categories()) {
+                val row = Ui.row(this)
+                row.addView(Ui.tv(this, cat.name, 13f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                val ren = Ui.tv(this, "rename", 12f, Ui.BRAND)
+                ren.setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+                ren.setOnClickListener { categoryDialog(cat.id, cat.name) }
+                row.addView(ren)
+                val del = Ui.tv(this, "remove", 12f, Ui.DANGER)
+                del.setPadding(0, dp(6f), dp(4f), dp(6f))
+                del.setOnClickListener {
+                    confirm("Remove category", "Items in " + cat.name + " become uncategorised.") {
+                        db.deleteCategory(cat.id); recreate()
+                    }
+                }
+                row.addView(del)
+                root.addView(row)
+            }
+            val addCat = Ui.btn(this, "+ Add category", false)
+            addCat.setOnClickListener { categoryDialog(0L, "") }
+            root.addView(addCat, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 18f))
+
             // ---- users
             root.addView(Ui.tv(this, "Users & PIN", 15f, Ui.INK, true))
             root.addView(Ui.gap(this, 4f))
@@ -197,6 +224,21 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 16f))
             root.addView(Ui.tv(this, "ShopBill ERP 1.0  ·  offline · no internet permission", 11f, Ui.MUTED))
         }
+    }
+
+    private fun categoryDialog(id: Long, current: String) {
+        val e = EditText(this).apply { hint = "Category name"; setText(current) }
+        AlertDialog.Builder(this)
+            .setTitle(if (id == 0L) "New category" else "Rename category")
+            .setView(e)
+            .setPositiveButton("Save") { _, _ ->
+                val n = e.text.toString().trim()
+                if (n.isNotEmpty()) {
+                    if (id == 0L) db.addCategory(n) else db.renameCategory(id, n)
+                    recreate()
+                }
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun addUserDialog() {

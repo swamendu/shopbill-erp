@@ -62,6 +62,28 @@ class BillingActivity : BaseActivity() {
             root.addView(suggestions)
             root.addView(Ui.gap(this, 8f))
 
+            val favs = db.favourites(6)
+            val recents = db.recentItems(8).filter { r -> favs.none { it.id == r.id } }
+            if (favs.isNotEmpty() || recents.isNotEmpty()) {
+                root.addView(Ui.tv(this, "Quick pick", 14f, Ui.INK, true))
+                root.addView(Ui.tv(this, "Favourites first, then what sold most recently.", 11f, Ui.MUTED))
+                root.addView(Ui.gap(this, 6f))
+                fun quickRow(it: Item) {
+                    val qc = Ui.card(this)
+                    val qr = Ui.row(this)
+                    qr.addView(Ui.tv(this, (if (it.favourite) "\u2605 " else "") + it.fullName(), 13f, Ui.INK, true),
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    qr.addView(Ui.tv(this, "\u20B9" + Money.fmt(it.rate) + " / " + it.unit, 12f, Ui.MUTED))
+                    qc.addView(qr)
+                    qc.setOnClickListener { addToCart(it) }
+                    root.addView(qc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    root.addView(Ui.gap(this, 6f))
+                }
+                favs.forEach { quickRow(it) }
+                recents.forEach { quickRow(it) }
+                root.addView(Ui.gap(this, 6f))
+            }
+
             root.addView(Ui.tv(this, "Cart", 14f, Ui.INK, true))
             root.addView(Ui.gap(this, 6f))
             cartBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

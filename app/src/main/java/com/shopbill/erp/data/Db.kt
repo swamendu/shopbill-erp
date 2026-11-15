@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 2) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 3) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -38,7 +38,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("CREATE TABLE categories(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")
         db.execSQL("""CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, brand TEXT, variant TEXT,
             categoryId INTEGER, hsn TEXT, barcode TEXT, unit TEXT, rate REAL, mrp REAL, cost REAL, taxRate REAL,
-            stock REAL, lowStock REAL, trackSerial INTEGER, active INTEGER)""")
+            stock REAL, lowStock REAL, trackSerial INTEGER, active INTEGER, favourite INTEGER)""")
         db.execSQL("CREATE TABLE serials(id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER, serial TEXT, status TEXT, invoiceId INTEGER)")
         db.execSQL("""CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT, ts INTEGER,
             customerName TEXT, customerPhone TEXT, customerGstin TEXT, paymentMode TEXT, subtotal REAL,
@@ -65,6 +65,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             db.execSQL("ALTER TABLE invoices ADD COLUMN deviceId TEXT")
             db.execSQL("ALTER TABLE invoice_items ADD COLUMN overriddenBy TEXT")
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_uuid ON invoices(uuid)")
+        }
+        if (old < 3) {
+            db.execSQL("ALTER TABLE items ADD COLUMN favourite INTEGER")
         }
     }
 
@@ -180,7 +183,31 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return writableDatabase.insert("categories", null, cv)
     }
 
-    fun deleteCategory(id: Long) { writableDatabase.delete("categories", "id=?", arrayOf(id.toString())) }
+    fun deleteCategory(id: Long) {
+        writableDatabase.execSQL("UPDATE items SET categoryId=0 WHERE categoryId=?", arrayOf<Any>(id))
+        writableDatabase.delete("categories", "id=?", arrayOf(id.toString()))
+    }
+
+    fun renameCategory(id: Long, name: String) {
+        writableDatabase.execSQL("UPDATE categories SET name=? WHERE id=?", arrayOf<Any>(name, id))
+    }
+
+    fun favourites(limit: Int = 6): List<Item> =
+        items(limit = 5000).filter { it.favourite }.take(limit)
+
+    fun recentItems(limit: Int = 8): List<Item> {
+        val ids = ArrayList<Long>()
+        readableDatabase.rawQuery(
+            """SELECT ii.itemId, MAX(i.ts) AS lastTs FROM invoice_items ii
+               JOIN invoices i ON i.id = ii.invoiceId
+               WHERE ii.itemId > 0 GROUP BY ii.itemId ORDER BY lastTs DESC LIMIT ?""",
+            arrayOf(limit.toString())).use { c ->
+            while (c.moveToNext()) ids.add(c.getLong(0))
+        }
+        val out = ArrayList<Item>()
+        for (id in ids) item(id)?.let { if (it.active) out.add(it) }
+        return out
+    }
 
     // ---------------- items ----------------
 
@@ -196,7 +223,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         stock = c.getDouble(c.getColumnIndexOrThrow("stock")),
         lowStock = c.getDouble(c.getColumnIndexOrThrow("lowStock")),
         trackSerial = c.getInt(c.getColumnIndexOrThrow("trackSerial")) == 1,
-        active = c.getInt(c.getColumnIndexOrThrow("active")) == 1
+        active = c.getInt(c.getColumnIndexOrThrow("active")) == 1,
+        favourite = c.getColumnIndex("favourite").let { if (it < 0) false else c.getInt(it) == 1 }
     )
 
     fun items(query: String = "", categoryId: Long = 0, lowOnly: Boolean = false, limit: Int = 500): List<Item> {
@@ -237,6 +265,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             put("unit", it.unit); put("rate", it.rate); put("mrp", it.mrp); put("cost", it.cost)
             put("taxRate", it.taxRate); put("stock", it.stock); put("lowStock", it.lowStock)
             put("trackSerial", if (it.trackSerial) 1 else 0); put("active", if (it.active) 1 else 0)
+            put("favourite", if (it.favourite) 1 else 0)
         }
         return if (it.id > 0) {
             writableDatabase.update("items", cv, "id=?", arrayOf(it.id.toString())); it.id

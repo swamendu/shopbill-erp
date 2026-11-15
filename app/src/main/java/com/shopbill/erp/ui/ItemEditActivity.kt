@@ -26,6 +26,7 @@ class ItemEditActivity : BaseActivity() {
     private var taxRate = 18.0
     private var catId = 0L
     private var trackSerial = false
+    private var favourite = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,6 +34,7 @@ class ItemEditActivity : BaseActivity() {
         if (id > 0) db.item(id)?.let { item = it }
         unit = item.unit; taxRate = item.taxRate; catId = item.categoryId; trackSerial = item.trackSerial
         if (id == 0L && profile.businessType.contains("Mobile", true)) trackSerial = true
+        favourite = item.favourite
 
         screen(if (id > 0) "Edit item" else "New item", back = true) { root ->
             fName = Ui.field(this, root, "Item name *", item.name)
@@ -95,6 +97,12 @@ class ItemEditActivity : BaseActivity() {
                 setOnCheckedChangeListener { _, v -> trackSerial = v }
             }
             root.addView(cb)
+            val cbFav = CheckBox(this).apply {
+                text = "Mark as favourite (shown first while billing)"
+                isChecked = favourite
+                setOnCheckedChangeListener { _, v -> favourite = v }
+            }
+            root.addView(cbFav)
             root.addView(Ui.gap(this, 14f))
 
             val save = Ui.btn(this, "Save item", true)
@@ -115,6 +123,7 @@ class ItemEditActivity : BaseActivity() {
                 item.stock = Ui.num(fStock.text.toString())
                 item.lowStock = Ui.num(fLow.text.toString())
                 item.trackSerial = trackSerial
+                item.favourite = favourite
                 db.saveItem(item)
                 Ui.toast(this, "Saved")
                 finish()

@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.widget.CheckBox
 import android.widget.EditText
@@ -22,6 +24,8 @@ import java.io.FileOutputStream
 class SetupActivity : BaseActivity() {
 
     private var step = 0
+    private var typeQuery = ""
+    private lateinit var typeListBox: LinearLayout
     private var draft = ShopProfile()
     private val selectedUnits = LinkedHashSet<String>()
     private var logoPath = ""
@@ -107,26 +111,72 @@ class SetupActivity : BaseActivity() {
         body.addView(Ui.tv(this, "What kind of shop is this?", 18f, Ui.INK, true))
         body.addView(Ui.gap(this, 4f))
         body.addView(Ui.tv(this, "This only decides default units and categories. You can change everything later.", 12f, Ui.MUTED))
-        body.addView(Ui.gap(this, 14f))
-        for (p in Catalog.PRESETS) {
-            val c = Ui.card(this)
-            val sel = draft.businessType == p.name
-            c.background = Ui.rounded(if (sel) Ui.SOFT else Ui.WHITE, 12f, this, if (sel) 2 else 1, if (sel) Ui.BRAND else Ui.LINE)
-            c.addView(Ui.tv(this, p.name, 15f, Ui.INK, true))
-            c.addView(Ui.tv(this, "Units: " + p.units.joinToString(", "), 11f, Ui.MUTED))
-            c.setOnClickListener {
-                draft.businessType = p.name
-                selectedUnits.clear()
-                selectedUnits.addAll(p.units)
-                render()
-            }
-            body.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            body.addView(Ui.gap(this, 8f))
-        }
+        body.addView(Ui.gap(this, 10f))
+        val search = Ui.et(this, "Search shop type")
+        search.setText(typeQuery)
+        search.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(e: Editable?) { typeQuery = e?.toString() ?: ""; renderTypeList() }
+            override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+        })
+        body.addView(search)
+        body.addView(Ui.gap(this, 10f))
+        typeListBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(typeListBox)
+        renderTypeList()
         nav("Next") {
-            if (draft.businessType.isBlank()) draft.businessType = "General / Variety"
+            if (draft.businessType.isBlank()) draft.businessType = "Other"
             step = 1; render()
         }
+    }
+
+    private fun sectionLabel(text: String) {
+        val t = Ui.tv(this, text, 11f, Ui.MUTED, true)
+        t.setPadding(0, dp(6f), 0, dp(6f))
+        typeListBox.addView(t)
+    }
+
+    private fun typeCard(p: Catalog.Preset) {
+        val c = Ui.card(this)
+        val sel = draft.businessType == p.name
+        c.background = Ui.rounded(if (sel) Ui.SOFT else Ui.WHITE, 12f, this, if (sel) 2 else 1, if (sel) Ui.BRAND else Ui.LINE)
+        c.addView(Ui.tv(this, p.name, 15f, Ui.INK, true))
+        c.addView(Ui.tv(this, "Units: " + p.units.joinToString(", "), 11f, Ui.MUTED))
+        c.setOnClickListener {
+            draft.businessType = p.name
+            selectedUnits.clear()
+            selectedUnits.addAll(p.units)
+            render()
+        }
+        typeListBox.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        typeListBox.addView(Ui.gap(this, 8f))
+    }
+
+    private fun renderTypeList() {
+        typeListBox.removeAllViews()
+        val q = typeQuery.trim().lowercase()
+        if (q.isEmpty()) {
+            val popular = Catalog.PRESETS.filter { it.popular }
+            if (popular.isNotEmpty()) { sectionLabel("POPULAR"); popular.forEach { typeCard(it) } }
+            sectionLabel("ALL SHOP TYPES")
+            Catalog.PRESETS.filter { !it.popular }.forEach { typeCard(it) }
+        } else {
+            val matches = Catalog.PRESETS.filter { it.name.lowercase().contains(q) }
+            if (matches.isEmpty()) typeListBox.addView(Ui.tv(this, "No match \u2014 use \u2018Something else\u2019 below.", 12f, Ui.MUTED))
+            matches.forEach { typeCard(it) }
+        }
+        val other = Ui.card(this)
+        val selOther = draft.businessType == "Other"
+        other.background = Ui.rounded(if (selOther) Ui.SOFT else Ui.WHITE, 12f, this, if (selOther) 2 else 1, if (selOther) Ui.BRAND else Ui.LINE)
+        other.addView(Ui.tv(this, "Something else \u2014 I will set it up myself", 15f, Ui.INK, true))
+        other.addView(Ui.tv(this, "Type your own trade name, then tick the units you sell in.", 11f, Ui.MUTED))
+        other.setOnClickListener {
+            draft.businessType = "Other"
+            selectedUnits.clear()
+            render()
+        }
+        typeListBox.addView(other, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        typeListBox.addView(Ui.gap(this, 8f))
     }
 
     // ---------- step 1 ----------

@@ -60,7 +60,8 @@ data class Item(
     var stock: Double = 0.0,
     var lowStock: Double = 0.0,
     var trackSerial: Boolean = false,
-    var active: Boolean = true
+    var active: Boolean = true,
+    var favourite: Boolean = false
 ) {
     fun fullName(): String {
         val parts = listOf(brand, name, variant).filter { it.isNotBlank() }
