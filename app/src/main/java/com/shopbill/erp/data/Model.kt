@@ -31,7 +31,8 @@ data class ShopProfile(
     var deviceRole: String = "OWNER",
     var deviceName: String = "",
     var deviceId: String = "",
-    var syncPin: String = ""
+    var syncPin: String = "",
+    var demoMode: Boolean = false
 ) {
     fun isConfigured(): Boolean = name.trim().isNotEmpty()
     fun addressLines(): List<String> {
@@ -61,7 +62,8 @@ data class Item(
     var lowStock: Double = 0.0,
     var trackSerial: Boolean = false,
     var active: Boolean = true,
-    var favourite: Boolean = false
+    var favourite: Boolean = false,
+    var defective: Double = 0.0
 ) {
     fun fullName(): String {
         val parts = listOf(brand, name, variant).filter { it.isNotBlank() }
@@ -118,7 +120,49 @@ data class Invoice(
     var status: String = "PAID",
     var uuid: String = "",
     var deviceId: String = "",
+    var customerId: Long = 0,
+    var customerAddress: String = "",
+    var customerPhoto: String = "",
+    var upiRef: String = "",
+    var financeCompany: String = "",
+    var financeRef: String = "",
+    var downPayment: Double = 0.0,
+    var downPaymentMode: String = "",
+    var financeAmount: Double = 0.0,
+    var emiAmount: Double = 0.0,
+    var emiMonths: Int = 0,
+    var emiStart: Long = 0,
+    var voidReason: String = "",
+    var voidNote: String = "",
+    var voidAt: Long = 0,
+    var voidBy: String = "",
     var lines: List<InvoiceLine> = emptyList()
+)
+
+data class Customer(
+    var id: Long = 0,
+    var name: String = "",
+    var phone: String = "",
+    var address: String = "",
+    var gstin: String = "",
+    var photoPath: String = "",
+    var createdAt: Long = 0
+)
+
+data class ReturnRec(
+    var id: Long = 0,
+    var invoiceId: Long = 0,
+    var invoiceNumber: String = "",
+    var itemId: Long = 0,
+    var descr: String = "",
+    var serial: String = "",
+    var qty: Double = 0.0,
+    var reason: String = "",
+    var brand: String = "",
+    var claimStatus: String = "PENDING",
+    var note: String = "",
+    var ts: Long = 0,
+    var createdBy: String = ""
 )
 
 data class User(var id: Long = 0, var name: String = "", var role: String = "CASHIER", var pinHash: String = "", var salt: String = "", var active: Boolean = true)

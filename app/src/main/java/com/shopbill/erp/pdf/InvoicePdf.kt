@@ -180,7 +180,19 @@ object InvoicePdf {
         var by = buyerY + 12f
         if (inv.customerName.isNotBlank()) { text(c, inv.customerName, 55f, by, 10f); by += 11f }
         if (inv.customerPhone.isNotBlank()) { text(c, inv.customerPhone, 55f, by, 10f); by += 11f }
-        if (inv.customerGstin.isNotBlank()) { text(c, "GSTIN: " + inv.customerGstin, 55f, by, 10f) }
+        if (inv.customerAddress.isNotBlank()) {
+            for (l in wrap(inv.customerAddress, 8f, false, MID - 60f).take(2)) { text(c, l, 55f, by, 8f); by += 9f }
+        }
+        if (inv.customerGstin.isNotBlank()) { text(c, "GSTIN: " + inv.customerGstin, 55f, by, 10f); by += 11f }
+        if (inv.customerPhoto.isNotBlank()) {
+            try {
+                val f = java.io.File(inv.customerPhoto)
+                if (f.exists()) {
+                    val bmp = BitmapFactory.decodeFile(f.absolutePath)
+                    if (bmp != null) c.drawBitmap(bmp, null, RectF(300f, 748f, 355f, 803f), Paint(Paint.FILTER_BITMAP_FLAG))
+                }
+            } catch (e: Exception) { }
+        }
 
         text(c, "No", 299.5f, 51.5f, 10f)
         text(c, inv.number, VALX + 2f, 51.3f, 10f)
@@ -262,7 +274,17 @@ object InvoicePdf {
         }
         if (p.jurisdiction.isNotBlank()) { dy += 2.9f; text(c, "Subject to ${p.jurisdiction} Jurisdiction", 25f, dy, 8f); dy += 12.9f }
         else dy += 2.9f
-        if (p.taxMode == "GST") text(c, "GOODS ONCE SOLD CANNOT BE RETURNED", 25f, dy, 8f)
+        if (p.taxMode == "GST") { text(c, "GOODS ONCE SOLD CANNOT BE RETURNED", 25f, dy, 8f); dy += 10f }
+        if (inv.upiRef.isNotBlank()) { text(c, "UPI ref: " + inv.upiRef, 25f, dy, 8f); dy += 9f }
+        if (inv.financeCompany.isNotBlank()) {
+            text(c, "Finance: " + inv.financeCompany + (if (inv.financeRef.isNotBlank()) "  \u00B7  Loan " + inv.financeRef else ""), 25f, dy, 8f)
+            dy += 9f
+            val emi = if (inv.emiMonths > 0)
+                "EMI \u20B9" + Money.fmt(inv.emiAmount) + " x " + inv.emiMonths + " from " + SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date(inv.emiStart))
+            else ""
+            text(c, "Down payment \u20B9" + Money.fmt(inv.downPayment) + " by " + inv.downPaymentMode +
+                "  \u00B7  Financed \u20B9" + Money.fmt(inv.financeAmount) + (if (emi.isNotBlank()) "  \u00B7  " + emi else ""), 25f, dy, 7f)
+        }
 
         text(c, "For, " + p.name, (COL[5] + X1) / 2f, declTop + 32.1f, 10f, true, Paint.Align.CENTER)
         text(c, "Authorised Signatory", (COL[5] + X1) / 2f, 809.3f, 10f, false, Paint.Align.CENTER)

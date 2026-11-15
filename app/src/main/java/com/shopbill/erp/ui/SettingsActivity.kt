@@ -67,6 +67,24 @@ class SettingsActivity : BaseActivity() {
         showHsn = p.showHsn; showLogo = p.showLogo; noShots = p.preventScreenshots
 
         screen("Settings", back = true) { root ->
+            if (p.demoMode) {
+                root.addView(Ui.tv(this, "Demo mode", 15f, Ui.DANGER, true))
+                root.addView(Ui.tv(this, "You are exploring sample data. Nothing here is your shop.", 12f, Ui.MUTED))
+                root.addView(Ui.gap(this, 6f))
+                val exit = Ui.btn(this, "Exit demo and start fresh", true)
+                exit.setOnClickListener {
+                    confirm("Exit demo", "This deletes the sample shop, bills and customers.") {
+                        db.clearDemo()
+                        startActivity(Intent(this, SetupActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        })
+                        finish()
+                    }
+                }
+                root.addView(exit, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                root.addView(Ui.gap(this, 18f))
+            }
+
             // ---- shop profile
             root.addView(Ui.tv(this, "Shop profile", 15f, Ui.INK, true))
             root.addView(Ui.gap(this, 6f))

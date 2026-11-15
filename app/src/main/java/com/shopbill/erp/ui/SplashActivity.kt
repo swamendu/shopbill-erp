@@ -11,7 +11,7 @@ class SplashActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Handler(Looper.getMainLooper()).postDelayed({
             val p = com.shopbill.erp.data.Db.get(this).profile()
-            val next = if (p.isConfigured()) LockActivity::class.java else SetupActivity::class.java
+            val next = if (p.demoMode) HomeActivity::class.java else if (p.isConfigured()) LockActivity::class.java else SetupActivity::class.java
             startActivity(Intent(this, next))
             finish()
         }, 250)

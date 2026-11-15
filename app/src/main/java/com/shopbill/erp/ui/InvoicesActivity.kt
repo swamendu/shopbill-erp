@@ -8,6 +8,9 @@ import com.shopbill.erp.pdf.PdfUtil
 import com.shopbill.erp.pdf.ThermalPdf
 import com.shopbill.erp.util.Money
 import java.util.Calendar
+import android.widget.EditText
+import android.widget.LinearLayout
+import com.shopbill.erp.data.InvoiceLine
 
 class InvoicesActivity : BaseActivity() {
 
@@ -48,7 +51,8 @@ class InvoicesActivity : BaseActivity() {
     private fun openActions(id: Long, number: String) {
         val inv = db.invoice(id) ?: return
         val pr = db.profile()
-        val opts = arrayOf("Print / share A4 invoice", "Print 58mm receipt", "Print 80mm receipt", "Share PDF on WhatsApp", "Void invoice")
+        val opts = arrayOf("Print / share A4 invoice", "Print 58mm receipt", "Print 80mm receipt",
+            "Share PDF on WhatsApp", "Void / cancel bill", "Return a unit (DOA)")
         AlertDialog.Builder(this).setTitle(number + (if (inv.createdBy.isNotBlank()) "  \u00B7  " + inv.createdBy else "")).setItems(opts) { _, which ->
             try {
                 when (which) {
@@ -56,9 +60,50 @@ class InvoicesActivity : BaseActivity() {
                     1 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 58), "Receipt $number")
                     2 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 80), "Receipt $number")
                     3 -> PdfUtil.share(this, InvoicePdf.render(this, pr, inv), "Invoice $number", inv.customerPhone)
-                    4 -> confirm("Void invoice", "Void $number and restore stock?") { db.voidInvoice(id); render() }
+                    4 -> voidDialog(id, number)
+                    5 -> returnDialog(id, number)
                 }
             } catch (e: Exception) { Ui.toast(this, "Failed: " + e.message) }
         }.setNegativeButton("Close", null).show()
+    }
+
+    private fun voidDialog(id: Long, number: String) {
+        val reasons = listOf("Wrong item billed", "Wrong price", "Customer cancelled", "Duplicate bill",
+            "Test / training bill", "Other")
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        box.addView(Ui.label(this, "Why is this bill being cancelled?"))
+        val sp = Ui.spinner(this, reasons)
+        box.addView(sp)
+        val note = Ui.field(this, box, "Anything to add? (optional)", "")
+        AlertDialog.Builder(this).setTitle("Void " + number).setView(box)
+            .setPositiveButton("Void and restore stock") { _, _ ->
+                var reason = reasons[sp.selectedItemPosition]
+                if (reason == "Other" && note.text.toString().isNotBlank()) reason = note.text.toString().trim()
+                db.voidInvoice(id, reason, note.text.toString().trim(), Session.user)
+                render()
+                Ui.toast(this, "Bill voided \u2014 stock restored")
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun returnDialog(id: Long, number: String) {
+        val inv = db.invoice(id) ?: return
+        if (inv.lines.isEmpty()) return
+        val labels = inv.lines.map { it.descr + "  x" + Money.qty(it.qty) + (if (it.serial.isNotBlank()) "  IMEI " + it.serial else "") }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Which unit is coming back?").setItems(labels) { _, which ->
+            val line = inv.lines[which]
+            val reasons = listOf("DOA \u2014 dead on arrival", "Customer return", "Warranty replacement", "Other")
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+            box.addView(Ui.label(this, "Reason"))
+            val sp = Ui.spinner(this, reasons)
+            box.addView(sp)
+            val note = Ui.field(this, box, "Note (optional)", "")
+            box.addView(Ui.tv(this, "The unit goes to the defective pile, not back to sellable stock. Track the claim in Returns.", 11f, Ui.MUTED))
+            AlertDialog.Builder(this).setTitle(line.descr).setView(box)
+                .setPositiveButton("Record return") { _, _ ->
+                    db.addReturn(inv, line, reasons[sp.selectedItemPosition], note.text.toString().trim(), Session.user)
+                    Ui.toast(this, "Return recorded \u2014 see Returns")
+                    render()
+                }.setNegativeButton("Cancel", null).show()
+        }.setNegativeButton("Cancel", null).show()
     }
 }

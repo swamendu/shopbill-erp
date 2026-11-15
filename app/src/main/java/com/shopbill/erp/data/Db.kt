@@ -13,7 +13,9 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 3) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 4) {
+
+    private var DB_SEQ = 1
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -32,24 +34,34 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             invoicePrefix TEXT, invoiceTemplate TEXT, nextNumber INTEGER, noteDefault TEXT, termsDefault TEXT,
             stateCode TEXT, rateIncludesTax INTEGER, showLogo INTEGER, showHsn INTEGER, upiId TEXT,
             preventScreenshots INTEGER, enabledUnits TEXT, deviceRole TEXT, deviceName TEXT,
-            deviceId TEXT, syncPin TEXT)""")
+            deviceId TEXT, syncPin TEXT, demoMode INTEGER)""")
         db.execSQL("""CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, role TEXT,
             pinHash TEXT, salt TEXT, active INTEGER)""")
         db.execSQL("CREATE TABLE categories(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")
         db.execSQL("""CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, brand TEXT, variant TEXT,
             categoryId INTEGER, hsn TEXT, barcode TEXT, unit TEXT, rate REAL, mrp REAL, cost REAL, taxRate REAL,
-            stock REAL, lowStock REAL, trackSerial INTEGER, active INTEGER, favourite INTEGER)""")
+            stock REAL, lowStock REAL, trackSerial INTEGER, active INTEGER, favourite INTEGER, defective REAL)""")
         db.execSQL("CREATE TABLE serials(id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER, serial TEXT, status TEXT, invoiceId INTEGER)")
         db.execSQL("""CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT, ts INTEGER,
             customerName TEXT, customerPhone TEXT, customerGstin TEXT, paymentMode TEXT, subtotal REAL,
             discount REAL, taxable REAL, cgst REAL, sgst REAL, igst REAL, roundOff REAL, grandTotal REAL,
-            notes TEXT, createdBy TEXT, status TEXT, uuid TEXT, deviceId TEXT)""")
+            notes TEXT, createdBy TEXT, status TEXT, uuid TEXT, deviceId TEXT,
+            customerId INTEGER, customerAddress TEXT, customerPhoto TEXT, upiRef TEXT,
+            financeCompany TEXT, financeRef TEXT, downPayment REAL, downPaymentMode TEXT,
+            financeAmount REAL, emiAmount REAL, emiMonths INTEGER, emiStart INTEGER,
+            voidReason TEXT, voidNote TEXT, voidAt INTEGER, voidBy TEXT)""")
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
         db.execSQL("CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, supplier TEXT, billNo TEXT, total REAL, createdBy TEXT)")
         db.execSQL("CREATE TABLE purchase_items(id INTEGER PRIMARY KEY AUTOINCREMENT, purchaseId INTEGER, itemId INTEGER, qty REAL, cost REAL, amount REAL)")
         db.execSQL("CREATE TABLE stock_moves(id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER, ts INTEGER, qty REAL, type TEXT, ref TEXT, note TEXT)")
+        db.execSQL("""CREATE TABLE customers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT,
+            address TEXT, gstin TEXT, photoPath TEXT, createdAt INTEGER)""")
+        db.execSQL("""CREATE TABLE returns(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
+            invoiceNumber TEXT, itemId INTEGER, descr TEXT, serial TEXT, qty REAL, reason TEXT,
+            brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
+        db.execSQL("CREATE INDEX idx_cust_phone ON customers(phone)")
         db.execSQL("CREATE INDEX idx_items_barcode ON items(barcode)")
         db.execSQL("CREATE INDEX idx_inv_ts ON invoices(ts)")
         db.execSQL("CREATE INDEX idx_ii_inv ON invoice_items(invoiceId)")
@@ -68,6 +80,22 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         }
         if (old < 3) {
             db.execSQL("ALTER TABLE items ADD COLUMN favourite INTEGER")
+        }
+        if (old < 4) {
+            db.execSQL("ALTER TABLE items ADD COLUMN defective REAL")
+            db.execSQL("ALTER TABLE shop ADD COLUMN demoMode INTEGER")
+            for (col in listOf("customerId INTEGER", "customerAddress TEXT", "customerPhoto TEXT",
+                "upiRef TEXT", "financeCompany TEXT", "financeRef TEXT", "downPayment REAL",
+                "downPaymentMode TEXT", "financeAmount REAL", "emiAmount REAL", "emiMonths INTEGER",
+                "emiStart INTEGER", "voidReason TEXT", "voidNote TEXT", "voidAt INTEGER", "voidBy TEXT")) {
+                db.execSQL("ALTER TABLE invoices ADD COLUMN " + col)
+            }
+            db.execSQL("""CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT,
+                phone TEXT, address TEXT, gstin TEXT, photoPath TEXT, createdAt INTEGER)""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS returns(id INTEGER PRIMARY KEY AUTOINCREMENT,
+                invoiceId INTEGER, invoiceNumber TEXT, itemId INTEGER, descr TEXT, serial TEXT, qty REAL,
+                reason TEXT, brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_cust_phone ON customers(phone)")
         }
     }
 
@@ -97,7 +125,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 deviceRole = s(c, "deviceRole").ifBlank { "OWNER" },
                 deviceName = s(c, "deviceName"),
                 deviceId = s(c, "deviceId"),
-                syncPin = s(c, "syncPin")
+                syncPin = s(c, "syncPin"),
+                demoMode = c.getColumnIndex("demoMode").let { if (it < 0) false else c.getInt(it) == 1 }
             )
         }
     }
@@ -124,6 +153,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             put("deviceName", p.deviceName)
             put("deviceId", p.deviceId)
             put("syncPin", p.syncPin)
+            put("demoMode", if (p.demoMode) 1 else 0)
         }
         writableDatabase.insertWithOnConflict("shop", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -224,7 +254,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         lowStock = c.getDouble(c.getColumnIndexOrThrow("lowStock")),
         trackSerial = c.getInt(c.getColumnIndexOrThrow("trackSerial")) == 1,
         active = c.getInt(c.getColumnIndexOrThrow("active")) == 1,
-        favourite = c.getColumnIndex("favourite").let { if (it < 0) false else c.getInt(it) == 1 }
+        favourite = c.getColumnIndex("favourite").let { if (it < 0) false else c.getInt(it) == 1 },
+        defective = c.getColumnIndex("defective").let { if (it < 0) 0.0 else c.getDouble(it) }
     )
 
     fun items(query: String = "", categoryId: Long = 0, lowOnly: Boolean = false, limit: Int = 500): List<Item> {
@@ -266,6 +297,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             put("taxRate", it.taxRate); put("stock", it.stock); put("lowStock", it.lowStock)
             put("trackSerial", if (it.trackSerial) 1 else 0); put("active", if (it.active) 1 else 0)
             put("favourite", if (it.favourite) 1 else 0)
+            put("defective", it.defective)
         }
         return if (it.id > 0) {
             writableDatabase.update("items", cv, "id=?", arrayOf(it.id.toString())); it.id
@@ -321,6 +353,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 put("createdBy", inv.createdBy); put("status", inv.status)
                 put("uuid", inv.uuid.ifBlank { java.util.UUID.randomUUID().toString() })
                 put("deviceId", inv.deviceId)
+                put("customerId", inv.customerId); put("customerAddress", inv.customerAddress)
+                put("customerPhoto", inv.customerPhoto); put("upiRef", inv.upiRef)
+                put("financeCompany", inv.financeCompany); put("financeRef", inv.financeRef)
+                put("downPayment", inv.downPayment); put("downPaymentMode", inv.downPaymentMode)
+                put("financeAmount", inv.financeAmount); put("emiAmount", inv.emiAmount)
+                put("emiMonths", inv.emiMonths); put("emiStart", inv.emiStart)
+                put("voidReason", inv.voidReason); put("voidNote", inv.voidNote)
+                put("voidAt", inv.voidAt); put("voidBy", inv.voidBy)
             }
             val id = db.insert("invoices", null, cv)
             for (l in lines) {
@@ -402,10 +442,18 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         roundOff = c.getDouble(c.getColumnIndexOrThrow("roundOff")),
         grandTotal = c.getDouble(c.getColumnIndexOrThrow("grandTotal")),
         notes = s(c, "notes"), createdBy = s(c, "createdBy"), status = s(c, "status"),
-        uuid = s(c, "uuid"), deviceId = s(c, "deviceId")
+        uuid = s(c, "uuid"), deviceId = s(c, "deviceId"),
+        customerId = cl(c, "customerId"), customerAddress = s(c, "customerAddress"),
+        customerPhoto = s(c, "customerPhoto"), upiRef = s(c, "upiRef"),
+        financeCompany = s(c, "financeCompany"), financeRef = s(c, "financeRef"),
+        downPayment = cd(c, "downPayment"), downPaymentMode = s(c, "downPaymentMode"),
+        financeAmount = cd(c, "financeAmount"), emiAmount = cd(c, "emiAmount"),
+        emiMonths = cl(c, "emiMonths").toInt(), emiStart = cl(c, "emiStart"),
+        voidReason = s(c, "voidReason"), voidNote = s(c, "voidNote"),
+        voidAt = cl(c, "voidAt"), voidBy = s(c, "voidBy")
     )
 
-    fun voidInvoice(id: Long) {
+    fun voidInvoice(id: Long, reason: String = "", note: String = "", by: String = "") {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -413,7 +461,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             readableDatabase.rawQuery("SELECT number FROM invoices WHERE id=?", arrayOf(id.toString())).use { c ->
                 if (c.moveToFirst()) number = c.getString(0) ?: ""
             }
-            db.execSQL("UPDATE invoices SET status='VOID' WHERE id=?", arrayOf<Any>(id))
+            db.execSQL("UPDATE invoices SET status='VOID', voidReason=?, voidNote=?, voidAt=?, voidBy=? WHERE id=?",
+                arrayOf<Any>(reason, note, System.currentTimeMillis(), by, id))
             readableDatabase.rawQuery("SELECT itemId, qty FROM invoice_items WHERE invoiceId=?", arrayOf(id.toString())).use { c ->
                 while (c.moveToNext()) {
                     val iid = c.getLong(0); val q = c.getDouble(1)
@@ -604,7 +653,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     fun wipeAll() {
         val db = writableDatabase
-        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop"))
+        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop"))
             db.execSQL("DELETE FROM $t")
     }
 
@@ -824,6 +873,232 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
         }
         return out
+    }
+
+    // ---------------- customers ----------------
+
+    private fun custFrom(c: Cursor) = Customer(
+        id = c.getLong(c.getColumnIndexOrThrow("id")),
+        name = s(c, "name"), phone = s(c, "phone"), address = s(c, "address"),
+        gstin = s(c, "gstin"), photoPath = s(c, "photoPath"),
+        createdAt = cl(c, "createdAt")
+    )
+
+    fun customers(query: String = ""): List<Customer> {
+        val out = ArrayList<Customer>()
+        val args = ArrayList<String>()
+        var sql = "SELECT * FROM customers"
+        if (query.isNotBlank()) {
+            sql += " WHERE name LIKE ? OR phone LIKE ?"
+            val q = "%" + query.trim() + "%"
+            args.add(q); args.add(q)
+        }
+        sql += " ORDER BY name LIMIT 500"
+        readableDatabase.rawQuery(sql, args.toTypedArray()).use { c ->
+            while (c.moveToNext()) out.add(custFrom(c))
+        }
+        return out
+    }
+
+    fun customerByPhone(phone: String): Customer? {
+        if (phone.isBlank()) return null
+        readableDatabase.rawQuery("SELECT * FROM customers WHERE phone=?", arrayOf(phone.trim())).use { c ->
+            return if (c.moveToFirst()) custFrom(c) else null
+        }
+    }
+
+    fun saveCustomer(cust: Customer): Long {
+        val cv = ContentValues().apply {
+            put("name", cust.name); put("phone", cust.phone); put("address", cust.address)
+            put("gstin", cust.gstin); put("photoPath", cust.photoPath)
+            put("createdAt", if (cust.createdAt > 0) cust.createdAt else System.currentTimeMillis())
+        }
+        return if (cust.id > 0) {
+            writableDatabase.update("customers", cv, "id=?", arrayOf(cust.id.toString())); cust.id
+        } else {
+            val existing = customerByPhone(cust.phone)
+            if (existing != null) {
+                writableDatabase.update("customers", cv, "id=?", arrayOf(existing.id.toString())); existing.id
+            } else writableDatabase.insert("customers", null, cv)
+        }
+    }
+
+    // ---------------- returns / DOA ----------------
+
+    private fun retFrom(c: Cursor) = ReturnRec(
+        id = c.getLong(c.getColumnIndexOrThrow("id")),
+        invoiceId = cl(c, "invoiceId"), invoiceNumber = s(c, "invoiceNumber"),
+        itemId = cl(c, "itemId"), descr = s(c, "descr"), serial = s(c, "serial"),
+        qty = cd(c, "qty"), reason = s(c, "reason"), brand = s(c, "brand"),
+        claimStatus = s(c, "claimStatus").ifBlank { "PENDING" }, note = s(c, "note"),
+        ts = cl(c, "ts"), createdBy = s(c, "createdBy")
+    )
+
+    fun returns(): List<ReturnRec> {
+        val out = ArrayList<ReturnRec>()
+        readableDatabase.rawQuery("SELECT * FROM returns ORDER BY ts DESC LIMIT 300", null).use { c ->
+            while (c.moveToNext()) out.add(retFrom(c))
+        }
+        return out
+    }
+
+    /** Records a returned unit. The unit goes to the defective pile, not back to sellable stock. */
+    fun addReturn(inv: Invoice, line: InvoiceLine, reason: String, note: String, by: String): Long {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val item = if (line.itemId > 0) item(line.itemId) else null
+            val cv = ContentValues().apply {
+                put("invoiceId", inv.id); put("invoiceNumber", inv.number)
+                put("itemId", line.itemId); put("descr", line.descr); put("serial", line.serial)
+                put("qty", line.qty); put("reason", reason)
+                put("brand", item?.brand ?: ""); put("claimStatus", "PENDING")
+                put("note", note); put("ts", System.currentTimeMillis()); put("createdBy", by)
+            }
+            val id = db.insert("returns", null, cv)
+            if (line.itemId > 0) {
+                db.execSQL("UPDATE items SET defective = IFNULL(defective,0) + ? WHERE id=?",
+                    arrayOf<Any>(line.qty, line.itemId))
+                val sm = ContentValues().apply {
+                    put("itemId", line.itemId); put("ts", System.currentTimeMillis()); put("qty", 0.0)
+                    put("type", "DOA"); put("ref", inv.number); put("note", reason)
+                }
+                db.insert("stock_moves", null, sm)
+            }
+            db.setTransactionSuccessful()
+            return id
+        } finally { db.endTransaction() }
+    }
+
+    fun setReturnStatus(id: Long, status: String) {
+        writableDatabase.execSQL("UPDATE returns SET claimStatus=? WHERE id=?", arrayOf<Any>(status, id))
+    }
+
+    // ---------------- finance ----------------
+
+    fun financeByCompany(from: Long, to: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(NULLIF(financeCompany,''),'Unnamed'),
+                      COUNT(*), SUM(grandTotal), SUM(downPayment), SUM(financeAmount)
+               FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID' AND paymentMode='Finance'
+               GROUP BY 1 ORDER BY SUM(financeAmount) DESC""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getDouble(2)),
+                    Money.fmt(c.getDouble(3)), Money.fmt(c.getDouble(4))))
+            }
+        }
+        return out
+    }
+
+    // ---------------- demo ----------------
+
+    fun seedDemo() {
+        wipeAll()
+        val p = ShopProfile(
+            name = "Demo Mobile Shop",
+            addr1 = "12, MG Road", addr2 = "Near Bus Stand",
+            city = "Bhubaneswar", state = "Odisha", pincode = "751001",
+            phone = "9000000000", email = "demo@example.com",
+            gstin = "21DEMO1234A1Z5", businessType = "Mobile & Electronics",
+            taxMode = "GST", jurisdiction = "BHUBANESWAR",
+            invoicePrefix = "DEMO", invoiceTemplate = "{PREFIX}/{YYYY}/{SEQ}",
+            nextNumber = 1, enabledUnits = "pcs,set,box,service",
+            demoMode = true
+        )
+        saveProfile(p)
+        val mob = addCategory("Mobiles")
+        val acc = addCategory("Accessories")
+        val spares = addCategory("Spares")
+
+        val items = listOf(
+            Item(name = "Galaxy A25 5G", brand = "SAMSUNG", variant = "8/128", categoryId = mob,
+                hsn = "8517", barcode = "8901001", unit = "pcs", rate = 21999.0, mrp = 24999.0,
+                cost = 20100.0, taxRate = 18.0, stock = 4.0, lowStock = 1.0, trackSerial = true),
+            Item(name = "Narzo 60x 5G", brand = "REALME", variant = "6/128", categoryId = mob,
+                hsn = "8517", barcode = "8901002", unit = "pcs", rate = 13999.0, mrp = 15999.0,
+                cost = 12650.0, taxRate = 18.0, stock = 3.0, lowStock = 1.0, trackSerial = true),
+            Item(name = "45W Fast Charger", brand = "SAMSUNG", variant = "", categoryId = acc,
+                hsn = "8504", barcode = "8901003", unit = "pcs", rate = 1299.0, mrp = 1799.0,
+                cost = 900.0, taxRate = 18.0, stock = 8.0, lowStock = 3.0),
+            Item(name = "Tempered Glass", brand = "Generic", variant = "", categoryId = acc,
+                hsn = "7007", barcode = "8901004", unit = "pcs", rate = 199.0, mrp = 399.0,
+                cost = 60.0, taxRate = 18.0, stock = 25.0, lowStock = 5.0),
+            Item(name = "Back Cover", brand = "Generic", variant = "", categoryId = acc,
+                hsn = "3926", barcode = "8901005", unit = "pcs", rate = 299.0, mrp = 499.0,
+                cost = 110.0, taxRate = 18.0, stock = 12.0, lowStock = 4.0, favourite = true),
+            Item(name = "Display Replacement", brand = "Service", variant = "", categoryId = spares,
+                hsn = "8517", barcode = "", unit = "service", rate = 2500.0, mrp = 0.0,
+                cost = 1800.0, taxRate = 18.0, stock = 0.0, lowStock = 0.0)
+        )
+        val ids = ArrayList<Long>()
+        for (i in items) ids.add(saveItem(i))
+
+        val c1 = saveCustomer(Customer(name = "Rakesh Mishra", phone = "9876500011",
+            address = "Plot 45, Saheed Nagar
+Bhubaneswar 751007", gstin = ""))
+        val c2 = saveCustomer(Customer(name = "Sunita Das", phone = "9876500022",
+            address = "Flat 3B, Patia
+Bhubaneswar 751024", gstin = ""))
+
+        fun sell(number: String, mode: String, cust: Customer?, lines: List<InvoiceLine>,
+                 upi: String = "", company: String = "", down: Double = 0.0, downMode: String = "",
+                 emi: Double = 0.0, months: Int = 0) {
+            var taxable = 0.0
+            var tax = 0.0
+            for (l in lines) { taxable += l.amount; tax += l.amount * l.taxRate / 100 }
+            val exact = taxable + tax
+            val rounded = Money.roundRupee(exact)
+            val inv = Invoice(
+                number = number, ts = System.currentTimeMillis() - (3 - DB_SEQ) * 3600000L,
+                customerName = cust?.name ?: "", customerPhone = cust?.phone ?: "",
+                customerAddress = cust?.address ?: "", customerId = cust?.id ?: 0,
+                paymentMode = mode, subtotal = Money.r2(taxable + tax), discount = 0.0,
+                taxable = Money.r2(taxable), cgst = Money.r2(tax / 2), sgst = Money.r2(tax / 2),
+                igst = 0.0, roundOff = Money.r2(rounded - exact), grandTotal = rounded,
+                status = "PAID", createdBy = "Demo Owner", upiRef = upi,
+                financeCompany = company, downPayment = down, downPaymentMode = downMode,
+                financeAmount = if (company.isNotBlank()) Money.r2(rounded - down) else 0.0,
+                emiAmount = emi, emiMonths = months,
+                emiStart = if (months > 0) System.currentTimeMillis() + 30L * 86400000L else 0L
+            )
+            saveInvoice(inv, lines)
+            DB_SEQ++
+        }
+        DB_SEQ = 1
+        sell("DEMO/2026/001", "Cash", null, listOf(InvoiceLine(descr = "Tempered Glass", hsn = "7007",
+            qty = 2.0, unit = "pcs", rate = 199.0, amount = 398.0, taxRate = 18.0,
+            taxAmount = 71.64, itemId = ids[3])))
+        DB_SEQ = 2
+        sell("DEMO/2026/002", "UPI", c2, listOf(
+            InvoiceLine(descr = "SAMSUNG Back Cover", hsn = "3926", qty = 1.0, unit = "pcs",
+                rate = 299.0, amount = 299.0, taxRate = 18.0, taxAmount = 53.82, itemId = ids[4]),
+            InvoiceLine(descr = "SAMSUNG 45W Fast Charger", hsn = "8504", qty = 1.0, unit = "pcs",
+                rate = 1299.0, amount = 1299.0, taxRate = 18.0, taxAmount = 233.82, itemId = ids[2])
+        ), upi = "412345678901")
+        DB_SEQ = 3
+        sell("DEMO/2026/003", "Finance", c1, listOf(InvoiceLine(
+            descr = "SAMSUNG Galaxy A25 5G 8/128", hsn = "8517", qty = 1.0, unit = "pcs",
+            rate = 21999.0, amount = 21999.0, taxRate = 18.0, taxAmount = 3959.82,
+            serial = "352135551600001", itemId = ids[0])),
+            company = "Bajaj Finserv", down = 4000.0, downMode = "Cash",
+            emi = 2015.0, months = 10)
+        DB_SEQ = 4
+    }
+
+    fun clearDemo() {
+        wipeAll()
+    }
+
+    private fun cd(c: Cursor, col: String): Double {
+        val i = c.getColumnIndex(col)
+        return if (i < 0) 0.0 else c.getDouble(i)
+    }
+
+    private fun cl(c: Cursor, col: String): Long {
+        val i = c.getColumnIndex(col)
+        return if (i < 0) 0L else c.getLong(i)
     }
 
     private fun s(c: Cursor, col: String): String {

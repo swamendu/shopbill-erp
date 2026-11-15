@@ -112,6 +112,17 @@ class SetupActivity : BaseActivity() {
         body.addView(Ui.gap(this, 4f))
         body.addView(Ui.tv(this, "This only decides default units and categories. You can change everything later.", 12f, Ui.MUTED))
         body.addView(Ui.gap(this, 10f))
+        val demo = Ui.btn(this, "Try the demo first \u2014 sample shop, no setup", true)
+        demo.setOnClickListener {
+            db.seedDemo()
+            Session.role = "OWNER"
+            Session.user = "Demo Owner"
+            startActivity(Intent(this, HomeActivity::class.java))
+            finish()
+        }
+        body.addView(demo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        body.addView(Ui.tv(this, "The demo has sample items, customers, bills, a finance sale and a DOA return. You can clear it any time from Settings.", 11f, Ui.MUTED))
+        body.addView(Ui.gap(this, 12f))
         val search = Ui.et(this, "Search shop type")
         search.setText(typeQuery)
         search.addTextChangedListener(object : TextWatcher {

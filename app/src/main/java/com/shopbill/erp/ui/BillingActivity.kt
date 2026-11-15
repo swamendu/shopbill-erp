@@ -1,6 +1,9 @@
 package com.shopbill.erp.ui
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
@@ -9,11 +12,13 @@ import android.view.Gravity
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import com.google.zxing.integration.android.IntentIntegrator
 import com.shopbill.erp.data.CartLine
 import com.shopbill.erp.data.Invoice
 import com.shopbill.erp.data.InvoiceLine
+import com.shopbill.erp.data.Customer
 import com.shopbill.erp.data.Item
 import com.shopbill.erp.pdf.InvoicePdf
 import com.shopbill.erp.pdf.PdfUtil
@@ -22,6 +27,10 @@ import com.shopbill.erp.util.Catalog
 import com.shopbill.erp.util.Money
 import com.shopbill.erp.util.Sec
 import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 class BillingActivity : BaseActivity() {
 
@@ -33,7 +42,22 @@ class BillingActivity : BaseActivity() {
     private lateinit var custName: EditText
     private lateinit var custPhone: EditText
     private lateinit var custGstin: EditText
+    private lateinit var custAddress: EditText
+    private var custPhotoPath = ""
+    private var custId = 0L
+    private var pendingPhotoUri: Uri? = null
+    private var photoView: android.widget.ImageView? = null
+    private var custHint: TextView? = null
+    private var finCompany = ""
+    private var finRef = ""
+    private var finDown = 0.0
+    private var finDownMode = "Cash"
+    private var finEmi = 0.0
+    private var finMonths = 0
+    private var finStart = 0L
     private var paymentMode = "Cash"
+    private var upiRef = ""
+    private var upiRefField: EditText? = null
     private var customerOpen = false
     private var p: com.shopbill.erp.data.ShopProfile? = null
 
@@ -99,21 +123,47 @@ class BillingActivity : BaseActivity() {
             root.addView(custBtn)
             root.addView(Ui.gap(this, 8f))
             val custBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "custbox" }
+            custPhone = Ui.field(this, custBox, "Mobile number", "", numeric = true)
+            custPhone.addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(e: Editable?) { lookupCustomer(e?.toString() ?: "") }
+                override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+            })
+            custHint = Ui.tv(this, "", 11f, Ui.BRAND)
+            custBox.addView(custHint)
             custName = Ui.field(this, custBox, "Customer name", "")
-            custPhone = Ui.field(this, custBox, "Phone", "", numeric = true)
+            custAddress = Ui.field(this, custBox, "Address", "", multiline = true)
             custGstin = Ui.field(this, custBox, "Customer GSTIN", "")
+            custBox.addView(Ui.label(this, "Customer photo (for finance)"))
+            val photoRow = Ui.row(this)
+            photoView = android.widget.ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(64f), dp(64f))
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            }
+            photoRow.addView(photoView)
+            val capBtn = Ui.btn(this, "Take photo", false)
+            capBtn.setOnClickListener { capturePhoto() }
+            photoRow.addView(capBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            custBox.addView(photoRow)
             custBox.visibility = android.view.View.GONE
             root.addView(custBox)
 
             root.addView(Ui.label(this, "Payment mode"))
-            val sp = Ui.spinner(this, listOf("Cash", "UPI", "Card", "Credit"), "Cash")
+            val sp = Ui.spinner(this, listOf("Cash", "UPI", "Card", "Credit", "Finance"), "Cash")
             sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
-                    paymentMode = listOf("Cash", "UPI", "Card", "Credit")[pos]
+                    paymentMode = listOf("Cash", "UPI", "Card", "Credit", "Finance")[pos]
                 }
                 override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
             }
             root.addView(sp)
+            upiRefField = Ui.field(this, root, "UPI reference (optional, if paid by UPI)", "")
+            val finBtn = Ui.btn(this, "Finance details (company, EMI, down payment)", false)
+            finBtn.setOnClickListener {
+                if (paymentMode != "Finance") { Ui.toast(this, "Choose Finance as the payment mode first"); return@setOnClickListener }
+                financeDialog()
+            }
+            root.addView(finBtn)
             root.addView(Ui.gap(this, 14f))
 
             val save = Ui.btn(this, "Save & print invoice", true)
@@ -275,6 +325,120 @@ class BillingActivity : BaseActivity() {
             }.setNegativeButton("Cancel", null).show()
     }
 
+    private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) finishPhoto()
+    }
+
+    private fun lookupCustomer(phone: String) {
+        val clean = phone.trim()
+        if (clean.length < 4) { custHint?.text = ""; return }
+        val c = db.customerByPhone(clean)
+        if (c == null) {
+            custId = 0L
+            custHint?.text = "New customer"
+            return
+        }
+        custId = c.id
+        custName.setText(c.name)
+        custAddress.setText(c.address)
+        custGstin.setText(c.gstin)
+        custPhotoPath = c.photoPath
+        showPhoto()
+        custHint?.text = "Existing customer \u2014 details filled in"
+    }
+
+    private fun showPhoto() {
+        val v = photoView ?: return
+        if (custPhotoPath.isBlank() || !File(custPhotoPath).exists()) { v.setImageDrawable(null); return }
+        try { v.setImageBitmap(BitmapFactory.decodeFile(custPhotoPath)) } catch (e: Exception) { }
+    }
+
+    private fun capturePhoto() {
+        try {
+            val dir = File(filesDir, "customers").apply { mkdirs() }
+            val f = File(dir, "cap_" + System.currentTimeMillis() + ".jpg")
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, packageName + ".files", f)
+            pendingPhotoUri = uri
+            takePicture.launch(uri)
+        } catch (e: Exception) {
+            Ui.toast(this, "Camera not available: " + (e.message ?: ""))
+        }
+    }
+
+    private fun finishPhoto() {
+        try {
+            val uri = pendingPhotoUri ?: return
+            val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return
+            val side = minOf(bmp.width, bmp.height)
+            val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+            val scaled = Bitmap.createScaledBitmap(sq, 480, 480, true)
+            val dir = File(filesDir, "customers").apply { mkdirs() }
+            val f = File(dir, "cust_" + System.currentTimeMillis() + ".jpg")
+            FileOutputStream(f).use { scaled.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            custPhotoPath = f.absolutePath
+            showPhoto()
+            Ui.toast(this, "Photo saved")
+        } catch (e: Exception) {
+            Ui.toast(this, "Could not save the photo")
+        }
+    }
+
+    private fun financeDialog() {
+        val companies = listOf("Bajaj Finserv", "HDB Financial", "IDFC First", "TVS Credit", "Home Credit", "Other")
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        box.addView(Ui.label(this, "Finance company"))
+        val compSp = Ui.spinner(this, companies, companies.firstOrNull { it == finCompany } ?: companies[0])
+        box.addView(compSp)
+        val compOther = Ui.field(this, box, "Company name (only if Other)", if (companies.contains(finCompany)) "" else finCompany)
+        val ref = Ui.field(this, box, "Loan / reference number", finRef)
+        val total = totals().let { it.first + it.second }
+        val rounded = Money.roundRupee(total)
+        box.addView(Ui.tv(this, "Bill total ₹" + Money.fmt(rounded) + ". The finance company pays the rest.", 11f, Ui.MUTED))
+        val down = Ui.field(this, box, "Down payment received now", if (finDown > 0) Money.qty(finDown) else "0", decimal = true)
+        box.addView(Ui.label(this, "Down payment mode"))
+        val dmSp = Ui.spinner(this, listOf("Cash", "UPI", "Card"), finDownMode)
+        box.addView(dmSp)
+        val months = Ui.field(this, box, "EMI months (e.g. 10)", if (finMonths > 0) finMonths.toString() else "", numeric = true)
+        val emi = Ui.field(this, box, "EMI per month", if (finEmi > 0) Money.qty(finEmi) else "", decimal = true)
+        var startTs = if (finStart > 0) finStart else System.currentTimeMillis() + 30L * 86400000L
+        val startTv = Ui.tv(this, "First EMI: " + db.tsDate(startTs), 13f, Ui.INK)
+        startTv.setPadding(0, dp(8f), 0, dp(4f))
+        box.addView(startTv)
+        val pickBtn = Ui.btn(this, "Pick first EMI date", false)
+        box.addView(pickBtn)
+        val d = AlertDialog.Builder(this).setTitle("Finance details").setView(box)
+            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
+        pickBtn.setOnClickListener {
+            val cal = Calendar.getInstance()
+            cal.timeInMillis = startTs
+            android.app.DatePickerDialog(this, { _, y, m, day ->
+                val c2 = Calendar.getInstance()
+                c2.set(y, m, day, 0, 0, 0); c2.set(Calendar.MILLISECOND, 0)
+                startTs = c2.timeInMillis
+                startTv.text = "First EMI: " + db.tsDate(startTs)
+            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+        }
+        d.setOnShowListener {
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                var company = companies[compSp.selectedItemPosition]
+                if (company == "Other") company = compOther.text.toString().trim()
+                if (company.isBlank()) { compOther.error = "Company is required"; return@setOnClickListener }
+                val dp = Ui.num(down.text.toString())
+                if (dp > rounded) { down.error = "Down payment cannot exceed the bill total"; return@setOnClickListener }
+                finCompany = company
+                finRef = ref.text.toString().trim()
+                finDown = dp
+                finDownMode = listOf("Cash", "UPI", "Card")[dmSp.selectedItemPosition]
+                finMonths = Ui.num(months.text.toString()).toInt()
+                finEmi = Ui.num(emi.text.toString())
+                finStart = startTs
+                d.dismiss()
+                Ui.toast(this, "Finance saved: " + company)
+            }
+        }
+        d.show()
+    }
+
     private fun manualItemDialog() {
         val shop = p ?: return
         val units = shop.enabledUnits.split(",").filter { it.isNotBlank() }.map { Catalog.label(it) }
@@ -379,12 +543,32 @@ class BillingActivity : BaseActivity() {
         val (taxable, tax, gross) = totals()
         val exact = taxable + tax
         val rounded = Money.roundRupee(exact)
+        val cName = custName.text.toString().trim()
+        val cPhone = custPhone.text.toString().trim()
+        val cAddr = custAddress.text.toString().trim()
+        val cGst = custGstin.text.toString().trim().uppercase()
+        if (cName.isNotBlank() || cPhone.isNotBlank()) {
+            custId = db.saveCustomer(Customer(id = custId, name = cName, phone = cPhone,
+                address = cAddr, gstin = cGst, photoPath = custPhotoPath))
+        }
         val inv = Invoice(
             number = db.nextInvoiceNumber(),
             ts = System.currentTimeMillis(),
-            customerName = custName.text.toString().trim(),
-            customerPhone = custPhone.text.toString().trim(),
-            customerGstin = custGstin.text.toString().trim().uppercase(),
+            customerName = cName,
+            customerPhone = cPhone,
+            customerGstin = cGst,
+            customerId = custId,
+            customerAddress = cAddr,
+            customerPhoto = custPhotoPath,
+            upiRef = upiRefField?.text?.toString()?.trim() ?: "",
+            financeCompany = if (paymentMode == "Finance") finCompany else "",
+            financeRef = if (paymentMode == "Finance") finRef else "",
+            downPayment = if (paymentMode == "Finance") finDown else 0.0,
+            downPaymentMode = if (paymentMode == "Finance") finDownMode else "",
+            financeAmount = if (paymentMode == "Finance") Money.r2(rounded - finDown) else 0.0,
+            emiAmount = if (paymentMode == "Finance") finEmi else 0.0,
+            emiMonths = if (paymentMode == "Finance") finMonths else 0,
+            emiStart = if (paymentMode == "Finance") finStart else 0L,
             paymentMode = paymentMode,
             subtotal = gross,
             discount = cart.sumOf { it.discount },
