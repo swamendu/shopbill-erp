@@ -20,6 +20,10 @@ abstract class BaseActivity : AppCompatActivity() {
     protected val db: Db by lazy { Db.get(this) }
     protected val profile: ShopProfile by lazy { db.profile() }
 
+    /** the palette this screen was actually drawn with */
+    private var builtTheme = ""
+    private var builtNight = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
@@ -45,6 +49,8 @@ abstract class BaseActivity : AppCompatActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         content(body)
+        builtTheme = Ui.themeName
+        builtNight = Ui.night
     }
 
     private fun topBar(title: String, back: Boolean, showLock: Boolean): LinearLayout {
@@ -118,10 +124,10 @@ abstract class BaseActivity : AppCompatActivity() {
         super.onResume()
         try {
             val sp = db.profile()
-            if (sp.theme != Ui.themeName || sp.night != Ui.night) {
+            if (sp.theme != builtTheme || sp.night != builtNight) {
                 Ui.apply(sp.theme, sp.night)
                 window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Ui.PAPER))
-                recreate()
+                window.decorView.post { recreate() }
             }
         } catch (e: Exception) {
         }
