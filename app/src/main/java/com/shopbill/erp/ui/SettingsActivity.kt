@@ -265,6 +265,17 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 6f))
             root.addView(Ui.tv(this, "The app is fully offline. Back up to a file regularly and keep it safe.", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 6f))
+            val refresh = Ui.btn(this, "Refresh app (reload everything, keeps your data)", false)
+            refresh.setOnClickListener {
+                Ui.toast(this, "Refreshing \u2014 your data is untouched")
+                startActivity(Intent(this, HomeActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
+                })
+                finish()
+            }
+            root.addView(refresh, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.tv(this, "Use this if a screen looks stale or slow. It rebuilds every screen from the saved database \u2014 nothing is deleted.", 11f, Ui.MUTED))
+            root.addView(Ui.gap(this, 10f))
             val bk = Ui.btn(this, "Back up now", false)
             bk.setOnClickListener { backupTo.launch("shopbill-backup-" + System.currentTimeMillis() + ".json") }
             root.addView(bk, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
