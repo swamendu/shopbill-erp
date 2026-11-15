@@ -652,6 +652,17 @@ class BillingActivity : BaseActivity() {
         showPrintDialog(saved, pr)
     }
 
+    private fun buildPayments(): List<com.shopbill.erp.data.Payment> {
+        if (paymentMode != "Split") return emptyList()
+        val out = ArrayList<com.shopbill.erp.data.Payment>()
+        if (splitCash > 0) out.add(com.shopbill.erp.data.Payment("Cash", splitCash, ""))
+        if (splitUpi > 0) out.add(com.shopbill.erp.data.Payment("UPI", splitUpi, splitUpiRef))
+        if (splitCard > 0) out.add(com.shopbill.erp.data.Payment("Card", splitCard, ""))
+        if (splitCredit > 0) out.add(com.shopbill.erp.data.Payment("Credit", splitCredit, ""))
+        if (splitFinance > 0) out.add(com.shopbill.erp.data.Payment("Finance", splitFinance, finRef))
+        return out
+    }
+
     private fun showPrintDialog(inv: Invoice, pr: com.shopbill.erp.data.ShopProfile) {
         val opts = arrayOf("Print / share A4 tax invoice", "Print 58mm receipt", "Print 80mm receipt", "Done")
         val overrides = inv.lines.count { it.overriddenBy.isNotBlank() }

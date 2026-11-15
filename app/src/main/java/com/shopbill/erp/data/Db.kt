@@ -601,8 +601,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun tenderSplit(from: Long, to: Long): List<Array<String>> {
         val modes = LinkedHashMap<String, DoubleArray>()
         fun add(mode: String, n: Int, amt: Double) {
-            val e = modes.getOrPut(mode) { DoubleArray(2) }
-            e[0] += n; e[1] += amt
+            val cur = modes[mode]
+            if (cur == null) {
+                modes[mode] = doubleArrayOf(n.toDouble(), amt)
+            } else {
+                cur[0] = cur[0] + n
+                cur[1] = cur[1] + amt
+            }
         }
         readableDatabase.rawQuery(
             """SELECT p.mode, COUNT(DISTINCT p.invoiceId), SUM(p.amount) FROM payments p
