@@ -33,7 +33,13 @@ object Catalog {
 
     val TAX_RATES = listOf(0.0, 5.0, 12.0, 18.0, 28.0)
 
-    data class Preset(val name: String, val units: List<String>, val categories: List<String>, val serial: Boolean = false)
+    data class Preset(
+        val name: String,
+        val units: List<String>,
+        val categories: List<String>,
+        val serial: Boolean = false,
+        val popular: Boolean = false
+    )
 
     val PRESETS = listOf(
         Preset("Mobile & Electronics", listOf("pcs"), listOf("Mobiles", "Accessories", "Spares", "Service"),

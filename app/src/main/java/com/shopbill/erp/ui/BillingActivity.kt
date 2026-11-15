@@ -68,14 +68,14 @@ class BillingActivity : BaseActivity() {
                 root.addView(Ui.tv(this, "Quick pick", 14f, Ui.INK, true))
                 root.addView(Ui.tv(this, "Favourites first, then what sold most recently.", 11f, Ui.MUTED))
                 root.addView(Ui.gap(this, 6f))
-                fun quickRow(it: Item) {
+                fun quickRow(entry: Item) {
                     val qc = Ui.card(this)
                     val qr = Ui.row(this)
-                    qr.addView(Ui.tv(this, (if (it.favourite) "\u2605 " else "") + it.fullName(), 13f, Ui.INK, true),
+                    qr.addView(Ui.tv(this, (if (entry.favourite) "\u2605 " else "") + entry.fullName(), 13f, Ui.INK, true),
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    qr.addView(Ui.tv(this, "\u20B9" + Money.fmt(it.rate) + " / " + it.unit, 12f, Ui.MUTED))
+                    qr.addView(Ui.tv(this, "\u20B9" + Money.fmt(entry.rate) + " / " + entry.unit, 12f, Ui.MUTED))
                     qc.addView(qr)
-                    qc.setOnClickListener { addToCart(it) }
+                    qc.setOnClickListener { addToCart(entry) }
                     root.addView(qc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                     root.addView(Ui.gap(this, 6f))
                 }
