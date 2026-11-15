@@ -33,6 +33,9 @@ class ReportsActivity : BaseActivity() {
                 r1.addView(Ui.gap(this, 0f).also { it.layoutParams = LinearLayout.LayoutParams(dp(6f), 1) })
             }
             root.addView(r1)
+            val gstBtn = Ui.btn(this, "GST filing \u2014 GSTR-1 and 3B exports", true)
+            gstBtn.setOnClickListener { startActivity(android.content.Intent(this, GstActivity::class.java)) }
+            root.addView(gstBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 12f))
             box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(box)

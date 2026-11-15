@@ -1,0 +1,211 @@
+package com.shopbill.erp.ui
+
+import android.net.Uri
+import android.os.Bundle
+import android.widget.LinearLayout
+import androidx.activity.result.contract.ActivityResultContracts
+import com.shopbill.erp.util.Money
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+class GstActivity : BaseActivity() {
+
+    private var cal: Calendar = Calendar.getInstance()
+    private var exportKind = "gstr1"
+
+    private val createFile = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val text = if (exportKind == "gstr1") buildGstr1() else build3b()
+            contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            Ui.toast(this, "File saved")
+        } catch (e: Exception) {
+            Ui.toast(this, "Could not write the file: " + (e.message ?: ""))
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val c = Calendar.getInstance()
+        c.set(Calendar.DAY_OF_MONTH, 1)
+        c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0)
+        c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+        cal = c
+        screen("GST filing", back = true) { render() }
+    }
+
+    private fun periodLabel(): String = SimpleDateFormat("MMMM yyyy", Locale.US).format(cal.time)
+
+    private fun fromTs(): Long = cal.timeInMillis
+    private fun toTs(): Long {
+        val c = cal.clone() as Calendar
+        c.add(Calendar.MONTH, 1)
+        return c.timeInMillis - 1
+    }
+
+    private fun shift(months: Int) {
+        cal = (cal.clone() as Calendar).apply { add(Calendar.MONTH, months) }
+        render()
+    }
+
+    private fun render() {
+        body.removeAllViews()
+        val rows = db.gstLines(fromTs(), toTs())
+        val live = rows.filter { it.status != "VOID" }
+        val taxable = live.sumOf { it.amount }
+        val tax = live.sumOf { it.taxAmount }
+        val bills = live.map { it.number }.distinct().size
+        val cancelled = rows.filter { it.status == "VOID" }.map { it.number }.distinct().size
+
+        val nav = Ui.row(this)
+        val prev = Ui.btn(this, "\u25C0", false)
+        prev.setOnClickListener { shift(-1) }
+        val next = Ui.btn(this, "\u25B6", false)
+        next.setOnClickListener { shift(1) }
+        val label = Ui.tv(this, periodLabel(), 16f, Ui.INK, true)
+        label.gravity = android.view.Gravity.CENTER
+        nav.addView(prev, LinearLayout.LayoutParams(dp(56f), LinearLayout.LayoutParams.WRAP_CONTENT))
+        nav.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        nav.addView(next, LinearLayout.LayoutParams(dp(56f), LinearLayout.LayoutParams.WRAP_CONTENT))
+        body.addView(nav)
+        body.addView(Ui.gap(this, 10f))
+
+        val card = Ui.card(this)
+        card.addView(Ui.kv(this, "Taxable value", "\u20B9" + Money.fmt(taxable), true))
+        card.addView(Ui.kv(this, "CGST", "\u20B9" + Money.fmt(tax / 2)))
+        card.addView(Ui.kv(this, "SGST", "\u20B9" + Money.fmt(tax / 2)))
+        card.addView(Ui.rule(this))
+        card.addView(Ui.kv(this, "Total tax payable", "\u20B9" + Money.fmt(tax), true))
+        card.addView(Ui.kv(this, "Invoices issued", bills.toString()))
+        card.addView(Ui.kv(this, "Invoices cancelled", cancelled.toString()))
+        body.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        body.addView(Ui.gap(this, 10f))
+
+        val b2b = live.filter { it.gstin.isNotBlank() }.map { it.number }.distinct().size
+        val b2c = bills - b2b
+        val info = Ui.card(this)
+        info.addView(Ui.tv(this, "Sales split", 13f, Ui.MUTED, true))
+        info.addView(Ui.kv(this, "B2B (customer has GSTIN)", b2b.toString() + " bill(s)"))
+        info.addView(Ui.kv(this, "B2C (no GSTIN)", b2c.toString() + " bill(s)"))
+        body.addView(info, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        body.addView(Ui.gap(this, 14f))
+
+        val g1 = Ui.btn(this, "Export GSTR-1 sheet (CSV)", true)
+        g1.setOnClickListener {
+            exportKind = "gstr1"
+            createFile.launch("GSTR1_" + SimpleDateFormat("MMM_yyyy", Locale.US).format(cal.time) + ".csv")
+        }
+        body.addView(g1, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val g3 = Ui.btn(this, "Export GSTR-3B summary (CSV)", false)
+        g3.setOnClickListener {
+            exportKind = "gstr3b"
+            createFile.launch("GSTR3B_" + SimpleDateFormat("MMM_yyyy", Locale.US).format(cal.time) + ".csv")
+        }
+        body.addView(g3, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        body.addView(Ui.gap(this, 12f))
+
+        val note = Ui.card(this)
+        note.addView(Ui.tv(this, "What these files are", 13f, Ui.INK, true))
+        note.addView(Ui.tv(this, "The GSTR-1 sheet lists every outward supply the return asks for: B2B invoice-wise, B2C rate-wise, B2C large over \u20B92.5 lakh, an HSN summary and your document series including cancelled bills. Hand the CSV to your CA or accountant.\n\nThe 3B sheet gives your outward liability only. Input tax credit is not calculated here, because the app does not yet record GST on purchase bills \u2014 your CA still needs those supplier invoices.", 12f, Ui.MUTED))
+        body.addView(note, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun q(v: String): String = "\"" + v.replace("\"", "\"\"") + "\""
+    private fun row(vararg cells: String): String = cells.joinToString(",") { q(it) } + "\n"
+
+    private fun buildGstr1(): String {
+        val rows = db.gstLines(fromTs(), toTs())
+        val live = rows.filter { it.status != "VOID" }
+        val p = db.profile()
+        val sb = StringBuilder()
+        val df = SimpleDateFormat("dd-MM-yyyy", Locale.US)
+
+        sb.append("ShopBill ERP - GSTR-1 working sheet\n")
+        sb.append(row("Shop", p.name, "GSTIN", p.gstin, "Period", periodLabel()))
+        sb.append("\nSUMMARY\n")
+        sb.append(row("Taxable value", Money.fmt(live.sumOf { it.amount }), "CGST", Money.fmt(live.sumOf { it.taxAmount } / 2),
+            "SGST", Money.fmt(live.sumOf { it.taxAmount } / 2), "Total tax", Money.fmt(live.sumOf { it.taxAmount })))
+
+        // group by invoice
+        val byInvoice = live.groupBy { it.number }
+        sb.append("\nB2B INVOICES (Table 4A)\n")
+        sb.append(row("GSTIN of recipient", "Invoice No", "Invoice Date", "Invoice Value", "Taxable Value",
+            "Rate", "CGST", "SGST", "IGST"))
+        for ((number, lines) in byInvoice) {
+            if (lines.first().gstin.isBlank()) continue
+            for ((rate, rl) in lines.groupBy { it.taxRate }) {
+                val t = rl.sumOf { it.taxAmount }
+                sb.append(row(lines.first().gstin, number, df.format(java.util.Date(lines.first().ts)),
+                    Money.fmt(lines.first().grandTotal), Money.fmt(rl.sumOf { it.amount }),
+                    Money.qty(rate), Money.fmt(t / 2), Money.fmt(t / 2), "0.00"))
+            }
+        }
+
+        sb.append("\nB2C SMALL (Table 5) - rate wise\n")
+        sb.append(row("Rate", "Taxable Value", "CGST", "SGST", "IGST"))
+        val small = live.filter { it.gstin.isBlank() && it.grandTotal <= 250000.0 }
+        for ((rate, rl) in small.groupBy { it.taxRate }) {
+            val t = rl.sumOf { it.taxAmount }
+            sb.append(row(Money.qty(rate), Money.fmt(rl.sumOf { it.amount }), Money.fmt(t / 2), Money.fmt(t / 2), "0.00"))
+        }
+
+        sb.append("\nB2C LARGE (Table 6) - over 2.5 lakh\n")
+        sb.append(row("Invoice No", "Invoice Date", "Customer", "Address", "Invoice Value", "Taxable Value", "Rate", "CGST", "SGST"))
+        for ((number, lines) in byInvoice) {
+            val first = lines.first()
+            if (first.gstin.isNotBlank() || first.grandTotal <= 250000.0) continue
+            for ((rate, rl) in lines.groupBy { it.taxRate }) {
+                val t = rl.sumOf { it.taxAmount }
+                sb.append(row(number, df.format(java.util.Date(first.ts)), first.custName,
+                    first.custAddr.replace("\n", " "), Money.fmt(first.grandTotal),
+                    Money.fmt(rl.sumOf { it.amount }), Money.qty(rate), Money.fmt(t / 2), Money.fmt(t / 2)))
+            }
+        }
+
+        sb.append("\nHSN SUMMARY (Table 12)\n")
+        sb.append(row("HSN", "Description", "UQC", "Quantity", "Rate", "Taxable Value", "CGST", "SGST", "IGST", "Total Value"))
+        for ((key, hl) in live.groupBy { (if (it.hsn.isBlank()) "0000" else it.hsn) + "|" + it.taxRate }) {
+            val hsn = key.split("|")[0]
+            val rate = key.split("|")[1]
+            val t = hl.sumOf { it.taxAmount }
+            sb.append(row(hsn, hl.first().descr, hl.first().unit, Money.qty(hl.sumOf { it.qty }),
+                rate, Money.fmt(hl.sumOf { it.amount }), Money.fmt(t / 2), Money.fmt(t / 2), "0.00",
+                Money.fmt(hl.sumOf { it.amount } + t)))
+        }
+
+        sb.append("\nDOCUMENT SERIES (Table 13)\n")
+        sb.append(row("Series", "Total issued", "Cancelled", "Net issued"))
+        val issued = rows.map { it.number }.distinct()
+        val cancelled = rows.filter { it.status == "VOID" }.map { it.number }.distinct()
+        val prefix = db.profile().invoicePrefix.ifBlank { "INV" }
+        sb.append(row(prefix, issued.size.toString(), cancelled.size.toString(), (issued.size - cancelled.size).toString()))
+
+        sb.append("\nRETURNS / CREDIT NOTES (reference only)\n")
+        sb.append(row("Bill", "Item", "Qty", "Reason", "Brand", "Claim status", "Date"))
+        for (r in db.returns()) {
+            if (r.ts < fromTs() || r.ts > toTs()) continue
+            sb.append(row(r.invoiceNumber, r.descr, Money.qty(r.qty), r.reason, r.brand, r.claimStatus,
+                SimpleDateFormat("dd-MM-yyyy", Locale.US).format(java.util.Date(r.ts))))
+        }
+        return sb.toString()
+    }
+
+    private fun build3b(): String {
+        val rows = db.gstLines(fromTs(), toTs()).filter { it.status != "VOID" }
+        val p = db.profile()
+        val sb = StringBuilder()
+        sb.append("ShopBill ERP - GSTR-3B summary\n")
+        sb.append(row("Shop", p.name, "GSTIN", p.gstin, "Period", periodLabel()))
+        sb.append("\n3.1 Outward taxable supplies\n")
+        sb.append(row("Rate", "Taxable value", "CGST", "SGST", "IGST"))
+        for ((rate, rl) in rows.groupBy { it.taxRate }) {
+            val t = rl.sumOf { it.taxAmount }
+            sb.append(row(Money.qty(rate), Money.fmt(rl.sumOf { it.amount }), Money.fmt(t / 2), Money.fmt(t / 2), "0.00"))
+        }
+        val t = rows.sumOf { it.taxAmount }
+        sb.append(row("TOTAL", Money.fmt(rows.sumOf { it.amount }), Money.fmt(t / 2), Money.fmt(t / 2), "0.00"))
+        sb.append("\nNote: input tax credit (table 4) is not computed here. The app does not yet record GST on purchase bills; your CA needs those supplier invoices.\n")
+        return sb.toString()
+    }
+}

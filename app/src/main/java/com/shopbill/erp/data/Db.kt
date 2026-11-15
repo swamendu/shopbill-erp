@@ -935,6 +935,39 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return out
     }
 
+    // ---------------- GST filing ----------------
+
+    data class GstLine(
+        val number: String, val ts: Long, val gstin: String, val custName: String,
+        val custAddr: String, val status: String, val descr: String, val hsn: String,
+        val unit: String, val qty: Double, val amount: Double, val taxRate: Double,
+        val taxAmount: Double, val grandTotal: Double, val paymentMode: String
+    )
+
+    fun gstLines(from: Long, to: Long): List<GstLine> {
+        val out = ArrayList<GstLine>()
+        readableDatabase.rawQuery(
+            """SELECT i.number, i.ts, i.customerGstin, i.customerName, i.customerAddress, i.status,
+                      ii.descr, ii.hsn, ii.unit, ii.qty, ii.amount, ii.taxRate, ii.taxAmount,
+                      i.grandTotal, i.paymentMode
+               FROM invoice_items ii JOIN invoices i ON i.id = ii.invoiceId
+               WHERE i.ts BETWEEN ? AND ? ORDER BY i.ts""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                out.add(GstLine(
+                    number = c.getString(0) ?: "", ts = c.getLong(1),
+                    gstin = c.getString(2) ?: "", custName = c.getString(3) ?: "",
+                    custAddr = c.getString(4) ?: "", status = c.getString(5) ?: "",
+                    descr = c.getString(6) ?: "", hsn = c.getString(7) ?: "",
+                    unit = c.getString(8) ?: "", qty = c.getDouble(9), amount = c.getDouble(10),
+                    taxRate = c.getDouble(11), taxAmount = c.getDouble(12),
+                    grandTotal = c.getDouble(13), paymentMode = c.getString(14) ?: ""
+                ))
+            }
+        }
+        return out
+    }
+
     // ---------------- customers ----------------
 
     private fun custFrom(c: Cursor) = Customer(
