@@ -433,7 +433,20 @@ class BillingActivity : BaseActivity() {
     private fun finishPhoto() {
         try {
             val uri = pendingPhotoUri ?: return
-            val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return
+            var bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return
+            try {
+                val o = contentResolver.openInputStream(uri)?.use {
+                    android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL)
+                } ?: android.media.ExifInterface.ORIENTATION_NORMAL
+                val m = android.graphics.Matrix()
+                when (o) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+                }
+                if (!m.isIdentity) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            } catch (e: Exception) { }
             val side = minOf(bmp.width, bmp.height)
             val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
             val scaled = Bitmap.createScaledBitmap(sq, 480, 480, true)

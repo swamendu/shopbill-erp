@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -184,15 +186,6 @@ object InvoicePdf {
             for (l in wrap(inv.customerAddress, 8f, false, MID - 60f).take(2)) { text(c, l, 55f, by, 8f); by += 9f }
         }
         if (inv.customerGstin.isNotBlank()) { text(c, "GSTIN: " + inv.customerGstin, 55f, by, 10f); by += 11f }
-        if (inv.customerPhoto.isNotBlank()) {
-            try {
-                val f = java.io.File(inv.customerPhoto)
-                if (f.exists()) {
-                    val bmp = BitmapFactory.decodeFile(f.absolutePath)
-                    if (bmp != null) c.drawBitmap(bmp, null, RectF(300f, 748f, 355f, 803f), Paint(Paint.FILTER_BITMAP_FLAG))
-                }
-            } catch (e: Exception) { }
-        }
 
         text(c, "No", 299.5f, 51.5f, 10f)
         text(c, inv.number, VALX + 2f, 51.3f, 10f)
@@ -257,6 +250,48 @@ object InvoicePdf {
         text(c, "\u20B9" + gt, AMT_RIGHT, tb + 73.3f, 10f, true, Paint.Align.RIGHT)
     }
 
+
+    /** Customer photo, upright and portrait, inside the signature box. */
+    private fun drawCustomerPhoto(c: Canvas, inv: Invoice, tb: Float) {
+        if (inv.customerPhoto.isBlank()) return
+        val bmp = upright(inv.customerPhoto) ?: return
+        val dst = RectF(447f, tb + 96f, 487f, tb + 156f)
+        val targetAspect = dst.width() / dst.height()
+        var sw = bmp.width.toFloat()
+        var sh = bmp.height.toFloat()
+        if (sw / sh > targetAspect) sw = sh * targetAspect else sh = sw / targetAspect
+        val sx = (bmp.width - sw) / 2f
+        val sy = (bmp.height - sh) / 2f
+        val src = Rect(sx.toInt(), sy.toInt(), (sx + sw).toInt(), (sy + sh).toInt())
+        c.drawBitmap(bmp, src, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+    }
+
+    /** Decodes the photo and applies the camera's EXIF rotation, so faces are not sideways. */
+    private fun upright(path: String): Bitmap? {
+        return try {
+            val f = java.io.File(path)
+            if (!f.exists()) return null
+            var bmp = BitmapFactory.decodeFile(f.absolutePath) ?: return null
+            try {
+                val exif = android.media.ExifInterface(f.absolutePath)
+                val o = exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL)
+                val m = Matrix()
+                when (o) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+                    android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+                    android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+                }
+                if (!m.isIdentity) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            } catch (e: Exception) { }
+            bmp
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun drawFooterBlock(c: Canvas, p: ShopProfile, inv: Invoice, tb: Float) {
         val gTop = tb + 60f
         line(c, X0, gTop, COL[6], gTop)
@@ -290,6 +325,7 @@ object InvoicePdf {
                 "  \u00B7  Financed \u20B9" + Money.fmt(inv.financeAmount) + (if (emi.isNotBlank()) "  \u00B7  " + emi else ""), 25f, dy, 7f)
         }
 
+        drawCustomerPhoto(c, inv, tb)
         text(c, "For, " + p.name, (COL[5] + X1) / 2f, declTop + 32.1f, 10f, true, Paint.Align.CENTER)
         text(c, "Authorised Signatory", (COL[5] + X1) / 2f, 809.3f, 10f, false, Paint.Align.CENTER)
 
