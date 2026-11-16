@@ -19,6 +19,68 @@ class SchemesActivity : BaseActivity() {
     private lateinit var incBox: LinearLayout
     private val df = SimpleDateFormat("dd-MMM-yyyy", Locale.US)
 
+    private val pickSheet = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+            importSchemes(com.shopbill.erp.util.XlsxRead.rows(bytes))
+        } catch (e: Exception) {
+            Ui.toast(this, "Could not read that file: " + (e.message ?: ""))
+        }
+    }
+
+    private fun parseDate(t: String): Long? {
+        val s = t.trim().replace("/", "-").replace(".", "-")
+        for (f in listOf("dd-MM-yyyy", "d-M-yyyy", "dd-MM-yy")) {
+            try {
+                val d = SimpleDateFormat(f, Locale.US).apply { isLenient = false }.parse(s)
+                if (d != null) return d.time
+            } catch (e: Exception) { }
+        }
+        return null
+    }
+
+    private fun importSchemes(rows: List<List<String>>) {
+        if (rows.size < 2) { Ui.toast(this, "That sheet has no data rows"); return }
+        val head = rows[0].map { it.trim().lowercase() }
+        fun col(vararg names: String): Int = head.indexOfFirst { h -> names.any { h == it || h.contains(it) } }
+        val iCompany = col("company", "brand")
+        val iModel = col("model", "item", "product")
+        val iName = col("scheme", "name")
+        val iFrom = col("from", "start")
+        val iTo = col("to", "end", "valid")
+        val iCb = col("cash brand", "cash company")
+        val iCd = col("cash dealer", "cash your")
+        val iFb = col("finance brand", "fin brand")
+        val iFd = col("finance dealer", "fin dealer")
+        val iCode = col("code")
+        if (iModel < 0) { Ui.toast(this, "The sheet needs a Model column"); return }
+        val items = db.items("", 0, false, 2000)
+        var added = 0; var missed = 0
+        for (r in rows.drop(1)) {
+            val model = r.getOrNull(iModel)?.trim() ?: ""
+            if (model.isBlank()) continue
+            val it = items.firstOrNull { it.fullName().equals(model, true) }
+                ?: items.firstOrNull { it.fullName().contains(model, true) }
+            if (it == null) { missed++; continue }
+            val start = if (iFrom >= 0) parseDate(r.getOrNull(iFrom) ?: "") ?: System.currentTimeMillis() else System.currentTimeMillis()
+            val end = if (iTo >= 0) parseDate(r.getOrNull(iTo) ?: "") ?: (start + 30L * 24 * 3600 * 1000) else (start + 30L * 24 * 3600 * 1000)
+            fun n(i: Int): Double = if (i >= 0) Ui.num(r.getOrNull(i)) else 0.0
+            db.saveScheme(Scheme(
+                company = if (iCompany >= 0) r.getOrNull(iCompany)?.trim() ?: "" else "",
+                itemId = it.id, modelName = it.fullName(),
+                name = if (iName >= 0) r.getOrNull(iName)?.trim() ?: "" else "",
+                startTs = start, endTs = end,
+                cashBrand = n(iCb), cashDealer = n(iCd), finBrand = n(iFb), finDealer = n(iFd),
+                needsCode = if (iCode >= 0) (r.getOrNull(iCode)?.trim()?.lowercase() in listOf("yes", "y", "true", "1")) else false
+            ))
+            added++
+        }
+        db.audit("Schemes imported", added.toString() + " scheme(s)")
+        Ui.toast(this, added.toString() + " scheme(s) imported" + (if (missed > 0) ", " + missed + " model(s) not found" else ""))
+        render()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen("Schemes", back = true) { root ->
@@ -27,6 +89,11 @@ class SchemesActivity : BaseActivity() {
             val add = Ui.btn(this, "Add a scheme", true)
             add.setOnClickListener { edit(null) }
             root.addView(add, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val imp = Ui.btn(this, "Import schemes from Excel (.xlsx)", false)
+            imp.setOnClickListener { pickSheet.launch(arrayOf(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }
+            root.addView(imp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.tv(this, "Header row: Company, Model, Scheme, From, To, Cash brand, Cash dealer, Finance brand, Finance dealer, Needs code. Dates as dd-MM-yyyy.", 11f, Ui.MUTED))
             root.addView(Ui.gap(this, 10f))
             box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(box)

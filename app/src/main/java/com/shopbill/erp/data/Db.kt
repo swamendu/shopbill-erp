@@ -585,6 +585,70 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         } finally { db.endTransaction() }
     }
 
+    // ---------------- margin ----------------
+
+    /** staff, bills, sales, brand discount, dealer discount, margin over landing price */
+    fun marginByStaff(from: Long, to: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(NULLIF(i.createdBy,''),'Owner') u,
+                      COUNT(DISTINCT i.id), SUM(i.grandTotal),
+                      IFNULL(SUM(i.brandDiscount),0), IFNULL(SUM(i.dealerDiscount),0)
+               FROM invoices i WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID'
+               GROUP BY u ORDER BY 5 DESC""", arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                val u = c.getString(0) ?: "Owner"
+                val margin = marginFor(from, to, u)
+                out.add(arrayOf(u, c.getInt(1).toString(), Money.fmt(c.getDouble(2)),
+                    Money.fmt(c.getDouble(3)), Money.fmt(c.getDouble(4)), Money.fmt(margin)))
+            }
+        }
+        return out
+    }
+
+    private fun marginFor(from: Long, to: Long, staff: String): Double {
+        var m = 0.0
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(SUM((ii.rate * ii.qty) - (IFNULL(it.landing,0) * ii.qty)),0)
+               FROM invoice_items ii JOIN invoices i ON i.id = ii.invoiceId
+               LEFT JOIN items it ON it.id = ii.itemId
+               WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID' AND IFNULL(NULLIF(i.createdBy,''),'Owner')=?""",
+            arrayOf(from.toString(), to.toString(), staff)).use { c -> if (c.moveToNext()) m = c.getDouble(0) }
+        return m
+    }
+
+    /** sales, brand discount, dealer discount, margin, for the whole period */
+    fun marginTotals(from: Long, to: Long): Array<String> {
+        var sales = 0.0; var brand = 0.0; var dealer = 0.0
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(SUM(grandTotal),0), IFNULL(SUM(brandDiscount),0), IFNULL(SUM(dealerDiscount),0)
+               FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID'""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            if (c.moveToNext()) { sales = c.getDouble(0); brand = c.getDouble(1); dealer = c.getDouble(2) }
+        }
+        var margin = 0.0
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(SUM((ii.rate * ii.qty) - (IFNULL(it.landing,0) * ii.qty)),0)
+               FROM invoice_items ii JOIN invoices i ON i.id = ii.invoiceId
+               LEFT JOIN items it ON it.id = ii.itemId
+               WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID'""",
+            arrayOf(from.toString(), to.toString())).use { c -> if (c.moveToNext()) margin = c.getDouble(0) }
+        return arrayOf(Money.fmt(sales), Money.fmt(brand), Money.fmt(dealer), Money.fmt(margin))
+    }
+
+    /** schemes ending within the next N days */
+    fun schemesEndingSoon(days: Int): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        val now = System.currentTimeMillis()
+        val until = now + days * 24L * 3600 * 1000
+        readableDatabase.rawQuery(
+            "SELECT modelName, name, endTs FROM schemes WHERE endTs >= ? AND endTs <= ? ORDER BY endTs",
+            arrayOf(now.toString(), until.toString())).use { c ->
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0) ?: "", c.getString(1) ?: "", c.getLong(2).toString()))
+        }
+        return out
+    }
+
     // ---------------- back-end incentives ----------------
 
     fun incentives(): List<Incentive> {

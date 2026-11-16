@@ -36,6 +36,33 @@ class HomeActivity : BaseActivity() {
             root.addView(Ui.tv(this, "Quick actions", 14f, Ui.INK, true))
             root.addView(Ui.gap(this, 8f))
 
+            val ending = db.schemesEndingSoon(7)
+
+            if (ending.isNotEmpty()) {
+
+                val warn = Ui.card(this)
+
+                warn.addView(Ui.tv(this, "Schemes ending soon", 13f, Ui.DANGER, true))
+
+                for (e in ending) {
+
+                    val days = ((e[2].toLong() - System.currentTimeMillis()) / (24L * 3600 * 1000)).toInt()
+
+                    warn.addView(Ui.tv(this, e[0] + (if (e[1].isNotBlank()) "  \u00B7  " + e[1] else "") +
+
+                        "  \u2014  ends " + (if (days <= 0) "today" else "in " + days + " day(s)"), 12f, Ui.INK))
+
+                }
+
+                warn.setOnClickListener { startActivity(Intent(this, SchemesActivity::class.java)) }
+
+                root.addView(warn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+                root.addView(Ui.gap(this, 10f))
+
+            }
+
+
             val actions = listOf(
                 Triple("New bill", "Billing & invoice") { BillingActivity::class.java },
                 Triple("Items", "Products & rates") { ItemsActivity::class.java },
@@ -47,7 +74,8 @@ class HomeActivity : BaseActivity() {
                 Triple("Returns", "DOA & brand claims") { ReturnsActivity::class.java },
                 Triple("Khata", "Customer credit") { KhataActivity::class.java },
                 Triple("Schemes", "Company offers") { SchemesActivity::class.java },
-                Triple("Claims", "What brands owe") { ClaimsActivity::class.java }
+                Triple("Claims", "What brands owe") { ClaimsActivity::class.java },
+                Triple("Margin", "Discount & profit") { MarginActivity::class.java }
             )
             var i = 0
             while (i < actions.size) {
