@@ -75,6 +75,7 @@ class BillingActivity : BaseActivity() {
     private var customerOpen = false
     private var saleHead = "GOODS"
     private var headRow: LinearLayout? = null
+    private lateinit var custGstWarn: TextView
     private var p: com.shopbill.erp.data.ShopProfile? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,6 +108,14 @@ class BillingActivity : BaseActivity() {
             custName = Ui.field(this, custBox, "Customer name", "")
             custAddress = Ui.field(this, custBox, "Address", "", multiline = true)
             custGstin = Ui.field(this, custBox, "Customer GSTIN", "")
+            custGstWarn = Ui.tv(this, "", 11f, Ui.DANGER)
+            custGstWarn.visibility = android.view.View.GONE
+            custBox.addView(custGstWarn)
+            custGstin.addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(e: Editable?) { updateGstWarn() }
+                override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+            })
             val photoRow = Ui.row(this)
             photoView = android.widget.ImageView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(64f), dp(64f))
@@ -217,6 +226,41 @@ class BillingActivity : BaseActivity() {
             root.addView(Ui.gap(this, 20f))
 
             renderCart()
+        }
+    }
+
+    private fun stateName(code: String): String = when (code) {
+        "01" -> "Jammu & Kashmir"; "02" -> "Himachal Pradesh"; "03" -> "Punjab"; "04" -> "Chandigarh"
+        "05" -> "Uttarakhand"; "06" -> "Haryana"; "07" -> "Delhi"; "08" -> "Rajasthan"
+        "09" -> "Uttar Pradesh"; "10" -> "Bihar"; "11" -> "Sikkim"; "12" -> "Arunachal Pradesh"
+        "13" -> "Nagaland"; "14" -> "Manipur"; "15" -> "Mizoram"; "16" -> "Tripura"
+        "17" -> "Meghalaya"; "18" -> "Assam"; "19" -> "West Bengal"; "20" -> "Jharkhand"
+        "21" -> "Odisha"; "22" -> "Chhattisgarh"; "23" -> "Madhya Pradesh"; "24" -> "Gujarat"
+        "26" -> "Dadra & Nagar Haveli and Daman & Diu"; "27" -> "Maharashtra"; "29" -> "Karnataka"
+        "30" -> "Goa"; "31" -> "Lakshadweep"; "32" -> "Kerala"; "33" -> "Tamil Nadu"
+        "34" -> "Puducherry"; "35" -> "Andaman & Nicobar"; "36" -> "Telangana"; "37" -> "Andhra Pradesh"
+        "38" -> "Ladakh"; "97" -> "Other Territory"
+        else -> "state " + code
+    }
+
+    private fun interStateGstin(): String {
+        val pr = p ?: return ""
+        if (pr.gstRegime != "COMPOSITION") return ""
+        val shop = pr.gstin.trim().take(2)
+        val cust = custGstin.text.toString().trim().take(2)
+        if (shop.length < 2 || cust.length < 2) return ""
+        return if (shop != cust) cust else ""
+    }
+
+    private fun updateGstWarn() {
+        if (!this::custGstWarn.isInitialized) return
+        val other = interStateGstin()
+        if (other.isBlank()) {
+            custGstWarn.visibility = android.view.View.GONE
+        } else {
+            custGstWarn.visibility = android.view.View.VISIBLE
+            custGstWarn.text = "This GSTIN is from " + stateName(other) +
+                ". A composition dealer cannot make inter-state supplies \u2014 check with your CA before billing."
         }
     }
 
@@ -697,6 +741,11 @@ class BillingActivity : BaseActivity() {
             Ui.toast(this, if (paid < rounded)
                 "\u20B9" + Money.fmt(rounded - paid) + " still unpaid"
             else "\u20B9" + Money.fmt(paid - rounded) + " more than the bill total")
+            return
+        }
+        val otherState = interStateGstin()
+        if (otherState.isNotBlank()) {
+            Ui.toast(this, "Composition dealers cannot make inter-state supplies. This GSTIN is from " + stateName(otherState) + ".")
             return
         }
         if (fin > 0 && finCompany.isBlank()) {
