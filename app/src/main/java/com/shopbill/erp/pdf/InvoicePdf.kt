@@ -294,7 +294,7 @@ object InvoicePdf {
     private fun drawCustomerPhoto(c: Canvas, inv: Invoice, tb: Float) {
         if (inv.customerPhoto.isBlank()) return
         val bmp = upright(inv.customerPhoto) ?: return
-        val dst = RectF(370f, tb + 112f, 410f, tb + 166f)
+        val dst = RectF(482f, tb + 102f, 522f, tb + 156f)
         val targetAspect = dst.width() / dst.height()
         var sw = bmp.width.toFloat()
         var sh = bmp.height.toFloat()
@@ -306,7 +306,7 @@ object InvoicePdf {
         val frame = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 0.6f; color = Color.BLACK }
         c.drawRect(dst, frame)
         val cap = if (inv.financeCompany.isNotBlank()) "FINANCED CUSTOMER PHOTO" else "CUSTOMER PHOTO"
-        text(c, cap, (dst.left + dst.right) / 2f, tb + 176f, 5.8f, false, Paint.Align.CENTER)
+        text(c, cap, (dst.left + dst.right) / 2f, tb + 167f, 6.5f, false, Paint.Align.CENTER)
     }
 
     /** Decodes the photo and applies the camera's EXIF rotation, so faces are not sideways. */
