@@ -5,6 +5,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import com.shopbill.erp.data.Item
+import com.shopbill.erp.data.Supplier
 import com.shopbill.erp.util.Money
 
 class StockActivity : BaseActivity() {
@@ -37,6 +38,9 @@ class StockActivity : BaseActivity() {
         val row = Ui.row(this)
         val buy = Ui.btn(this, "Purchase entry", true)
         buy.setOnClickListener { pickItem("Purchase \u2014 which item arrived?") { it -> purchaseDialog(it) } }
+        val supBtn = Ui.btn(this, "Suppliers", false)
+        supBtn.setOnClickListener { startActivity(android.content.Intent(this, SuppliersActivity::class.java)) }
+        row.addView(supBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val adj = Ui.btn(this, "Adjust stock", false)
         adj.setOnClickListener { pickItem("Adjust \u2014 which item?") { it -> adjustDialog(it) } }
         row.addView(buy, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -110,16 +114,37 @@ class StockActivity : BaseActivity() {
         boxv.addView(Ui.tv(this, "You have " + Money.qty(item.stock) + " " + item.unit + " now.", 12f, Ui.MUTED))
         val qty = Ui.field(this, boxv, "How many arrived? (" + item.unit + ")", "1", decimal = true)
         val cost = Ui.field(this, boxv, "Cost per " + item.unit + " (updates your profit)", item.cost.toString(), decimal = true)
-        val supplier = Ui.field(this, boxv, "Supplier name", "")
+        boxv.addView(Ui.label(this, "Supplier"))
+        val supplier = android.widget.AutoCompleteTextView(this).apply {
+            hint = "Type or pick a saved supplier"
+            setTextColor(Ui.INK)
+            textSize = 15f
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            background = Ui.rounded(Ui.WHITE, 8f, this@StockActivity, 1, Ui.LINE)
+            setAdapter(android.widget.ArrayAdapter(this@StockActivity,
+                android.R.layout.simple_dropdown_item_1line, db.suppliers().map { it.name }))
+            threshold = 1
+        }
+        boxv.addView(supplier)
         val supplierGstin = Ui.field(this, boxv, "Supplier GSTIN (for input credit)", "")
+        supplier.setOnItemClickListener { _, _, _, _ ->
+            val s = db.supplierByName(supplier.text.toString())
+            if (s != null) {
+                supplierGstin.setText(s.gstin)
+                if (s.name.isNotBlank()) supplier.setText(s.name)
+            }
+        }
         val billNo = Ui.field(this, boxv, "Supplier bill number", "")
         AlertDialog.Builder(this).setTitle(item.fullName()).setView(boxv)
             .setPositiveButton("Add to stock") { _, _ ->
                 val q = Ui.num(qty.text.toString())
                 val c = Ui.num(cost.text.toString())
                 if (q <= 0) { Ui.toast(this, "Quantity must be more than zero"); return@setPositiveButton }
-                db.savePurchase(supplier.text.toString().trim(), billNo.text.toString().trim(),
-                    listOf(item to (q to c)), supplierGstin.text.toString().trim().uppercase())
+                val supName = supplier.text.toString().trim()
+                val supGst = supplierGstin.text.toString().trim().uppercase()
+                if (supName.isNotEmpty()) db.saveSupplier(Supplier(name = supName, gstin = supGst))
+                db.savePurchase(supName, billNo.text.toString().trim(),
+                    listOf(item to (q to c)), supGst)
                 Ui.toast(this, "Stock updated")
                 render()
             }.setNegativeButton("Cancel", null).show()

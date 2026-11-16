@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 9) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 10) {
 
     private var DB_SEQ = 1
 
@@ -53,6 +53,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+        db.execSQL("CREATE TABLE suppliers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, gstin TEXT, phone TEXT, address TEXT)")
         db.execSQL("CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, supplier TEXT, billNo TEXT, total REAL, createdBy TEXT, supplierGstin TEXT, invoiceDate INTEGER, taxable REAL, cgst REAL, sgst REAL, igst REAL, itc INTEGER)")
         db.execSQL("CREATE TABLE purchase_items(id INTEGER PRIMARY KEY AUTOINCREMENT, purchaseId INTEGER, itemId INTEGER, qty REAL, cost REAL, amount REAL)")
         db.execSQL("CREATE TABLE stock_moves(id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER, ts INTEGER, qty REAL, type TEXT, ref TEXT, note TEXT)")
@@ -99,6 +100,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 invoiceId INTEGER, invoiceNumber TEXT, itemId INTEGER, descr TEXT, serial TEXT, qty REAL,
                 reason TEXT, brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_cust_phone ON customers(phone)")
+        }
+        if (old < 10) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, gstin TEXT, phone TEXT, address TEXT)")
         }
         if (old < 9) {
             for (c in listOf("supplierGstin TEXT", "invoiceDate INTEGER", "taxable REAL", "cgst REAL",
@@ -531,6 +535,46 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         } finally { db.endTransaction() }
     }
 
+    // ---------------- suppliers ----------------
+
+    fun suppliers(): List<Supplier> {
+        val out = ArrayList<Supplier>()
+        readableDatabase.rawQuery("SELECT id, name, gstin, phone, address FROM suppliers ORDER BY name COLLATE NOCASE", null).use { c ->
+            while (c.moveToNext()) out.add(Supplier(c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "",
+                c.getString(3) ?: "", c.getString(4) ?: ""))
+        }
+        return out
+    }
+
+    fun supplierByName(name: String): Supplier? {
+        val n = name.trim()
+        if (n.isEmpty()) return null
+        readableDatabase.rawQuery("SELECT id, name, gstin, phone, address FROM suppliers WHERE name = ? COLLATE NOCASE LIMIT 1",
+            arrayOf(n)).use { c ->
+            if (c.moveToNext()) return Supplier(c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "",
+                c.getString(3) ?: "", c.getString(4) ?: "")
+        }
+        return null
+    }
+
+    /** Adds a supplier, or updates the GSTIN/phone of one already saved under that name. */
+    fun saveSupplier(sup: Supplier): Long {
+        val db = writableDatabase
+        val existing = supplierByName(sup.name)
+        val cv = ContentValues().apply {
+            put("name", sup.name.trim())
+            if (sup.gstin.isNotBlank() || existing == null) put("gstin", sup.gstin.trim().uppercase())
+            if (sup.phone.isNotBlank() || existing == null) put("phone", sup.phone.trim())
+            if (sup.address.isNotBlank() || existing == null) put("address", sup.address.trim())
+        }
+        return if (existing == null) db.insert("suppliers", null, cv)
+        else { db.update("suppliers", cv, "id=?", arrayOf(existing.id.toString())); existing.id }
+    }
+
+    fun deleteSupplier(id: Long) {
+        writableDatabase.delete("suppliers", "id=?", arrayOf(id.toString()))
+    }
+
     // ---------------- purchases ----------------
 
     fun savePurchase(supplier: String, billNo: String, lines: List<Pair<Item, Pair<Double, Double>>>,
@@ -721,7 +765,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun exportJson(): String {
         val root = JSONObject()
         val db = readableDatabase
-        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials")
+        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers")
         for (t in tables) {
             val arr = JSONArray()
             db.rawQuery("SELECT * FROM $t", null).use { c ->
@@ -750,9 +794,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop")
+            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop", "suppliers")
             for (t in tables) db.execSQL("DELETE FROM $t")
-            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials")) {
+            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers")) {
                 val arr = root.optJSONArray(t) ?: continue
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
@@ -779,7 +823,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     fun wipeAll() {
         val db = writableDatabase
-        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop"))
+        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers"))
             db.execSQL("DELETE FROM $t")
     }
 

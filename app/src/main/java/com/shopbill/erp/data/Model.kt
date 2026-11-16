@@ -180,3 +180,11 @@ data class ReturnRec(
 )
 
 data class User(var id: Long = 0, var name: String = "", var role: String = "CASHIER", var pinHash: String = "", var salt: String = "", var active: Boolean = true)
+
+data class Supplier(
+    var id: Long = 0,
+    var name: String = "",
+    var gstin: String = "",
+    var phone: String = "",
+    var address: String = ""
+)
