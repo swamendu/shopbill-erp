@@ -76,7 +76,7 @@ class SettingsActivity : BaseActivity() {
         useFin = p.useFinance; useKyc = p.useKycPhoto
 
         screen("Settings", back = true) { root ->
-            if (p.demoMode) {
+            if (p.demoMode || p.name == "Demo Mobile Shop") {
                 root.addView(Ui.tv(this, "Demo mode", 15f, Ui.DANGER, true))
                 root.addView(Ui.tv(this, "You are exploring sample data. Nothing here is your shop.", 12f, Ui.MUTED))
                 root.addView(Ui.gap(this, 6f))
@@ -304,6 +304,18 @@ class SettingsActivity : BaseActivity() {
             }
             root.addView(refresh, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.tv(this, "Use this if a screen looks stale or slow. It rebuilds every screen from the saved database \u2014 nothing is deleted.", 11f, Ui.MUTED))
+            root.addView(Ui.gap(this, 10f))
+            val newShop = Ui.btn(this, "Set up a new shop (erases everything)", false)
+            newShop.setOnClickListener {
+                confirm("Start a new shop?", "This erases the current shop, its items, bills and customers, then runs the setup wizard again. Take a backup first if you need one.") {
+                    db.clearDemo()
+                    startActivity(Intent(this, SetupActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    })
+                    finish()
+                }
+            }
+            root.addView(newShop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 10f))
             val bk = Ui.btn(this, "Back up now", false)
             bk.setOnClickListener { backupTo.launch("shopbill-backup-" + System.currentTimeMillis() + ".json") }
