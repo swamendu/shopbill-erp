@@ -31,23 +31,47 @@ class SettingsActivity : BaseActivity() {
     private var useFin = true
     private var useKyc = true
 
-    private val backupTo = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+    private var backupPass = ""
+
+    private val backupTo = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
         if (uri != null) {
             try {
-                contentResolver.openOutputStream(uri)?.use { it.write(db.exportJson().toByteArray()) }
-                Ui.toast(this, "Backup saved")
+                val data = com.shopbill.erp.util.Safe.encrypt(db.exportJson(), backupPass)
+                contentResolver.openOutputStream(uri)?.use { it.write(data) }
+                Ui.toast(this, "Encrypted backup saved \u2014 remember the passphrase")
             } catch (e: Exception) { Ui.toast(this, "Backup failed: " + e.message) }
         }
+        backupPass = ""
     }
 
     private val restoreFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try {
-                val txt = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
-                db.importJson(txt)
-                Ui.toast(this, "Restored. Reopen the app.")
-                recreate()
+                val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                if (com.shopbill.erp.util.Safe.isEncrypted(raw)) askPassphrase("Passphrase for this backup") { pass ->
+                    try {
+                        db.importJson(com.shopbill.erp.util.Safe.decrypt(raw, pass))
+                        Ui.toast(this, "Restored. Reopen the app.")
+                        recreate()
+                    } catch (e: Exception) { Ui.toast(this, "Wrong passphrase, or the file is damaged") }
+                } else {
+                    db.importJson(String(raw, Charsets.UTF_8))
+                    Ui.toast(this, "Restored an unencrypted backup. Reopen the app.")
+                    recreate()
+                }
             } catch (e: Exception) { Ui.toast(this, "Restore failed: " + e.message) }
+        }
+    }
+
+    private val importItems = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+            val rows = com.shopbill.erp.util.XlsxRead.rows(bytes)
+            if (rows.size < 2) { Ui.toast(this, "That sheet has no data rows"); return@registerForActivityResult }
+            importRows(rows)
+        } catch (e: Exception) {
+            Ui.toast(this, "Could not read that file: " + (e.message ?: ""))
         }
     }
 
@@ -136,7 +160,12 @@ class SettingsActivity : BaseActivity() {
                 root.addView(Ui.tv(this, "You can bill, look at stock and take a backup. Shop settings, users, categories, restoring a backup and erasing data belong to the owner.", 12f, Ui.MUTED))
                 root.addView(Ui.gap(this, 10f))
                 val bk2 = Ui.btn(this, "Back up now", false)
-                bk2.setOnClickListener { backupTo.launch("shopbill-backup-" + System.currentTimeMillis() + ".json") }
+                bk2.setOnClickListener {
+                    askPassphrase("Choose a passphrase for the backup") { pass ->
+                        backupPass = pass
+                        backupTo.launch("shopbill-backup-" + System.currentTimeMillis() + ".sbak")
+                    }
+                }
                 root.addView(bk2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 val rf2 = Ui.btn(this, "Refresh app (keeps your data)", false)
                 rf2.setOnClickListener {
@@ -299,7 +328,7 @@ class SettingsActivity : BaseActivity() {
             // ---- data
             root.addView(Ui.tv(this, "Backup & data", 15f, Ui.INK, true))
             root.addView(Ui.gap(this, 6f))
-            root.addView(Ui.tv(this, "The app is fully offline. Back up to a file regularly and keep it safe.", 12f, Ui.MUTED))
+            root.addView(Ui.tv(this, "The app is fully offline. Backups are encrypted with a passphrase you choose \u2014 without it the file cannot be opened, even by us. Keep the passphrase somewhere safe: a lost passphrase means a lost backup.", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 6f))
             val refresh = Ui.btn(this, "Refresh app (reload everything, keeps your data)", false)
             refresh.setOnClickListener {
@@ -325,10 +354,22 @@ class SettingsActivity : BaseActivity() {
             root.addView(newShop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 10f))
             val bk = Ui.btn(this, "Back up now", false)
-            bk.setOnClickListener { backupTo.launch("shopbill-backup-" + System.currentTimeMillis() + ".json") }
+            bk.setOnClickListener {
+                askPassphrase("Choose a passphrase for the backup") { pass ->
+                    backupPass = pass
+                    backupTo.launch("shopbill-backup-" + System.currentTimeMillis() + ".sbak")
+                }
+            }
             root.addView(bk, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             val rs = Ui.btn(this, "Restore from backup", false)
-            rs.setOnClickListener { restoreFrom.launch(arrayOf("application/json", "*/*")) }
+            rs.setOnClickListener { restoreFrom.launch(arrayOf("application/octet-stream", "application/json", "*/*")) }
+            val imp = Ui.btn(this, "Import items from Excel (.xlsx)", false)
+            imp.setOnClickListener {
+                importItems.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.ms-excel", "*/*"))
+            }
+            root.addView(imp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.tv(this, "The sheet needs a header row. Recognised columns: Name, Barcode, HSN, Unit, Rate, MRP, Cost, Stock, Tax. Only Name is required.", 11f, Ui.MUTED))
             root.addView(rs, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             if (Session.isOwner()) {
                 val wipe = Ui.btn(this, "Erase all data", false)
@@ -344,6 +385,51 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 16f))
             root.addView(Ui.tv(this, "ShopBill ERP 1.0  ·  offline · no internet permission", 11f, Ui.MUTED))
         }
+    }
+
+    private fun askPassphrase(title: String, onOk: (String) -> Unit) {
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        val f = Ui.field(this, v, "Passphrase", "")
+        AlertDialog.Builder(this).setTitle(title).setView(v)
+            .setPositiveButton("OK") { _, _ ->
+                val p = f.text.toString()
+                if (p.length < 6) Ui.toast(this, "Use at least 6 characters")
+                else onOk(p)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun importRows(rows: List<List<String>>) {
+        val head = rows[0].map { it.trim().lowercase() }
+        fun col(vararg names: String): Int = head.indexOfFirst { h -> names.any { h == it || h.contains(it) } }
+        val iName = col("name", "item")
+        if (iName < 0) { Ui.toast(this, "The sheet needs a column called Name"); return }
+        val iBarcode = col("barcode", "code")
+        val iHsn = col("hsn", "sac")
+        val iUnit = col("unit", "uom")
+        val iRate = col("rate", "price", "selling")
+        val iMrp = col("mrp")
+        val iCost = col("cost", "purchase")
+        val iStock = col("stock", "qty", "opening")
+        val iTax = col("tax", "gst")
+        var added = 0
+        for (r in rows.drop(1)) {
+            val name = r.getOrNull(iName)?.trim() ?: ""
+            if (name.isBlank()) continue
+            fun num(i: Int): Double = if (i >= 0) Ui.num(r.getOrNull(i)) else 0.0
+            db.saveItem(com.shopbill.erp.data.Item(
+                name = name,
+                barcode = if (iBarcode >= 0) r.getOrNull(iBarcode)?.trim() ?: "" else "",
+                hsn = if (iHsn >= 0) r.getOrNull(iHsn)?.trim() ?: "" else "",
+                unit = (if (iUnit >= 0) r.getOrNull(iUnit)?.trim() ?: "" else "").ifBlank { "pcs" },
+                rate = num(iRate), mrp = num(iMrp), cost = num(iCost),
+                stock = num(iStock),
+                taxRate = if (iTax >= 0) num(iTax) else 0.0,
+                categoryId = 0, active = true
+            ))
+            added++
+        }
+        Ui.toast(this, added.toString() + " item(s) imported")
+        recreate()
     }
 
     private fun regimeIndex(r: String): Int = when (r) {
