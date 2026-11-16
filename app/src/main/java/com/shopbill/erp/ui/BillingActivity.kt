@@ -73,6 +73,8 @@ class BillingActivity : BaseActivity() {
     private lateinit var fCredit: EditText
     private lateinit var fFinance: EditText
     private var customerOpen = false
+    private var saleHead = "GOODS"
+    private var headRow: LinearLayout? = null
     private var p: com.shopbill.erp.data.ShopProfile? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -118,6 +120,15 @@ class BillingActivity : BaseActivity() {
             custBox.visibility = android.view.View.GONE
             root.addView(custBox)
             root.addView(Ui.gap(this, 14f))
+
+            if (isFoodShop()) {
+                root.addView(Ui.tv(this, "This sale is", 13f, Ui.INK, true))
+                root.addView(Ui.gap(this, 4f))
+                headRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                root.addView(headRow)
+                root.addView(Ui.gap(this, 12f))
+                renderHead()
+            }
 
             // ---------------- 2. items ----------------
             root.addView(Ui.tv(this, "Items", 14f, Ui.INK, true))
@@ -207,6 +218,26 @@ class BillingActivity : BaseActivity() {
 
             renderCart()
         }
+    }
+
+    private fun isFoodShop(): Boolean {
+        val t = (p?.businessType ?: "").lowercase()
+        return t.contains("chaat") || t.contains("sweet") || t.contains("bakery") ||
+            t.contains("restaurant") || t.contains("cafe") || t.contains("tea") || t.contains("food")
+    }
+
+    private fun renderHead() {
+        val row = headRow ?: return
+        row.removeAllViews()
+        fun b(label: String, value: String) {
+            val btn = Ui.btn(this, label, saleHead == value)
+            btn.setOnClickListener { saleHead = value; renderHead() }
+            val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            lp.setMargins(0, 0, dp(8f), 0)
+            row.addView(btn, lp)
+        }
+        b("Dine-in / takeaway", "SERVICE")
+        b("Packed goods", "GOODS")
     }
 
     private fun tenderField(parent: LinearLayout, label: String): EditText {
@@ -710,6 +741,8 @@ class BillingActivity : BaseActivity() {
             emiMonths = if (fin > 0) finMonths else 0,
             emiStart = if (fin > 0) finStart else 0L,
             paymentMode = mode,
+            saleHead = saleHead,
+            gstRegime = pr.gstRegime,
             subtotal = gross,
             discount = cart.sumOf { it.discount },
             taxable = Money.r2(taxable),

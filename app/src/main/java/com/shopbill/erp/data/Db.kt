@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 7) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 8) {
 
     private var DB_SEQ = 1
 
@@ -34,7 +34,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             invoicePrefix TEXT, invoiceTemplate TEXT, nextNumber INTEGER, noteDefault TEXT, termsDefault TEXT,
             stateCode TEXT, rateIncludesTax INTEGER, showLogo INTEGER, showHsn INTEGER, upiId TEXT,
             preventScreenshots INTEGER, enabledUnits TEXT, deviceRole TEXT, deviceName TEXT,
-            deviceId TEXT, syncPin TEXT, demoMode INTEGER, theme TEXT, night INTEGER, useFinance INTEGER, useKycPhoto INTEGER)""")
+            deviceId TEXT, syncPin TEXT, demoMode INTEGER, theme TEXT, night INTEGER, useFinance INTEGER, useKycPhoto INTEGER, gstRegime TEXT)""")
         db.execSQL("""CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, role TEXT,
             pinHash TEXT, salt TEXT, active INTEGER)""")
         db.execSQL("CREATE TABLE categories(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")
@@ -49,7 +49,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             customerId INTEGER, customerAddress TEXT, customerPhoto TEXT, upiRef TEXT,
             financeCompany TEXT, financeRef TEXT, downPayment REAL, downPaymentMode TEXT,
             financeAmount REAL, emiAmount REAL, emiMonths INTEGER, emiStart INTEGER,
-            voidReason TEXT, voidNote TEXT, voidAt INTEGER, voidBy TEXT)""")
+            voidReason TEXT, voidNote TEXT, voidAt INTEGER, voidBy TEXT, saleHead TEXT, gstRegime TEXT)""")
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
@@ -100,6 +100,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 reason TEXT, brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_cust_phone ON customers(phone)")
         }
+        if (old < 8) {
+            db.execSQL("ALTER TABLE shop ADD COLUMN gstRegime TEXT")
+            db.execSQL("ALTER TABLE invoices ADD COLUMN saleHead TEXT")
+            db.execSQL("ALTER TABLE invoices ADD COLUMN gstRegime TEXT")
+        }
         if (old < 7) {
             db.execSQL("ALTER TABLE shop ADD COLUMN useFinance INTEGER")
             db.execSQL("ALTER TABLE shop ADD COLUMN useKycPhoto INTEGER")
@@ -146,7 +151,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 theme = s(c, "theme").ifBlank { "Green" },
                 night = c.getColumnIndex("night").let { if (it < 0) false else c.getInt(it) == 1 },
                 useFinance = c.getColumnIndex("useFinance").let { if (it < 0) true else c.getInt(it) == 1 },
-                useKycPhoto = c.getColumnIndex("useKycPhoto").let { if (it < 0) true else c.getInt(it) == 1 }
+                useKycPhoto = c.getColumnIndex("useKycPhoto").let { if (it < 0) true else c.getInt(it) == 1 },
+                gstRegime = s(c, "gstRegime").ifBlank { "REGULAR" }
             )
         }
     }
@@ -178,6 +184,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             put("night", if (p.night) 1 else 0)
             put("useFinance", if (p.useFinance) 1 else 0)
             put("useKycPhoto", if (p.useKycPhoto) 1 else 0)
+            put("gstRegime", p.gstRegime)
         }
         writableDatabase.insertWithOnConflict("shop", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -385,6 +392,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 put("emiMonths", inv.emiMonths); put("emiStart", inv.emiStart)
                 put("voidReason", inv.voidReason); put("voidNote", inv.voidNote)
                 put("voidAt", inv.voidAt); put("voidBy", inv.voidBy)
+                put("saleHead", inv.saleHead); put("gstRegime", inv.gstRegime)
             }
             val id = db.insert("invoices", null, cv)
             for (l in lines) {
@@ -487,7 +495,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         financeAmount = cd(c, "financeAmount"), emiAmount = cd(c, "emiAmount"),
         emiMonths = cl(c, "emiMonths").toInt(), emiStart = cl(c, "emiStart"),
         voidReason = s(c, "voidReason"), voidNote = s(c, "voidNote"),
-        voidAt = cl(c, "voidAt"), voidBy = s(c, "voidBy")
+        voidAt = cl(c, "voidAt"), voidBy = s(c, "voidBy"),
+        saleHead = s(c, "saleHead").ifBlank { "GOODS" }, gstRegime = s(c, "gstRegime")
     )
 
     fun voidInvoice(id: Long, reason: String = "", note: String = "", by: String = "") {

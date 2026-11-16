@@ -36,7 +36,8 @@ data class ShopProfile(
     var theme: String = "Green",
     var night: Boolean = false,
     var useFinance: Boolean = true,
-    var useKycPhoto: Boolean = true
+    var useKycPhoto: Boolean = true,
+    var gstRegime: String = "REGULAR"
 ) {
     fun isConfigured(): Boolean = name.trim().isNotEmpty()
     fun addressLines(): List<String> {
@@ -140,6 +141,8 @@ data class Invoice(
     var voidNote: String = "",
     var voidAt: Long = 0,
     var voidBy: String = "",
+    var saleHead: String = "GOODS",
+    var gstRegime: String = "",
     var lines: List<InvoiceLine> = emptyList(),
     var payments: List<Payment> = emptyList()
 )

@@ -148,7 +148,8 @@ object InvoicePdf {
         line(c, X0, TOP, X1, TOP); line(c, X0, BOT, X1, BOT)
         line(c, X0, TOP, X0, BOT); line(c, X1, TOP, X1, BOT)
         line(c, X0, HEADER_BOT, X1, HEADER_BOT)
-        text(c, "TAX INVOICE", MID, 35.4f, 14f, true, Paint.Align.CENTER)
+        val regime = if (inv.gstRegime.isNotBlank()) inv.gstRegime else p.gstRegime
+        text(c, if (regime == "REGULAR") "TAX INVOICE" else "BILL OF SUPPLY", MID, 35.4f, 14f, true, Paint.Align.CENTER)
 
         line(c, MID, HEADER_BOT, MID, BLOCK_BOT)
         line(c, VALX, HEADER_BOT, VALX, BLOCK_BOT)
@@ -227,7 +228,7 @@ object InvoicePdf {
     private fun drawTotals(c: Canvas, p: ShopProfile, inv: Invoice, tb: Float) {
         val rows = ArrayList<Pair<String, String>>()
         rows.add("Total Value" to Money.fmt(inv.taxable))
-        if (p.taxMode == "GST") {
+        if (regime == "REGULAR") {
             if (inv.igst > 0.004) rows.add("IGST" to Money.fmt(inv.igst))
             else {
                 rows.add("SGST" to Money.fmt(inv.sgst))
@@ -358,6 +359,10 @@ object InvoicePdf {
         if (p.jurisdiction.isNotBlank()) { dy += 2.9f; text(c, "Subject to ${p.jurisdiction} Jurisdiction", 25f, dy, 8f); dy += 12.9f }
         else dy += 2.9f
         if (p.taxMode == "GST") { text(c, "GOODS ONCE SOLD CANNOT BE RETURNED", 25f, dy, 8f); dy += 10f }
+        if (regime == "COMPOSITION") {
+            text(c, "Composition taxable person, not eligible to collect tax on supplies", 25f, dy, 7.5f)
+            dy += 9f
+        }
         drawPaymentTable(c, inv, dy)
 
         drawCustomerPhoto(c, inv, tb)

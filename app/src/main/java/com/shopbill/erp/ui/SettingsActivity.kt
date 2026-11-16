@@ -23,6 +23,7 @@ class SettingsActivity : BaseActivity() {
     private var theme = "Green"
     private var night = false
     private var taxMode = "GST"
+    private var gstRegime = "REGULAR"
     private var rateIncl = false
     private var showHsn = true
     private var showLogo = true
@@ -71,7 +72,7 @@ class SettingsActivity : BaseActivity() {
         val p = profile
         theme = p.theme
         night = p.night
-        logoPath = p.logoPath; taxMode = p.taxMode; rateIncl = p.rateIncludesTax
+        logoPath = p.logoPath; taxMode = p.taxMode; rateIncl = p.rateIncludesTax; gstRegime = p.gstRegime
         showHsn = p.showHsn; showLogo = p.showLogo; noShots = p.preventScreenshots
         useFin = p.useFinance; useKyc = p.useKycPhoto
 
@@ -177,12 +178,17 @@ class SettingsActivity : BaseActivity() {
 
             root.addView(Ui.label(this, "Tax mode"))
             val modes = listOf("GST invoice", "Non-GST simple bill")
-            val spTax = Ui.spinner(this, modes, if (taxMode == "GST") modes[0] else modes[1])
+            val regimes = listOf("Regular GST \u2014 tax invoice", "Composition \u2014 bill of supply, no tax", "Not registered \u2014 plain bill")
+            val spTax = Ui.spinner(this, regimes, regimes[regimeIndex(gstRegime)])
             spTax.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { taxMode = if (pos == 0) "GST" else "NONGST" }
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                    gstRegime = listOf("REGULAR", "COMPOSITION", "UNREGISTERED")[pos]
+                    taxMode = if (gstRegime == "REGULAR") "GST" else "NONGST"
+                }
                 override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
             }
             root.addView(spTax)
+            root.addView(Ui.tv(this, "Regular: you charge GST on every bill and can claim input credit.\nComposition: you pay a flat percentage of turnover, cannot charge GST on bills and cannot claim credit.\nSet this to whatever your CA advises.", 11f, Ui.MUTED))
 
             val cbIncl = Ui.check(this, "Prices I type already include GST (MRP pricing)", rateIncl) { v -> rateIncl = v }
             root.addView(cbIncl)
@@ -218,6 +224,7 @@ class SettingsActivity : BaseActivity() {
                 np.declaration = fDecl.text.toString().trim()
                 np.footerNote = fFooter.text.toString().trim()
                 np.taxMode = taxMode
+                np.gstRegime = gstRegime
                 np.rateIncludesTax = rateIncl
                 np.showHsn = showHsn
                 np.showLogo = showLogo
@@ -337,6 +344,12 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 16f))
             root.addView(Ui.tv(this, "ShopBill ERP 1.0  ·  offline · no internet permission", 11f, Ui.MUTED))
         }
+    }
+
+    private fun regimeIndex(r: String): Int = when (r) {
+        "COMPOSITION" -> 1
+        "UNREGISTERED" -> 2
+        else -> 0
     }
 
     private fun saveAppearance() {
