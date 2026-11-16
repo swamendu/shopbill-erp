@@ -62,7 +62,7 @@ object ChallanPdf {
         // consignor / consignee
         t(p.name, X0 + 8f, 86f, 11f, true)
         var y = 99f
-        for (ln in wrap(p.address, 8f, X1 / 2f - X0 - 20f)) { t(ln, X0 + 8f, y, 8f); y += 10f }
+        for (ln in wrap((p.addr1 + " " + p.addr2 + " " + p.city).trim(), 8f, X1 / 2f - X0 - 20f)) { t(ln, X0 + 8f, y, 8f); y += 10f }
         if (p.gstin.isNotBlank()) { t("GSTIN: " + p.gstin, X0 + 8f, y, 8f); y += 10f }
         t("Consignor", X0 + 8f, y + 2f, 7f)
 
