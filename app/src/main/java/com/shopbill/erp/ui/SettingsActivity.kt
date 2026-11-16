@@ -309,7 +309,7 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 6f))
             for (u in db.users()) {
                 val r = Ui.row(this)
-                r.addView(Ui.tv(this, u.name + "  ·  " + if (u.role == "OWNER") "Owner" else "Cashier", 13f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                r.addView(Ui.tv(this, u.name + "  ·  " + when (u.role) { "OWNER" -> "Owner"; "MANAGER" -> "Manager"; else -> "Cashier" }, 13f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 if (u.role != "OWNER") {
                     val del = Ui.tv(this, "remove", 12f, Ui.DANGER)
                     del.setOnClickListener { confirm("Remove user", "Remove ${u.name}?") { db.deleteUser(u.id); recreate() } }
@@ -317,7 +317,11 @@ class SettingsActivity : BaseActivity() {
                 }
                 root.addView(r)
             }
-            val addUser = Ui.btn(this, "+ Add cashier", false)
+            val logBtn = Ui.btn(this, "Activity log", false)
+            logBtn.setOnClickListener { startActivity(Intent(this, AuditActivity::class.java)) }
+            root.addView(logBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 8f))
+            val addUser = Ui.btn(this, "+ Add a user (cashier or manager)", false)
             addUser.setOnClickListener { addUserDialog() }
             root.addView(addUser, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             val chPin = Ui.btn(this, "Change my PIN", false)
@@ -464,13 +468,25 @@ class SettingsActivity : BaseActivity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         val name = Ui.field(this, box, "Name", "")
         val pin = Ui.field(this, box, "PIN (4-6 digits)", "", numeric = true)
-        AlertDialog.Builder(this).setTitle("Add cashier").setView(box)
+        box.addView(Ui.label(this, "What can this person do?"))
+        val roles = listOf("Cashier \u2014 billing only", "Manager \u2014 billing, stock, returns, cancelling bills")
+        var role = "CASHIER"
+        val sp = Ui.spinner(this, roles, roles[0])
+        sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                role = if (pos == 1) "MANAGER" else "CASHIER"
+            }
+            override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+        }
+        box.addView(sp)
+        AlertDialog.Builder(this).setTitle("Add a user").setView(box)
             .setPositiveButton("Add") { _, _ ->
                 val n = name.text.toString().trim()
                 val pn = pin.text.toString()
                 if (n.isEmpty() || pn.length < 4) { Ui.toast(this, "Name and a 4+ digit PIN are required"); return@setPositiveButton }
                 val salt = Sec.newSalt()
-                db.saveUser(User(name = n, role = "CASHIER", pinHash = Sec.hash(pn, salt), salt = salt))
+                db.saveUser(User(name = n, role = role, pinHash = Sec.hash(pn, salt), salt = salt))
+                db.audit("User added", n + " as " + (if (role == "MANAGER") "manager" else "cashier"))
                 recreate()
             }.setNegativeButton("Cancel", null).show()
     }

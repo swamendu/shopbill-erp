@@ -138,7 +138,9 @@ class ItemEditActivity : BaseActivity() {
                 item.trackSerial = trackSerial
                 item.favourite = favourite
                 item.itemType = itemType
-                db.saveItem(item)
+                val newId = db.saveItem(item)
+                db.audit(if (id > 0) "Item changed" else "Item added",
+                    item.fullName() + " at \u20B9" + com.shopbill.erp.util.Money.fmt(item.rate))
                 Ui.toast(this, "Saved")
                 finish()
             }
