@@ -16,6 +16,7 @@ import java.util.Locale
 class SchemesActivity : BaseActivity() {
 
     private lateinit var box: LinearLayout
+    private lateinit var incBox: LinearLayout
     private val df = SimpleDateFormat("dd-MMM-yyyy", Locale.US)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,10 +31,26 @@ class SchemesActivity : BaseActivity() {
             box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(box)
             render()
+
+            root.addView(Ui.gap(this, 16f))
+            root.addView(Ui.tv(this, "Back-end incentives", 15f, Ui.INK, true))
+            root.addView(Ui.tv(this, "Money the company pays you later for selling a number of units in a window \u2014 for example \u20B9200 a unit on 0\u20135 units. It never touches the customer\u2019s price.", 11f, Ui.MUTED))
+            root.addView(Ui.gap(this, 8f))
+            val addInc = Ui.btn(this, "Add an incentive", false)
+            addInc.setOnClickListener { editIncentive(null) }
+            root.addView(addInc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 10f))
+            incBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            root.addView(incBox)
+            renderIncentives()
         }
     }
 
-    override fun onResume() { super.onResume(); if (this::box.isInitialized) render() }
+    override fun onResume() {
+        super.onResume()
+        if (this::box.isInitialized) render()
+        if (this::incBox.isInitialized) renderIncentives()
+    }
 
     private fun render() {
         box.removeAllViews()
@@ -66,6 +83,58 @@ class SchemesActivity : BaseActivity() {
             box.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             box.addView(Ui.gap(this, 8f))
         }
+    }
+
+    private fun renderIncentives() {
+        if (!this::incBox.isInitialized) return
+        incBox.removeAllViews()
+        val rows = db.incentiveProgress()
+        if (rows.isEmpty()) {
+            incBox.addView(Ui.tv(this, "No incentives entered.", 12f, Ui.MUTED))
+            return
+        }
+        for (r in rows) {
+            val card = Ui.card(this)
+            card.addView(Ui.tv(this, r[1], 13f, Ui.INK, true))
+            card.addView(Ui.tv(this, (if (r[0].isNotBlank()) r[0] + "  \u00B7  " else "") + "sold " + r[2] + " of slab " + r[3], 11f, Ui.MUTED))
+            card.addView(Ui.kv(this, if (r[5] == "EARNED") "Earned" else "Not reached yet", "\u20B9" + r[4], r[5] == "EARNED"))
+            incBox.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            incBox.addView(Ui.gap(this, 6f))
+        }
+    }
+
+    private fun editIncentive(existing: com.shopbill.erp.data.Incentive?) {
+        val items = db.items("", 0, false, 500)
+        if (items.isEmpty()) { Ui.toast(this, "Add items first"); return }
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        val company = Ui.field(this, v, "Company", existing?.company ?: "")
+        v.addView(Ui.label(this, "Model"))
+        val names = items.map { it.fullName() }
+        val sp = Ui.spinner(this, names, existing?.modelName ?: names[0])
+        v.addView(sp)
+        val name = Ui.field(this, v, "Name (e.g. Nov volume scheme)", existing?.name ?: "")
+        var start = existing?.startTs ?: System.currentTimeMillis()
+        var end = existing?.endTs ?: (System.currentTimeMillis() + 30L * 24 * 3600 * 1000)
+        val startBtn = Ui.btn(this, "From " + df.format(Date(start)), false)
+        val endBtn = Ui.btn(this, "To " + df.format(Date(end)), false)
+        startBtn.setOnClickListener { pickDate(start) { start = it; startBtn.text = "From " + df.format(Date(it)) } }
+        endBtn.setOnClickListener { pickDate(end) { end = it; endBtn.text = "To " + df.format(Date(it)) } }
+        v.addView(startBtn); v.addView(endBtn)
+        val perUnit = Ui.field(this, v, "Rupees per unit", if ((existing?.perUnit ?: 0.0) > 0) Money.qty(existing!!.perUnit) else "", decimal = true)
+        val from = Ui.field(this, v, "Slab starts at (units)", (existing?.slabFrom ?: 0).toString(), numeric = true)
+        val to = Ui.field(this, v, "Slab ends at (0 = no upper limit)", (existing?.slabTo ?: 0).toString(), numeric = true)
+        AlertDialog.Builder(this).setTitle(if (existing == null) "New incentive" else "Edit incentive").setView(v)
+            .setPositiveButton("Save") { _, _ ->
+                val idx = sp.selectedItemPosition.coerceIn(0, items.size - 1)
+                val it: Item = items[idx]
+                db.saveIncentive(com.shopbill.erp.data.Incentive(
+                    id = existing?.id ?: 0, company = company.text.toString().trim(),
+                    itemId = it.id, modelName = it.fullName(), name = name.text.toString().trim(),
+                    startTs = start, endTs = end, perUnit = Ui.num(perUnit.text.toString()),
+                    slabFrom = Ui.num(from.text.toString()).toInt(), slabTo = Ui.num(to.text.toString()).toInt()
+                ))
+                renderIncentives()
+            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun edit(existing: Scheme?) {

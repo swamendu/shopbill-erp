@@ -212,3 +212,17 @@ data class Scheme(
     var needsCode: Boolean = false,
     var notes: String = ""
 )
+
+data class Incentive(
+    var id: Long = 0,
+    var company: String = "",
+    var itemId: Long = 0,
+    var modelName: String = "",
+    var name: String = "",
+    var startTs: Long = 0,
+    var endTs: Long = 0,
+    var perUnit: Double = 0.0,
+    var slabFrom: Int = 0,
+    var slabTo: Int = 0,
+    var notes: String = ""
+)
