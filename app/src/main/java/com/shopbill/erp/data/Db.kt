@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 8) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 9) {
 
     private var DB_SEQ = 1
 
@@ -53,7 +53,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
-        db.execSQL("CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, supplier TEXT, billNo TEXT, total REAL, createdBy TEXT)")
+        db.execSQL("CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, supplier TEXT, billNo TEXT, total REAL, createdBy TEXT, supplierGstin TEXT, invoiceDate INTEGER, taxable REAL, cgst REAL, sgst REAL, igst REAL, itc INTEGER)")
         db.execSQL("CREATE TABLE purchase_items(id INTEGER PRIMARY KEY AUTOINCREMENT, purchaseId INTEGER, itemId INTEGER, qty REAL, cost REAL, amount REAL)")
         db.execSQL("CREATE TABLE stock_moves(id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER, ts INTEGER, qty REAL, type TEXT, ref TEXT, note TEXT)")
         db.execSQL("""CREATE TABLE customers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT,
@@ -99,6 +99,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 invoiceId INTEGER, invoiceNumber TEXT, itemId INTEGER, descr TEXT, serial TEXT, qty REAL,
                 reason TEXT, brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_cust_phone ON customers(phone)")
+        }
+        if (old < 9) {
+            for (c in listOf("supplierGstin TEXT", "invoiceDate INTEGER", "taxable REAL", "cgst REAL",
+                             "sgst REAL", "igst REAL", "itc INTEGER")) {
+                try { db.execSQL("ALTER TABLE purchases ADD COLUMN " + c) } catch (e: Exception) { }
+            }
         }
         if (old < 8) {
             db.execSQL("ALTER TABLE shop ADD COLUMN gstRegime TEXT")
@@ -527,15 +533,35 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     // ---------------- purchases ----------------
 
-    fun savePurchase(supplier: String, billNo: String, lines: List<Pair<Item, Pair<Double, Double>>>): Long {
+    fun savePurchase(supplier: String, billNo: String, lines: List<Pair<Item, Pair<Double, Double>>>,
+                     supplierGstin: String = "", invoiceDate: Long = 0L): Long {
         val db = writableDatabase
         db.beginTransaction()
         try {
             var total = 0.0
             for ((_, qc) in lines) total += qc.first * qc.second
+            // split the GST out of what the supplier charged, using each item's own rate
+            val prof = profile()
+            val incl = prof.rateIncludesTax
+            var taxable = 0.0; var tax = 0.0
+            if (prof.taxMode == "GST") {
+                for ((it, qc) in lines) {
+                    val amt = qc.first * qc.second
+                    if (it.taxRate > 0) {
+                        val t = if (incl) amt * it.taxRate / (100 + it.taxRate) else amt * it.taxRate / 100
+                        taxable += amt - (if (incl) t else 0.0)
+                        tax += t
+                    } else taxable += amt
+                }
+            } else { taxable = total }
             val cv = ContentValues().apply {
                 put("ts", System.currentTimeMillis()); put("supplier", supplier)
                 put("billNo", billNo); put("total", total); put("createdBy", "OWNER")
+                put("supplierGstin", supplierGstin)
+                put("invoiceDate", if (invoiceDate > 0) invoiceDate else System.currentTimeMillis())
+                put("taxable", Money.r2(taxable)); put("cgst", Money.r2(tax / 2))
+                put("sgst", Money.r2(tax / 2)); put("igst", 0.0)
+                put("itc", if (prof.taxMode == "GST" && prof.gstRegime == "REGULAR") 1 else 0)
             }
             val pid = db.insert("purchases", null, cv)
             for ((it, qc) in lines) {
@@ -555,6 +581,21 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             db.setTransactionSuccessful()
             return pid
         } finally { db.endTransaction() }
+    }
+
+    /** Purchases for the input credit register. */
+    fun purchasesBetween(from: Long, to: Long): List<Array<Any>> {
+        val out = ArrayList<Array<Any>>()
+        val c = readableDatabase.rawQuery(
+            "SELECT ts, supplier, supplierGstin, billNo, taxable, cgst, sgst, igst, itc FROM purchases " +
+                "WHERE ts >= ? AND ts <= ? ORDER BY ts DESC", arrayOf(from.toString(), to.toString()))
+        c.use {
+            while (it.moveToNext()) {
+                out.add(arrayOf(it.getLong(0), it.getString(1) ?: "", it.getString(2) ?: "", it.getString(3) ?: "",
+                    it.getDouble(4), it.getDouble(5), it.getDouble(6), it.getDouble(7), it.getInt(8)))
+            }
+        }
+        return out
     }
 
     // ---------------- reports ----------------

@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.shopbill.erp.util.Money
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 class GstActivity : BaseActivity() {
@@ -103,11 +104,37 @@ class GstActivity : BaseActivity() {
             createFile.launch("GSTR3B_" + SimpleDateFormat("MMM_yyyy", Locale.US).format(cal.time) + ".csv")
         }
         body.addView(g3, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val gItc = Ui.btn(this, "Export input credit register (CSV)", false)
+        gItc.setOnClickListener {
+            exportKind = "itc"
+            createFile.launch("ITC_" + SimpleDateFormat("MMM_yyyy", Locale.US).format(cal.time) + ".csv")
+        }
+        body.addView(gItc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        body.addView(Ui.gap(this, 12f))
+
+        val buys = db.purchasesBetween(fromTs(), toTs())
+        val itcCard = Ui.card(this)
+        itcCard.addView(Ui.tv(this, "Input credit this month", 13f, Ui.INK, true))
+        if (buys.isEmpty()) {
+            itcCard.addView(Ui.tv(this, "No purchase bills recorded for this month. Record them in Stock \u2192 Purchase entry and add the supplier GSTIN \u2014 that is what lets you claim credit.", 11f, Ui.MUTED))
+        } else {
+            val claimed = buys.filter { (it[8] as Int) == 1 }
+            itcCard.addView(Ui.kv(this, "Purchase bills", buys.size.toString()))
+            itcCard.addView(Ui.kv(this, "Taxable value", "\u20B9" + Money.fmt(claimed.sumOf { it[4] as Double })))
+            itcCard.addView(Ui.kv(this, "CGST", "\u20B9" + Money.fmt(claimed.sumOf { it[5] as Double })))
+            itcCard.addView(Ui.kv(this, "SGST", "\u20B9" + Money.fmt(claimed.sumOf { it[6] as Double })))
+            itcCard.addView(Ui.kv(this, "Credit available", "\u20B9" + Money.fmt(
+                claimed.sumOf { (it[5] as Double) + (it[6] as Double) + (it[7] as Double) }), true))
+            if (buys.size > claimed.size) {
+                itcCard.addView(Ui.tv(this, (buys.size - claimed.size).toString() + " bill(s) excluded \u2014 no supplier GSTIN, or the shop is not on regular GST.", 11f, Ui.MUTED))
+            }
+        }
+        body.addView(itcCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         body.addView(Ui.gap(this, 12f))
 
         val note = Ui.card(this)
         note.addView(Ui.tv(this, "What these files are", 13f, Ui.INK, true))
-        note.addView(Ui.tv(this, "The GSTR-1 sheet lists every outward supply the return asks for: B2B invoice-wise, B2C rate-wise, B2C large over \u20B92.5 lakh, an HSN summary and your document series including cancelled bills. Hand the CSV to your CA or accountant.\n\nThe 3B sheet gives your outward liability only. Input tax credit is not calculated here, because the app does not yet record GST on purchase bills \u2014 your CA still needs those supplier invoices.", 12f, Ui.MUTED))
+        note.addView(Ui.tv(this, "The GSTR-1 sheet lists every outward supply the return asks for: B2B invoice-wise, B2C rate-wise, B2C large over \u20B92.5 lakh, an HSN summary and your document series including cancelled bills. Hand the CSV to your CA or accountant.\n\nThe 3B sheet gives your outward liability and, from this version, table 4 input credit worked out from the purchase bills you recorded with a supplier GSTIN. The ITC register lists those bills one by one so your CA can tick them against GSTR-2B.", 12f, Ui.MUTED))
         body.addView(note, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
@@ -195,6 +222,29 @@ class GstActivity : BaseActivity() {
         return sb.toString()
     }
 
+    private fun buildItc(): String {
+        val p = db.profile()
+        val sb = StringBuilder()
+        sb.append("ShopBill ERP - Input tax credit register\n")
+        sb.append(row("Shop", p.name, "GSTIN", p.gstin, "Period", periodLabel()))
+        sb.append(row("Date", "Supplier", "Supplier GSTIN", "Invoice no", "Taxable", "CGST", "SGST", "IGST", "Credit claimed"))
+        val df = SimpleDateFormat("dd-MM-yyyy", Locale.US)
+        var tc = 0.0; var ts = 0.0; var ti = 0.0
+        for (b in db.purchasesBetween(fromTs(), toTs())) {
+            val ok = (b[8] as Int) == 1
+            sb.append(row(df.format(Date(b[0] as Long)), b[1] as String, b[2] as String, b[3] as String,
+                Money.fmt(b[4] as Double),
+                if (ok) Money.fmt(b[5] as Double) else "0.00",
+                if (ok) Money.fmt(b[6] as Double) else "0.00",
+                if (ok) Money.fmt(b[7] as Double) else "0.00",
+                if (ok) "Yes" else "No"))
+            if (ok) { tc += b[5] as Double; ts += b[6] as Double; ti += b[7] as Double }
+        }
+        sb.append(row("TOTAL", "", "", "", "", Money.fmt(tc), Money.fmt(ts), Money.fmt(ti), Money.fmt(tc + ts + ti)))
+        sb.append("\nCheck these against GSTR-2B before claiming. Bills marked No were excluded because no supplier GSTIN was recorded.\n")
+        return sb.toString()
+    }
+
     private fun build3b(): String {
         val rows = db.gstLines(fromTs(), toTs()).filter { it.status != "VOID" }
         val p = db.profile()
@@ -209,7 +259,13 @@ class GstActivity : BaseActivity() {
         }
         val t = rows.sumOf { it.taxAmount }
         sb.append(row("TOTAL", Money.fmt(rows.sumOf { taxableOf(it) }), Money.fmt(t / 2), Money.fmt(t / 2), "0.00"))
-        sb.append("\nNote: input tax credit (table 4) is not computed here. The app does not yet record GST on purchase bills; your CA needs those supplier invoices.\n")
+        val buys = db.purchasesBetween(fromTs(), toTs()).filter { (it[8] as Int) == 1 }
+        sb.append("\n4. Eligible input tax credit (from purchase bills you recorded)\n")
+        sb.append(row("Documents", "Taxable value", "CGST", "SGST", "IGST"))
+        sb.append(row(buys.size.toString(),
+            Money.fmt(buys.sumOf { it[4] as Double }), Money.fmt(buys.sumOf { it[5] as Double }),
+            Money.fmt(buys.sumOf { it[6] as Double }), Money.fmt(buys.sumOf { it[7] as Double })))
+        sb.append("\nNote: credit is counted only for purchase bills where you recorded the supplier GSTIN, and only when the shop is on regular GST. Check every invoice against GSTR-2B before claiming.\n")
         return sb.toString()
     }
 }

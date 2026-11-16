@@ -111,13 +111,15 @@ class StockActivity : BaseActivity() {
         val qty = Ui.field(this, boxv, "How many arrived? (" + item.unit + ")", "1", decimal = true)
         val cost = Ui.field(this, boxv, "Cost per " + item.unit + " (updates your profit)", item.cost.toString(), decimal = true)
         val supplier = Ui.field(this, boxv, "Supplier name", "")
+        val supplierGstin = Ui.field(this, boxv, "Supplier GSTIN (for input credit)", "")
         val billNo = Ui.field(this, boxv, "Supplier bill number", "")
         AlertDialog.Builder(this).setTitle(item.fullName()).setView(boxv)
             .setPositiveButton("Add to stock") { _, _ ->
                 val q = Ui.num(qty.text.toString())
                 val c = Ui.num(cost.text.toString())
                 if (q <= 0) { Ui.toast(this, "Quantity must be more than zero"); return@setPositiveButton }
-                db.savePurchase(supplier.text.toString().trim(), billNo.text.toString().trim(), listOf(item to (q to c)))
+                db.savePurchase(supplier.text.toString().trim(), billNo.text.toString().trim(),
+                    listOf(item to (q to c)), supplierGstin.text.toString().trim().uppercase())
                 Ui.toast(this, "Stock updated")
                 render()
             }.setNegativeButton("Cancel", null).show()
