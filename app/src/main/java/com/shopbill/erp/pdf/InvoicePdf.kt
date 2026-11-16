@@ -251,11 +251,50 @@ object InvoicePdf {
     }
 
 
+
+    /** The payment and finance facts as a small aligned table, so a shopkeeper can read it at a glance. */
+    private fun drawPaymentTable(c: Canvas, inv: Invoice, startY: Float) {
+        val paidParts = inv.payments.filter { it.mode == "Cash" || it.mode == "UPI" || it.mode == "Card" }
+            .joinToString(" \u00B7 ") { it.mode + " \u20B9" + Money.fmt(it.amount) }
+        val creditPart = inv.payments.filter { it.mode == "Credit" }
+            .joinToString(" \u00B7 ") { "Credit \u20B9" + Money.fmt(it.amount) }
+        val upiRef = if (inv.upiRef.isNotBlank()) inv.upiRef
+        else inv.payments.firstOrNull { it.mode == "UPI" && it.ref.isNotBlank() }?.ref ?: ""
+
+        val rows = ArrayList<Pair<String, String>>()
+        if (paidParts.isNotBlank()) rows.add("Paid now" to paidParts)
+        else if (inv.payments.isEmpty() && inv.paymentMode != "Finance" && inv.paymentMode != "Split")
+            rows.add("Paid by" to inv.paymentMode + " \u20B9" + Money.fmt(inv.grandTotal))
+        if (creditPart.isNotBlank()) rows.add("On credit" to creditPart)
+        if (upiRef.isNotBlank()) rows.add("UPI reference" to upiRef)
+        if (inv.financeCompany.isNotBlank()) {
+            rows.add("Financed by" to inv.financeCompany +
+                (if (inv.financeRef.isNotBlank()) " \u00B7 Loan " + inv.financeRef else ""))
+            rows.add("Amount financed" to "\u20B9" + Money.fmt(inv.financeAmount))
+            if (inv.emiMonths > 0) rows.add("EMI" to "\u20B9" + Money.fmt(inv.emiAmount) + " \u00D7 " + inv.emiMonths + " months")
+            if (inv.emiStart > 0) rows.add("First EMI" to
+                SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date(inv.emiStart)))
+        }
+        if (rows.isEmpty()) return
+
+        var y = startY + 4f
+        line(c, 25f, y, COL[5] - 5f, y)
+        y += 9f
+        text(c, "PAYMENT & FINANCE", 25f, y, 7.5f, true)
+        y += 8.5f
+        for (r in rows) {
+            if (y > 812f) break
+            text(c, r.first, 25f, y, 7f)
+            text(c, r.second, 92f, y, 7f)
+            y += 8f
+        }
+    }
+
     /** Customer photo, upright and portrait, inside the signature box. */
     private fun drawCustomerPhoto(c: Canvas, inv: Invoice, tb: Float) {
         if (inv.customerPhoto.isBlank()) return
         val bmp = upright(inv.customerPhoto) ?: return
-        val dst = RectF(370f, tb + 125f, 410f, tb + 185f)
+        val dst = RectF(370f, tb + 112f, 410f, tb + 166f)
         val targetAspect = dst.width() / dst.height()
         var sw = bmp.width.toFloat()
         var sh = bmp.height.toFloat()
@@ -264,6 +303,10 @@ object InvoicePdf {
         val sy = (bmp.height - sh) / 2f
         val src = Rect(sx.toInt(), sy.toInt(), (sx + sw).toInt(), (sy + sh).toInt())
         c.drawBitmap(bmp, src, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+        val frame = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 0.6f; color = Color.BLACK }
+        c.drawRect(dst, frame)
+        val cap = if (inv.financeCompany.isNotBlank()) "FINANCED CUSTOMER PHOTO" else "CUSTOMER PHOTO"
+        text(c, cap, (dst.left + dst.right) / 2f, tb + 176f, 5.8f, false, Paint.Align.CENTER)
     }
 
     /** Decodes the photo and applies the camera's EXIF rotation, so faces are not sideways. */
@@ -310,20 +353,7 @@ object InvoicePdf {
         if (p.jurisdiction.isNotBlank()) { dy += 2.9f; text(c, "Subject to ${p.jurisdiction} Jurisdiction", 25f, dy, 8f); dy += 12.9f }
         else dy += 2.9f
         if (p.taxMode == "GST") { text(c, "GOODS ONCE SOLD CANNOT BE RETURNED", 25f, dy, 8f); dy += 10f }
-        if (inv.upiRef.isNotBlank()) { text(c, "UPI ref: " + inv.upiRef, 25f, dy, 8f); dy += 9f }
-        if (inv.payments.isNotEmpty()) {
-            val parts = inv.payments.joinToString("  \u00B7  ") { it.mode + " \u20B9" + Money.fmt(it.amount) }
-            text(c, "Paid: " + parts, 25f, dy, 8f); dy += 9f
-        }
-        if (inv.financeCompany.isNotBlank()) {
-            text(c, "Finance: " + inv.financeCompany + (if (inv.financeRef.isNotBlank()) "  \u00B7  Loan " + inv.financeRef else ""), 25f, dy, 8f)
-            dy += 9f
-            val emi = if (inv.emiMonths > 0)
-                "EMI \u20B9" + Money.fmt(inv.emiAmount) + " x " + inv.emiMonths + " from " + SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date(inv.emiStart))
-            else ""
-            text(c, "Down payment \u20B9" + Money.fmt(inv.downPayment) + " by " + inv.downPaymentMode +
-                "  \u00B7  Financed \u20B9" + Money.fmt(inv.financeAmount) + (if (emi.isNotBlank()) "  \u00B7  " + emi else ""), 25f, dy, 7f)
-        }
+        drawPaymentTable(c, inv, dy)
 
         drawCustomerPhoto(c, inv, tb)
         text(c, "For, " + p.name, (COL[5] + X1) / 2f, declTop + 32.1f, 10f, true, Paint.Align.CENTER)
