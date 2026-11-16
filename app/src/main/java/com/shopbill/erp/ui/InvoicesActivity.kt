@@ -65,8 +65,10 @@ class InvoicesActivity : BaseActivity() {
                     2 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 58), "Receipt $number")
                     3 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 80), "Receipt $number")
                     4 -> PdfUtil.share(this, InvoicePdf.render(this, pr, inv), "Invoice $number", inv.customerPhone)
-                    5 -> voidDialog(id, number)
-                    6 -> returnDialog(id, number)
+                    5 -> if (Session.canVoid()) voidDialog(id, number)
+                         else Ui.toast(this, "Only the owner or a manager can cancel a bill")
+                    6 -> if (Session.isManager()) returnDialog(id, number)
+                         else Ui.toast(this, "Only the owner or a manager can record a return")
                 }
             } catch (e: Exception) { Ui.toast(this, "Failed: " + e.message) }
         }.setNegativeButton("Close", null).show()

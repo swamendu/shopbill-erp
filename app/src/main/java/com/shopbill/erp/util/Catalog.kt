@@ -38,12 +38,14 @@ object Catalog {
         val units: List<String>,
         val categories: List<String>,
         val serial: Boolean = false,
-        val popular: Boolean = false
+        val popular: Boolean = false,
+        val finance: Boolean = false,
+        val kyc: Boolean = false
     )
 
     val PRESETS = listOf(
         Preset("Mobile & Electronics", listOf("pcs"), listOf("Mobiles", "Accessories", "Spares", "Service"),
-            serial = true, popular = true),
+            serial = true, popular = true, finance = true, kyc = true),
         Preset("Grocery / Kirana", listOf("pcs", "kg", "g", "litre", "ml", "packet", "dozen", "bag"),
             listOf("Staples", "Oil & Ghee", "Dairy", "Snacks", "Beverages", "Household"), popular = true),
         Preset("Vegetable & Fruits", listOf("kg", "g", "dozen", "pcs", "bundle"),

@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 6) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 7) {
 
     private var DB_SEQ = 1
 
@@ -34,7 +34,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             invoicePrefix TEXT, invoiceTemplate TEXT, nextNumber INTEGER, noteDefault TEXT, termsDefault TEXT,
             stateCode TEXT, rateIncludesTax INTEGER, showLogo INTEGER, showHsn INTEGER, upiId TEXT,
             preventScreenshots INTEGER, enabledUnits TEXT, deviceRole TEXT, deviceName TEXT,
-            deviceId TEXT, syncPin TEXT, demoMode INTEGER, theme TEXT, night INTEGER)""")
+            deviceId TEXT, syncPin TEXT, demoMode INTEGER, theme TEXT, night INTEGER, useFinance INTEGER, useKycPhoto INTEGER)""")
         db.execSQL("""CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, role TEXT,
             pinHash TEXT, salt TEXT, active INTEGER)""")
         db.execSQL("CREATE TABLE categories(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")
@@ -100,6 +100,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 reason TEXT, brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_cust_phone ON customers(phone)")
         }
+        if (old < 7) {
+            db.execSQL("ALTER TABLE shop ADD COLUMN useFinance INTEGER")
+            db.execSQL("ALTER TABLE shop ADD COLUMN useKycPhoto INTEGER")
+        }
         if (old < 6) {
             db.execSQL("ALTER TABLE shop ADD COLUMN theme TEXT")
             db.execSQL("ALTER TABLE shop ADD COLUMN night INTEGER")
@@ -140,7 +144,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 syncPin = s(c, "syncPin"),
                 demoMode = c.getColumnIndex("demoMode").let { if (it < 0) false else c.getInt(it) == 1 },
                 theme = s(c, "theme").ifBlank { "Green" },
-                night = c.getColumnIndex("night").let { if (it < 0) false else c.getInt(it) == 1 }
+                night = c.getColumnIndex("night").let { if (it < 0) false else c.getInt(it) == 1 },
+                useFinance = c.getColumnIndex("useFinance").let { if (it < 0) true else c.getInt(it) == 1 },
+                useKycPhoto = c.getColumnIndex("useKycPhoto").let { if (it < 0) true else c.getInt(it) == 1 }
             )
         }
     }
@@ -170,6 +176,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             put("demoMode", if (p.demoMode) 1 else 0)
             put("theme", p.theme)
             put("night", if (p.night) 1 else 0)
+            put("useFinance", if (p.useFinance) 1 else 0)
+            put("useKycPhoto", if (p.useKycPhoto) 1 else 0)
         }
         writableDatabase.insertWithOnConflict("shop", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }

@@ -34,7 +34,9 @@ data class ShopProfile(
     var syncPin: String = "",
     var demoMode: Boolean = false,
     var theme: String = "Green",
-    var night: Boolean = false
+    var night: Boolean = false,
+    var useFinance: Boolean = true,
+    var useKycPhoto: Boolean = true
 ) {
     fun isConfigured(): Boolean = name.trim().isNotEmpty()
     fun addressLines(): List<String> {

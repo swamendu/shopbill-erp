@@ -72,7 +72,11 @@ class ItemsActivity : BaseActivity() {
                 startActivity(Intent(this, ItemEditActivity::class.java).putExtra("id", item.id))
             }
             c.setOnLongClickListener {
-                confirm("Delete item", "Remove ${item.fullName()} from the catalogue?") { db.deleteItem(item.id); render() }
+                if (!Session.isOwner()) {
+                    Ui.toast(this, "Only the owner can delete items")
+                } else {
+                    confirm("Delete item", "Remove ${item.fullName()} from the catalogue?") { db.deleteItem(item.id); render() }
+                }
                 true
             }
             listBox.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))

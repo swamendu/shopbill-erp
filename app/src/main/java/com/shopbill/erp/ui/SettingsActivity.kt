@@ -27,6 +27,8 @@ class SettingsActivity : BaseActivity() {
     private var showHsn = true
     private var showLogo = true
     private var noShots = false
+    private var useFin = true
+    private var useKyc = true
 
     private val backupTo = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri != null) {
@@ -71,6 +73,7 @@ class SettingsActivity : BaseActivity() {
         night = p.night
         logoPath = p.logoPath; taxMode = p.taxMode; rateIncl = p.rateIncludesTax
         showHsn = p.showHsn; showLogo = p.showLogo; noShots = p.preventScreenshots
+        useFin = p.useFinance; useKyc = p.useKycPhoto
 
         screen("Settings", back = true) { root ->
             if (p.demoMode) {
@@ -126,6 +129,25 @@ class SettingsActivity : BaseActivity() {
             root.addView(cbNight)
             root.addView(Ui.gap(this, 18f))
 
+            if (!Session.isOwner()) {
+                root.addView(Ui.tv(this, "Staff access", 15f, Ui.INK, true))
+                root.addView(Ui.gap(this, 4f))
+                root.addView(Ui.tv(this, "You can bill, look at stock and take a backup. Shop settings, users, categories, restoring a backup and erasing data belong to the owner.", 12f, Ui.MUTED))
+                root.addView(Ui.gap(this, 10f))
+                val bk2 = Ui.btn(this, "Back up now", false)
+                bk2.setOnClickListener { backupTo.launch("shopbill-backup-" + System.currentTimeMillis() + ".json") }
+                root.addView(bk2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                val rf2 = Ui.btn(this, "Refresh app (keeps your data)", false)
+                rf2.setOnClickListener {
+                    startActivity(Intent(this, HomeActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
+                    })
+                    finish()
+                }
+                root.addView(rf2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                return@screen
+            }
+
             // ---- shop profile
             root.addView(Ui.tv(this, "Shop profile", 15f, Ui.INK, true))
             root.addView(Ui.gap(this, 6f))
@@ -169,6 +191,11 @@ class SettingsActivity : BaseActivity() {
             val cbLogo = CheckBox(this).apply { text = "Print logo on invoice"; isChecked = showLogo; setOnCheckedChangeListener { _, v -> showLogo = v } }
             val cbSec = CheckBox(this).apply { text = "Block screenshots (security)"; isChecked = noShots; setOnCheckedChangeListener { _, v -> noShots = v } }
             root.addView(cbHsn); root.addView(cbLogo); root.addView(cbSec)
+            root.addView(Ui.label(this, "What this shop does"))
+            val cbFin = Ui.check(this, "Sell on finance (EMI through a finance company)", useFin) { v -> useFin = v }
+            val cbKyc = Ui.check(this, "Capture the customer photo for finance bills", useKyc) { v -> useKyc = v }
+            root.addView(cbFin); root.addView(cbKyc)
+            root.addView(Ui.tv(this, "Switch these off for a grocery, sweet, vegetable or hardware shop \u2014 the finance row and the photo disappear from the bill screen.", 11f, Ui.MUTED))
             root.addView(Ui.gap(this, 12f))
 
             val save = Ui.btn(this, "Save settings", true)
@@ -195,6 +222,8 @@ class SettingsActivity : BaseActivity() {
                 np.showHsn = showHsn
                 np.showLogo = showLogo
                 np.preventScreenshots = noShots
+                np.useFinance = useFin
+                np.useKycPhoto = useKyc
                 db.saveProfile(np)
                 Ui.toast(this, "Settings saved")
             }

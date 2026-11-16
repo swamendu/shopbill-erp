@@ -74,4 +74,6 @@ object Session {
     var role: String = "OWNER"
     var user: String = "Owner"
     fun isOwner(): Boolean = role == "OWNER"
+    fun isManager(): Boolean = role == "MANAGER" || isOwner()
+    fun canVoid(): Boolean = role == "MANAGER" || isOwner()
 }

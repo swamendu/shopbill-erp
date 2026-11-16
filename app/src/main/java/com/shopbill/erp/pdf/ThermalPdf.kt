@@ -66,6 +66,20 @@ object ThermalPdf {
         add(dash(inner), 6f, false, Paint.Align.CENTER, 1f)
         pair("GRAND TOTAL", "Rs." + Money.fmt(inv.grandTotal), 8.5f, true, 2f)
         for (w in wrapWords(Money.words(inv.grandTotal), 34)) add(w, 5.5f, false, Paint.Align.LEFT, 0.5f)
+        if (inv.payments.isNotEmpty()) {
+            for (pm in inv.payments) pair(pm.mode, "Rs." + Money.fmt(pm.amount), 6f, false, 0.5f)
+            val ref = if (inv.upiRef.isNotBlank()) inv.upiRef
+            else inv.payments.firstOrNull { it.mode == "UPI" && it.ref.isNotBlank() }?.ref ?: ""
+            if (ref.isNotBlank()) add("UPI ref: " + ref, 5.5f, false, Paint.Align.LEFT, 0.5f)
+        } else if (inv.paymentMode.isNotBlank() && inv.paymentMode != "Split") {
+            pair("Paid by", inv.paymentMode, 6f, false, 0.5f)
+        }
+        if (inv.financeCompany.isNotBlank()) {
+            add("Finance: " + inv.financeCompany + (if (inv.financeRef.isNotBlank()) " (" + inv.financeRef + ")" else ""), 5.5f, false, Paint.Align.LEFT, 0.5f)
+            add("Financed Rs." + Money.fmt(inv.financeAmount), 5.5f, false, Paint.Align.LEFT, 0.5f)
+            if (inv.emiMonths > 0) add("EMI Rs." + Money.fmt(inv.emiAmount) + " x " + inv.emiMonths +
+                " from " + SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date(inv.emiStart)), 5.5f, false, Paint.Align.LEFT, 0.5f)
+        }
         add(dash(inner), 6f, false, Paint.Align.CENTER, 2f)
         if (p.jurisdiction.isNotBlank()) add("Subject to ${p.jurisdiction} Jurisdiction", 5.5f, false, Paint.Align.CENTER, 1f)
         add("Thank you, visit again", 6f, false, Paint.Align.CENTER, 1f)

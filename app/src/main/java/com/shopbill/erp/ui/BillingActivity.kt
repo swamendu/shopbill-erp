@@ -114,7 +114,7 @@ class BillingActivity : BaseActivity() {
             val capBtn = Ui.btn(this, "Take photo", false)
             capBtn.setOnClickListener { capturePhoto() }
             photoRow.addView(capBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            custBox.addView(photoRow)
+            if (p?.useKycPhoto == true) custBox.addView(photoRow)
             custBox.visibility = android.view.View.GONE
             root.addView(custBox)
             root.addView(Ui.gap(this, 14f))
@@ -182,6 +182,11 @@ class BillingActivity : BaseActivity() {
             fCard = tenderField(payCard, "Card")
             fCredit = tenderField(payCard, "Credit (customer pays later)")
             fFinance = tenderField(payCard, "Finance (company pays later)")
+            if (p?.useFinance != true) {
+                val fi = payCard.indexOfChild(fFinance)
+                if (fi > 0) payCard.getChildAt(fi - 1).visibility = android.view.View.GONE
+                fFinance.visibility = android.view.View.GONE
+            }
             remainView = Ui.tv(this, "", 13f, Ui.INK, true)
             remainView.setPadding(0, dp(10f), 0, dp(4f))
             payCard.addView(remainView)
@@ -192,7 +197,7 @@ class BillingActivity : BaseActivity() {
                 }
                 financeDialog()
             }
-            payCard.addView(finBtn)
+            if (p?.useFinance == true) payCard.addView(finBtn)
             if (p?.taxMode == "GST") {
                 payCard.addView(Ui.tv(this, if (p?.rateIncludesTax == true)
                     "Prices include GST \u2014 the tax is inside the rate." else "GST is added on top of the rate.", 11f, Ui.MUTED))
