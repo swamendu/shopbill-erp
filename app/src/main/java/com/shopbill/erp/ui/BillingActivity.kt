@@ -676,8 +676,26 @@ class BillingActivity : BaseActivity() {
         if (users.isEmpty()) { Ui.toast(this, "No users set up"); return }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         box.addView(Ui.tv(this, "Rate ₹" + Money.fmt(item.rate) + "  →  ₹" + Money.fmt(newRate), 14f, Ui.INK, true))
-        if (item.cost > 0 && newRate < item.cost)
-            box.addView(Ui.tv(this, "Warning: this is below the purchase cost of ₹" + Money.fmt(item.cost), 12f, Ui.DANGER))
+        val sc = db.activeScheme(item.id)
+        if (item.mop > 0) {
+            val offMop = item.mop - newRate
+            val brand = sc?.cashBrand ?: 0.0
+            box.addView(Ui.tv(this, "MOP \u20B9" + Money.fmt(item.mop) +
+                (if (sc != null) "  \u00B7  " + sc.name + ": company \u20B9" + Money.fmt(brand) else "  \u00B7  no scheme running"),
+                11f, Ui.MUTED))
+            if (offMop > 0) {
+                val dealerShare = (offMop - brand).coerceAtLeast(0.0)
+                box.addView(Ui.tv(this, "Discount \u20B9" + Money.fmt(offMop) + " \u2014 company pays \u20B9" +
+                    Money.fmt(minOf(brand, offMop)) + ", your money \u20B9" + Money.fmt(dealerShare), 12f,
+                    if (dealerShare > 0) Ui.DANGER else Ui.BRAND))
+            }
+        }
+        if (item.landing > 0 && newRate < item.landing) {
+            box.addView(Ui.tv(this, "Below the landing price of \u20B9" + Money.fmt(item.landing) +
+                " \u2014 this sale loses \u20B9" + Money.fmt(item.landing - newRate), 12f, Ui.DANGER))
+        } else if (item.cost > 0 && newRate < item.cost) {
+            box.addView(Ui.tv(this, "Warning: this is below the purchase cost of \u20B9" + Money.fmt(item.cost), 12f, Ui.DANGER))
+        }
         box.addView(Ui.label(this, "Who is authorising this?"))
         val sp = Ui.spinner(this, users.map { it.name })
         box.addView(sp)
