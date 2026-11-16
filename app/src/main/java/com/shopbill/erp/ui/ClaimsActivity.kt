@@ -63,8 +63,8 @@ class ClaimsActivity : BaseActivity() {
             box.addView(Ui.gap(this, 6f))
             for (n in notes) {
                 val c = Ui.card(this)
-                c.addView(Ui.tv(n[1] + (if (n[2].isNotBlank()) "  \u00B7  " + n[2] else ""), 13f, Ui.INK, true))
-                c.addView(Ui.tv("\u20B9" + n[3] + "  \u00B7  " + df.format(Date(n[0].toLong())), 11f, Ui.MUTED))
+                c.addView(Ui.tv(this, n[1] + (if (n[2].isNotBlank()) "  \u00B7  " + n[2] else ""), 13f, Ui.INK, true))
+                c.addView(Ui.tv(this, "\u20B9" + n[3] + "  \u00B7  " + df.format(Date(n[0].toLong())), 11f, Ui.MUTED))
                 box.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 box.addView(Ui.gap(this, 6f))
             }
