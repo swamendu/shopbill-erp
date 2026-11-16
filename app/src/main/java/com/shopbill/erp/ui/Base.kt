@@ -37,7 +37,8 @@ abstract class BaseActivity : AppCompatActivity() {
 
     protected fun dp(v: Float): Int = Ui.dp(this, v)
 
-    protected fun screen(title: String, back: Boolean = true, showLock: Boolean = false, content: (LinearLayout) -> Unit) {
+    protected fun screen(title: String, back: Boolean = true, showLock: Boolean = false,
+                         footer: ((LinearLayout) -> Unit)? = null, content: (LinearLayout) -> Unit) {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.PAPER) }
         root.addView(topBar(title, back, showLock))
         val scroll = ScrollView(this).apply { isFillViewport = true }
@@ -47,6 +48,15 @@ abstract class BaseActivity : AppCompatActivity() {
         }
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        if (footer != null) {
+            val bar = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(Ui.WHITE)
+                setPadding(dp(14f), dp(10f), dp(14f), dp(12f))
+            }
+            footer(bar)
+            root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
         setContentView(root)
         content(body)
         builtTheme = Ui.themeName

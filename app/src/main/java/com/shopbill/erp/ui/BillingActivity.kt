@@ -64,13 +64,64 @@ class BillingActivity : BaseActivity() {
     private var paymentMode = "Cash"
     private var upiRef = ""
     private var upiRefField: EditText? = null
+    private lateinit var custBox: LinearLayout
+    private lateinit var remainView: TextView
+    private lateinit var footerTotal: TextView
+    private lateinit var fCash: EditText
+    private lateinit var fUpi: EditText
+    private lateinit var fCard: EditText
+    private lateinit var fCredit: EditText
+    private lateinit var fFinance: EditText
     private var customerOpen = false
     private var p: com.shopbill.erp.data.ShopProfile? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         p = db.profile()
-        screen("New bill", back = true) { root ->
+        screen("New bill", back = true, footer = { bar ->
+            footerTotal = Ui.tv(this, "\u20B9" + Money.fmt(0.0), 18f, Ui.INK, true)
+            val r = Ui.row(this)
+            r.addView(footerTotal, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            bar.addView(r)
+            bar.addView(Ui.gap(this, 6f))
+            val save = Ui.btn(this, "Save & print invoice", true)
+            save.setOnClickListener { saveInvoice() }
+            bar.addView(save, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }) { root ->
+
+            // ---------------- 1. customer ----------------
+            val custHead = Ui.btn(this, "Customer details (optional)", false)
+            custHead.setOnClickListener { customerOpen = !customerOpen; renderCustomer() }
+            root.addView(custHead)
+            custBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            custPhone = Ui.field(this, custBox, "Mobile number", "", numeric = true)
+            custPhone.addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(e: Editable?) { lookupCustomer(e?.toString() ?: "") }
+                override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+            })
+            custHint = Ui.tv(this, "", 11f, Ui.BRAND)
+            custBox.addView(custHint)
+            custName = Ui.field(this, custBox, "Customer name", "")
+            custAddress = Ui.field(this, custBox, "Address", "", multiline = true)
+            custGstin = Ui.field(this, custBox, "Customer GSTIN", "")
+            val photoRow = Ui.row(this)
+            photoView = android.widget.ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(64f), dp(64f))
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            }
+            photoRow.addView(photoView)
+            val capBtn = Ui.btn(this, "Take photo", false)
+            capBtn.setOnClickListener { capturePhoto() }
+            photoRow.addView(capBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            custBox.addView(photoRow)
+            custBox.visibility = android.view.View.GONE
+            root.addView(custBox)
+            root.addView(Ui.gap(this, 14f))
+
+            // ---------------- 2. items ----------------
+            root.addView(Ui.tv(this, "Items", 14f, Ui.INK, true))
+            root.addView(Ui.gap(this, 6f))
             val sr = Ui.row(this)
             search = Ui.et(this, "Search item or scan barcode")
             search.addTextChangedListener(object : TextWatcher {
@@ -90,20 +141,18 @@ class BillingActivity : BaseActivity() {
 
             suggestions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(suggestions)
-            root.addView(Ui.gap(this, 8f))
 
             val favs = db.favourites(6)
             val recents = db.recentItems(8).filter { r -> favs.none { it.id == r.id } }
             if (favs.isNotEmpty() || recents.isNotEmpty()) {
-                root.addView(Ui.tv(this, "Quick pick", 14f, Ui.INK, true))
-                root.addView(Ui.tv(this, "Favourites first, then what sold most recently.", 11f, Ui.MUTED))
-                root.addView(Ui.gap(this, 6f))
+                root.addView(Ui.tv(this, "Quick pick", 12f, Ui.MUTED, true))
+                root.addView(Ui.gap(this, 4f))
                 fun quickRow(entry: Item) {
                     val qc = Ui.card(this)
                     val qr = Ui.row(this)
                     qr.addView(Ui.tv(this, (if (entry.favourite) "\u2605 " else "") + entry.fullName(), 13f, Ui.INK, true),
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    qr.addView(Ui.tv(this, "\u20B9" + Money.fmt(entry.rate) + " / " + entry.unit, 12f, Ui.MUTED))
+                    qr.addView(Ui.tv(this, "\u20B9" + Money.fmt(entry.rate), 12f, Ui.MUTED))
                     qc.addView(qr)
                     qc.setOnClickListener { addToCart(entry) }
                     root.addView(qc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -111,90 +160,82 @@ class BillingActivity : BaseActivity() {
                 }
                 favs.forEach { quickRow(it) }
                 recents.forEach { quickRow(it) }
-                root.addView(Ui.gap(this, 6f))
             }
 
-            root.addView(Ui.tv(this, "Cart", 14f, Ui.INK, true))
-            root.addView(Ui.gap(this, 6f))
             cartBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(cartBox)
             root.addView(Ui.gap(this, 10f))
 
+            // ---------------- 3. totals ----------------
             totalsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(totalsBox)
-            root.addView(Ui.gap(this, 10f))
+            root.addView(Ui.gap(this, 14f))
 
-            val custBtn = Ui.btn(this, "Add customer details (optional)", false)
-            custBtn.setOnClickListener { customerOpen = !customerOpen; renderCustomer(); renderCart() }
-            root.addView(custBtn)
-            root.addView(Ui.gap(this, 8f))
-            val custBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "custbox" }
-            custPhone = Ui.field(this, custBox, "Mobile number", "", numeric = true)
-            custPhone.addTextChangedListener(object : TextWatcher {
-                override fun afterTextChanged(e: Editable?) { lookupCustomer(e?.toString() ?: "") }
-                override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
-            })
-            custHint = Ui.tv(this, "", 11f, Ui.BRAND)
-            custBox.addView(custHint)
-            custName = Ui.field(this, custBox, "Customer name", "")
-            custAddress = Ui.field(this, custBox, "Address", "", multiline = true)
-            custGstin = Ui.field(this, custBox, "Customer GSTIN", "")
-            custBox.addView(Ui.label(this, "Customer photo (for finance)"))
-            val photoRow = Ui.row(this)
-            photoView = android.widget.ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(64f), dp(64f))
-                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            }
-            photoRow.addView(photoView)
-            val capBtn = Ui.btn(this, "Take photo", false)
-            capBtn.setOnClickListener { capturePhoto() }
-            photoRow.addView(capBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            custBox.addView(photoRow)
-            custBox.visibility = android.view.View.GONE
-            root.addView(custBox)
-
-            root.addView(Ui.label(this, "Payment mode"))
-            val sp = Ui.spinner(this, listOf("Cash", "UPI", "Card", "Credit", "Finance", "Split"), "Cash")
-            sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
-                    paymentMode = listOf("Cash", "UPI", "Card", "Credit", "Finance", "Split")[pos]
-                }
-                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
-            }
-            root.addView(sp)
-            if (p?.taxMode == "GST") {
-                root.addView(Ui.tv(this, if (p?.rateIncludesTax == true) "Prices include GST \u2014 the tax is inside the rate."
-                    else "GST is added on top of the rate.", 11f, Ui.MUTED))
-            }
-            upiRefField = Ui.field(this, root, "UPI reference (optional, if paid by UPI)", "")
-            val finBtn = Ui.btn(this, "Finance details (company, EMI, down payment)", false)
+            // ---------------- 4. payment ----------------
+            root.addView(Ui.tv(this, "Payment", 14f, Ui.INK, true))
+            root.addView(Ui.gap(this, 6f))
+            val payCard = Ui.card(this)
+            payCard.addView(Ui.tv(this, "Type what the customer actually paid. The parts must add up to the bill total.", 11f, Ui.MUTED))
+            fCash = tenderField(payCard, "Cash")
+            fUpi = tenderField(payCard, "UPI")
+            upiRefField = Ui.field(this, payCard, "UPI reference (optional)", "")
+            fCard = tenderField(payCard, "Card")
+            fCredit = tenderField(payCard, "Credit (customer pays later)")
+            fFinance = tenderField(payCard, "Finance (company pays later)")
+            remainView = Ui.tv(this, "", 13f, Ui.INK, true)
+            remainView.setPadding(0, dp(10f), 0, dp(4f))
+            payCard.addView(remainView)
+            val finBtn = Ui.btn(this, "Finance details (company, EMI)", false)
             finBtn.setOnClickListener {
-                if (paymentMode != "Finance" && paymentMode != "Split") {
-                    Ui.toast(this, "Choose Finance or Split as the payment mode first"); return@setOnClickListener
+                if (Ui.num(fFinance.text.toString()) <= 0.0) {
+                    Ui.toast(this, "Enter the amount the finance company will pay first"); return@setOnClickListener
                 }
                 financeDialog()
             }
-            root.addView(finBtn)
-            val splitBtn = Ui.btn(this, "Enter split payment (cash + UPI + card)", false)
-            splitBtn.setOnClickListener {
-                if (paymentMode != "Split") { Ui.toast(this, "Choose Split as the payment mode first"); return@setOnClickListener }
-                splitDialog()
+            payCard.addView(finBtn)
+            if (p?.taxMode == "GST") {
+                payCard.addView(Ui.tv(this, if (p?.rateIncludesTax == true)
+                    "Prices include GST \u2014 the tax is inside the rate." else "GST is added on top of the rate.", 11f, Ui.MUTED))
             }
-            root.addView(splitBtn)
-            root.addView(Ui.gap(this, 14f))
-
-            val save = Ui.btn(this, "Save & print invoice", true)
-            save.setOnClickListener { saveInvoice() }
-            root.addView(save, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(payCard)
+            root.addView(Ui.gap(this, 20f))
 
             renderCart()
         }
     }
 
-    private fun renderCustomer() {
-        val box = body.findViewWithTag<LinearLayout>("custbox")
-        box?.visibility = if (customerOpen) android.view.View.VISIBLE else android.view.View.GONE
+    private fun tenderField(parent: LinearLayout, label: String): EditText {
+        val e = Ui.field(this, parent, label, "", decimal = true)
+        e.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) { updateRemaining() }
+            override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+        })
+        return e
+    }
+
+    private fun tendered(): Double =
+        Ui.num(fCash.text.toString()) + Ui.num(fUpi.text.toString()) +
+            Ui.num(fCard.text.toString()) + Ui.num(fCredit.text.toString()) +
+            Ui.num(fFinance.text.toString())
+
+    private fun updateRemaining() {
+        if (!this::remainView.isInitialized) return
+        val (t, tx, _) = totals()
+        val total = Money.roundRupee(t + tx)
+        val paid = Money.r2(tendered())
+        val diff = Money.r2(total - paid)
+        remainView.text = when {
+            total <= 0.0 -> "Add items to see the balance"
+            diff > 0.5 -> "\u20B9" + Money.fmt(diff) + " still unpaid"
+            diff < -0.5 -> "\u20B9" + Money.fmt(-diff) + " more than the bill"
+            else -> "Paid in full"
+        }
+        remainView.setTextColor(when {
+            total <= 0.0 -> Ui.MUTED
+            Math.abs(diff) <= 0.5 -> Ui.BRAND
+            else -> Ui.DANGER
+        })
     }
 
     private fun startScan() {
@@ -445,13 +486,7 @@ class BillingActivity : BaseActivity() {
         box.addView(compSp)
         val compOther = Ui.field(this, box, "Company name (only if Other)", if (companies.contains(finCompany)) "" else finCompany)
         val ref = Ui.field(this, box, "Loan / reference number", finRef)
-        val total = totals().let { it.first + it.second }
-        val rounded = Money.roundRupee(total)
-        box.addView(Ui.tv(this, "Bill total ₹" + Money.fmt(rounded) + ". The finance company pays the rest.", 11f, Ui.MUTED))
-        val down = Ui.field(this, box, "Down payment received now", if (finDown > 0) Money.qty(finDown) else "0", decimal = true)
-        box.addView(Ui.label(this, "Down payment mode"))
-        val dmSp = Ui.spinner(this, listOf("Cash", "UPI", "Card"), finDownMode)
-        box.addView(dmSp)
+        box.addView(Ui.tv(this, "The cash, UPI and card amounts above are what the customer paid now. This is the part the finance company pays later.", 11f, Ui.MUTED))
         val months = Ui.field(this, box, "EMI months (e.g. 10)", if (finMonths > 0) finMonths.toString() else "", numeric = true)
         val emi = Ui.field(this, box, "EMI per month", if (finEmi > 0) Money.qty(finEmi) else "", decimal = true)
         var startTs = if (finStart > 0) finStart else System.currentTimeMillis() + 30L * 86400000L
@@ -477,12 +512,8 @@ class BillingActivity : BaseActivity() {
                 var company = companies[compSp.selectedItemPosition]
                 if (company == "Other") company = compOther.text.toString().trim()
                 if (company.isBlank()) { compOther.error = "Company is required"; return@setOnClickListener }
-                val dp = Ui.num(down.text.toString())
-                if (dp > rounded) { down.error = "Down payment cannot exceed the bill total"; return@setOnClickListener }
                 finCompany = company
                 finRef = ref.text.toString().trim()
-                finDown = dp
-                finDownMode = listOf("Cash", "UPI", "Card")[dmSp.selectedItemPosition]
                 finMonths = Ui.num(months.text.toString()).toInt()
                 finEmi = Ui.num(emi.text.toString())
                 finStart = startTs
@@ -589,6 +620,8 @@ class BillingActivity : BaseActivity() {
         card.addView(Ui.rule(this))
         card.addView(Ui.kv(this, "Grand total", "\u20B9" + Money.fmt(rounded), true))
         totalsBox.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        if (this::footerTotal.isInitialized) footerTotal.text = "\u20B9" + Money.fmt(rounded)
+        updateRemaining()
     }
 
     private fun saveInvoice() {
@@ -597,6 +630,35 @@ class BillingActivity : BaseActivity() {
         val (taxable, tax, gross) = totals()
         val exact = taxable + tax
         val rounded = Money.roundRupee(exact)
+
+        val cash = Ui.num(fCash.text.toString())
+        val upi = Ui.num(fUpi.text.toString())
+        val card = Ui.num(fCard.text.toString())
+        val credit = Ui.num(fCredit.text.toString())
+        val fin = Ui.num(fFinance.text.toString())
+        val paid = Money.r2(cash + upi + card + credit + fin)
+        if (paid <= 0.0) { Ui.toast(this, "Enter what the customer paid"); return }
+        if (Math.abs(paid - rounded) > 0.5) {
+            Ui.toast(this, if (paid < rounded)
+                "\u20B9" + Money.fmt(rounded - paid) + " still unpaid"
+            else "\u20B9" + Money.fmt(paid - rounded) + " more than the bill total")
+            return
+        }
+        if (fin > 0 && finCompany.isBlank()) {
+            Ui.toast(this, "Tap Finance details and add the company and EMI"); return
+        }
+        val used = listOf("Cash" to cash, "UPI" to upi, "Card" to card, "Credit" to credit, "Finance" to fin)
+            .filter { it.second > 0.0 }
+        val mode = if (used.size == 1) used[0].first else "Split"
+        val pays = used.map {
+            com.shopbill.erp.data.Payment(
+                it.first, it.second,
+                when (it.first) {
+                    "UPI" -> upiRefField?.text?.toString()?.trim() ?: ""
+                    "Finance" -> finRef
+                    else -> ""
+                })
+        }
         val cName = custName.text.toString().trim()
         val cPhone = custPhone.text.toString().trim()
         val cAddr = custAddress.text.toString().trim()
@@ -615,16 +677,15 @@ class BillingActivity : BaseActivity() {
             customerAddress = cAddr,
             customerPhoto = custPhotoPath,
             upiRef = upiRefField?.text?.toString()?.trim() ?: "",
-            financeCompany = if (paymentMode == "Finance" || splitFinance > 0) finCompany else "",
-            financeRef = if (paymentMode == "Finance" || splitFinance > 0) finRef else "",
-            downPayment = if (paymentMode == "Finance") finDown
-                else if (splitFinance > 0) Money.r2(splitCash + splitUpi + splitCard) else 0.0,
-            downPaymentMode = if (paymentMode == "Finance") finDownMode else if (splitFinance > 0) "Split" else "",
-            financeAmount = if (paymentMode == "Finance") Money.r2(rounded - finDown) else splitFinance,
-            emiAmount = if (paymentMode == "Finance" || splitFinance > 0) finEmi else 0.0,
-            emiMonths = if (paymentMode == "Finance" || splitFinance > 0) finMonths else 0,
-            emiStart = if (paymentMode == "Finance" || splitFinance > 0) finStart else 0L,
-            paymentMode = paymentMode,
+            financeCompany = if (fin > 0) finCompany else "",
+            financeRef = if (fin > 0) finRef else "",
+            downPayment = Money.r2(cash + upi + card),
+            downPaymentMode = if (used.size > 1) "Split" else if (used.isNotEmpty()) used[0].first else "",
+            financeAmount = fin,
+            emiAmount = if (fin > 0) finEmi else 0.0,
+            emiMonths = if (fin > 0) finMonths else 0,
+            emiStart = if (fin > 0) finStart else 0L,
+            paymentMode = mode,
             subtotal = gross,
             discount = cart.sumOf { it.discount },
             taxable = Money.r2(taxable),
@@ -633,8 +694,8 @@ class BillingActivity : BaseActivity() {
             igst = 0.0,
             roundOff = Money.r2(rounded - exact),
             grandTotal = rounded,
-            payments = buildPayments(),
-            status = if (paymentMode == "Credit" || (paymentMode == "Split" && splitCredit > 0)) "CREDIT" else "PAID",
+            payments = pays,
+            status = if (credit > 0) "CREDIT" else "PAID",
             createdBy = Session.user,
             uuid = java.util.UUID.randomUUID().toString(),
             deviceId = pr.deviceId
