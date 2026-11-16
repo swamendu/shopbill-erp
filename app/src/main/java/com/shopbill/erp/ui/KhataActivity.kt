@@ -39,7 +39,7 @@ class KhataActivity : BaseActivity() {
         var total = 0.0
         for (r in rows) {
             val card = Ui.card(this)
-            card.addView(Ui.tv(r[1], 14f, Ui.INK, true))
+            card.addView(Ui.tv(this, r[1], 14f, Ui.INK, true))
             card.addView(Ui.kv(this, "Owed", "\u20B9" + r[4], true))
             card.addView(Ui.tv(this, r[6] + " bill(s)  \u00B7  since " +
                 SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date(r[5].toLong())), 11f, Ui.MUTED))
@@ -63,8 +63,8 @@ class KhataActivity : BaseActivity() {
             val label = if (l[0] == "BILL") "Bill " + l[1] + "  " + df.format(Date(l[2].toLong()))
             else "Paid  " + df.format(Date(l[2].toLong())) + (if (l[4].isNotBlank()) "  " + l[4] else "")
             val row = Ui.row(this)
-            row.addView(Ui.tv(label, 12f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(Ui.tv((if (l[0] == "BILL") "" else "\u2212") + "\u20B9" + l[3], 12f, if (l[0] == "BILL") Ui.INK else Ui.BRAND))
+            row.addView(Ui.tv(this, label, 12f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(Ui.tv(this, (if (l[0] == "BILL") "" else "\u2212") + "\u20B9" + l[3], 12f, if (l[0] == "BILL") Ui.INK else Ui.BRAND))
             v.addView(row)
             bal += if (l[0] == "BILL") amt else -amt
         }
