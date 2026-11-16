@@ -255,7 +255,7 @@ object InvoicePdf {
     private fun drawCustomerPhoto(c: Canvas, inv: Invoice, tb: Float) {
         if (inv.customerPhoto.isBlank()) return
         val bmp = upright(inv.customerPhoto) ?: return
-        val dst = RectF(447f, tb + 96f, 487f, tb + 156f)
+        val dst = RectF(370f, tb + 125f, 410f, tb + 185f)
         val targetAspect = dst.width() / dst.height()
         var sw = bmp.width.toFloat()
         var sh = bmp.height.toFloat()
