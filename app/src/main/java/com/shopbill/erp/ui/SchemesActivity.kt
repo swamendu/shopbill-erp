@@ -49,13 +49,13 @@ class SchemesActivity : BaseActivity() {
         for (s in all) {
             val live = now in s.startTs..s.endTs
             val card = Ui.card(this)
-            card.addView(Ui.tv(s.modelName.ifBlank { "Model " + s.itemId }, 14f, Ui.INK, true))
-            card.addView(Ui.tv((if (s.company.isNotBlank()) s.company + "  \u00B7  " else "") + (s.name.ifBlank { "Scheme" }), 12f, Ui.MUTED))
-            card.addView(Ui.tv(df.format(Date(s.startTs)) + "  to  " + df.format(Date(s.endTs)) +
+            card.addView(Ui.tv(this, s.modelName.ifBlank { "Model " + s.itemId }, 14f, Ui.INK, true))
+            card.addView(Ui.tv(this, (if (s.company.isNotBlank()) s.company + "  \u00B7  " else "") + (s.name.ifBlank { "Scheme" }), 12f, Ui.MUTED))
+            card.addView(Ui.tv(this, df.format(Date(s.startTs)) + "  to  " + df.format(Date(s.endTs)) +
                 (if (live) "   \u00B7  running now" else ""), 11f, if (live) Ui.BRAND else Ui.MUTED))
-            card.addView(Ui.tv("Cash \u20B9" + Money.fmt(s.cashBrand + s.cashDealer) +
+            card.addView(Ui.tv(this, "Cash \u20B9" + Money.fmt(s.cashBrand + s.cashDealer) +
                 " (brand \u20B9" + Money.fmt(s.cashBrand) + " + yours \u20B9" + Money.fmt(s.cashDealer) + ")", 11f, Ui.MUTED))
-            if (s.finBrand + s.finDealer > 0) card.addView(Ui.tv("Finance \u20B9" + Money.fmt(s.finBrand + s.finDealer) +
+            if (s.finBrand + s.finDealer > 0) card.addView(Ui.tv(this, "Finance \u20B9" + Money.fmt(s.finBrand + s.finDealer) +
                 " (brand \u20B9" + Money.fmt(s.finBrand) + " + yours \u20B9" + Money.fmt(s.finDealer) + ")", 11f, Ui.MUTED))
             card.setOnClickListener { edit(s) }
             card.setOnLongClickListener {
