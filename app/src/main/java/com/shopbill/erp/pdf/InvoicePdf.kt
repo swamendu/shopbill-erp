@@ -305,8 +305,13 @@ object InvoicePdf {
         c.drawBitmap(bmp, src, dst, Paint(Paint.FILTER_BITMAP_FLAG))
         val frame = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 0.6f; color = Color.BLACK }
         c.drawRect(dst, frame)
-        val cap = if (inv.financeCompany.isNotBlank()) "FINANCED CUSTOMER PHOTO" else "CUSTOMER PHOTO"
-        text(c, cap, (dst.left + dst.right) / 2f, tb + 179f, 6f, false, Paint.Align.CENTER)
+        val cx = (dst.left + dst.right) / 2f
+        if (inv.financeCompany.isNotBlank()) {
+            text(c, "FINANCED", cx, tb + 178f, 6f, false, Paint.Align.CENTER)
+            text(c, "CUSTOMER PHOTO", cx, tb + 187f, 6f, false, Paint.Align.CENTER)
+        } else {
+            text(c, "CUSTOMER PHOTO", cx, tb + 178f, 6f, false, Paint.Align.CENTER)
+        }
     }
 
     /** Decodes the photo and applies the camera's EXIF rotation, so faces are not sideways. */
