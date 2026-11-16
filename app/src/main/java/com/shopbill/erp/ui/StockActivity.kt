@@ -104,14 +104,6 @@ class StockActivity : BaseActivity() {
         else -> type.lowercase().replaceFirstChar { it.uppercase() } + (if (ref.isNotBlank()) " \u00B7 " + ref else "")
     }
 
-    private fun pickItem(title: String, onPick: (Item) -> Unit) {
-        val items = db.items(limit = 200)
-        if (items.isEmpty()) { Ui.toast(this, "Add items first"); return }
-        val labels = items.map { it.fullName() + "  (" + Money.qty(it.stock) + " " + it.unit + ")" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle(title).setItems(labels) { _, which -> onPick(items[which]) }
-            .setNegativeButton("Cancel", null).show()
-    }
-
     private fun purchaseDialog(item: Item) {
         val boxv = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         boxv.addView(Ui.tv(this, "You have " + Money.qty(item.stock) + " " + item.unit + " now.", 12f, Ui.MUTED))

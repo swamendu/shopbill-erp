@@ -37,7 +37,8 @@ data class ShopProfile(
     var night: Boolean = false,
     var useFinance: Boolean = true,
     var useKycPhoto: Boolean = true,
-    var gstRegime: String = "REGULAR"
+    var gstRegime: String = "REGULAR",
+    var invoiceCumChallan: Boolean = false
 ) {
     fun isConfigured(): Boolean = name.trim().isNotEmpty()
     fun addressLines(): List<String> {
@@ -225,4 +226,32 @@ data class Incentive(
     var slabFrom: Int = 0,
     var slabTo: Int = 0,
     var notes: String = ""
+)
+
+data class ChallanLine(
+    var itemId: Long = 0,
+    var descr: String = "",
+    var hsn: String = "",
+    var qty: Double = 0.0,
+    var unit: String = "pcs",
+    var serial: String = "",
+    var value: Double = 0.0
+)
+
+data class Challan(
+    var id: Long = 0,
+    var number: String = "",
+    var ts: Long = 0,
+    var consigneeName: String = "",
+    var consigneeGstin: String = "",
+    var consigneeAddress: String = "",
+    var reason: String = "BRANCH",
+    var transporter: String = "",
+    var vehicle: String = "",
+    var ewayBill: String = "",
+    var declaredValue: Double = 0.0,
+    var notes: String = "",
+    var status: String = "OPEN",
+    var createdBy: String = "",
+    var lines: List<ChallanLine> = emptyList()
 )

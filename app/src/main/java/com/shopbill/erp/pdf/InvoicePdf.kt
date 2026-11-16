@@ -149,7 +149,12 @@ object InvoicePdf {
         line(c, X0, TOP, X0, BOT); line(c, X1, TOP, X1, BOT)
         line(c, X0, HEADER_BOT, X1, HEADER_BOT)
         val regime = regimeOf(p, inv)
-        text(c, if (regime == "REGULAR") "TAX INVOICE" else "BILL OF SUPPLY", MID, 35.4f, 14f, true, Paint.Align.CENTER)
+        val title = when {
+            p.invoiceCumChallan && regime == "REGULAR" -> "TAX INVOICE CUM DELIVERY CHALLAN"
+            regime == "REGULAR" -> "TAX INVOICE"
+            else -> "BILL OF SUPPLY"
+        }
+        text(c, title, MID, 35.4f, if (title.length > 18) 11.5f else 14f, true, Paint.Align.CENTER)
 
         line(c, MID, HEADER_BOT, MID, BLOCK_BOT)
         line(c, VALX, HEADER_BOT, VALX, BLOCK_BOT)

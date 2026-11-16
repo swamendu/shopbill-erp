@@ -39,6 +39,7 @@
         <activity android:name=".ui.SchemesActivity" android:exported="false"/>
         <activity android:name=".ui.ClaimsActivity" android:exported="false"/>
         <activity android:name=".ui.MarginActivity" android:exported="false"/>
+        <activity android:name=".ui.ChallansActivity" android:exported="false"/>
         <activity android:name=".ui.ReportsActivity" android:exported="false"/>
         <activity android:name=".ui.InvoicesActivity" android:exported="false"/>
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>

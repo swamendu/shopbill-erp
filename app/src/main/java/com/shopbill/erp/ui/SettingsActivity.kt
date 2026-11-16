@@ -30,6 +30,7 @@ class SettingsActivity : BaseActivity() {
     private var noShots = false
     private var useFin = true
     private var useKyc = true
+    private var cumChallan = false
 
     private var backupPass = ""
 
@@ -98,7 +99,7 @@ class SettingsActivity : BaseActivity() {
         night = p.night
         logoPath = p.logoPath; taxMode = p.taxMode; rateIncl = p.rateIncludesTax; gstRegime = p.gstRegime
         showHsn = p.showHsn; showLogo = p.showLogo; noShots = p.preventScreenshots
-        useFin = p.useFinance; useKyc = p.useKycPhoto
+        useFin = p.useFinance; useKyc = p.useKycPhoto; cumChallan = p.invoiceCumChallan
 
         screen("Settings", back = true) { root ->
             if (p.demoMode || p.name == "Demo Mobile Shop") {
@@ -227,6 +228,8 @@ class SettingsActivity : BaseActivity() {
             val cbSec = CheckBox(this).apply { text = "Block screenshots (security)"; isChecked = noShots; setOnCheckedChangeListener { _, v -> noShots = v } }
             root.addView(cbHsn); root.addView(cbLogo); root.addView(cbSec)
             root.addView(Ui.label(this, "What this shop does"))
+            val cbCum = Ui.check(this, "Print invoices as \u201CTax Invoice cum Delivery Challan\u201D", cumChallan) { v -> cumChallan = v }
+            root.addView(cbCum)
             val cbFin = Ui.check(this, "Sell on finance (EMI through a finance company)", useFin) { v -> useFin = v }
             val cbKyc = Ui.check(this, "Capture the customer photo for finance bills", useKyc) { v -> useKyc = v }
             root.addView(cbFin); root.addView(cbKyc)
@@ -260,6 +263,7 @@ class SettingsActivity : BaseActivity() {
                 np.preventScreenshots = noShots
                 np.useFinance = useFin
                 np.useKycPhoto = useKyc
+                np.invoiceCumChallan = cumChallan
                 db.saveProfile(np)
                 Ui.toast(this, "Settings saved")
             }

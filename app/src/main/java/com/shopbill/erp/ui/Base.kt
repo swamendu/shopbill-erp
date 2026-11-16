@@ -120,6 +120,14 @@ abstract class BaseActivity : AppCompatActivity() {
         body.addView(Ui.gap(this, 8f))
     }
 
+    protected fun pickItem(title: String, onPick: (com.shopbill.erp.data.Item) -> Unit) {
+        val items = db.items(limit = 200)
+        if (items.isEmpty()) { Ui.toast(this, "Add items first"); return }
+        val labels = items.map { it.fullName() + "  (" + com.shopbill.erp.util.Money.qty(it.stock) + " " + it.unit + ")" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle(title).setItems(labels) { _, which -> onPick(items[which]) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     protected fun confirm(title: String, msg: String, yes: () -> Unit) {
         AlertDialog.Builder(this).setTitle(title).setMessage(msg)
             .setPositiveButton("Yes") { _, _ -> yes() }

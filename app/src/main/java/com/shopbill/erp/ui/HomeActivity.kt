@@ -75,7 +75,8 @@ class HomeActivity : BaseActivity() {
                 Triple("Khata", "Customer credit") { KhataActivity::class.java },
                 Triple("Schemes", "Company offers") { SchemesActivity::class.java },
                 Triple("Claims", "What brands owe") { ClaimsActivity::class.java },
-                Triple("Margin", "Discount & profit") { MarginActivity::class.java }
+                Triple("Margin", "Discount & profit") { MarginActivity::class.java },
+                Triple("Challans", "Goods out, no sale") { ChallansActivity::class.java }
             )
             var i = 0
             while (i < actions.size) {
