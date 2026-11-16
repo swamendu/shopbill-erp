@@ -310,6 +310,12 @@ class BillingActivity : BaseActivity() {
         d.show()
     }
 
+    private fun renderCustomer() {
+        if (this::custBox.isInitialized) {
+            custBox.visibility = if (customerOpen) android.view.View.VISIBLE else android.view.View.GONE
+        }
+    }
+
     private fun renderCart() {
         cartBox.removeAllViews()
         if (cart.isEmpty()) {
