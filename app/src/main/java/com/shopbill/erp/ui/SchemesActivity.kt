@@ -93,6 +93,8 @@ class SchemesActivity : BaseActivity() {
         val cashDealer = Ui.field(this, v, "Cash scheme \u2014 your share (\u20B9)", if ((existing?.cashDealer ?: 0.0) > 0) Money.qty(existing!!.cashDealer) else "0", decimal = true)
         val finBrand = Ui.field(this, v, "Finance scheme \u2014 company's share (\u20B9)", if ((existing?.finBrand ?: 0.0) > 0) Money.qty(existing!!.finBrand) else "0", decimal = true)
         val finDealer = Ui.field(this, v, "Finance scheme \u2014 your share (\u20B9)", if ((existing?.finDealer ?: 0.0) > 0) Money.qty(existing!!.finDealer) else "0", decimal = true)
+        var needsCode = existing?.needsCode ?: false
+        v.addView(Ui.check(this, "This scheme needs an upgrade code from the company rep", needsCode) { b -> needsCode = b })
         val notes = Ui.field(this, v, "Notes (optional)", existing?.notes ?: "")
         AlertDialog.Builder(this).setTitle(if (existing == null) "New scheme" else "Edit scheme").setView(v)
             .setPositiveButton("Save") { _, _ ->
@@ -104,6 +106,7 @@ class SchemesActivity : BaseActivity() {
                     startTs = start, endTs = end,
                     cashBrand = Ui.num(cashBrand.text.toString()), cashDealer = Ui.num(cashDealer.text.toString()),
                     finBrand = Ui.num(finBrand.text.toString()), finDealer = Ui.num(finDealer.text.toString()),
+                    needsCode = needsCode,
                     notes = notes.text.toString().trim()
                 ))
                 db.audit("Scheme saved", it.fullName() + " \u2014 " + name.text.toString().trim())

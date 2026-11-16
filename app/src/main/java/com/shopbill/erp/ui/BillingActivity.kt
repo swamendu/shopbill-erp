@@ -72,6 +72,7 @@ class BillingActivity : BaseActivity() {
     private lateinit var fCard: EditText
     private lateinit var fCredit: EditText
     private lateinit var fFinance: EditText
+    private lateinit var upgradeCodeField: EditText
     private var customerOpen = false
     private var saleHead = "GOODS"
     private var headRow: LinearLayout? = null
@@ -200,6 +201,7 @@ class BillingActivity : BaseActivity() {
             fUpi = tenderField(payCard, "UPI")
             upiRefField = Ui.field(this, payCard, "UPI reference (optional)", "")
             fCard = tenderField(payCard, "Card")
+            upgradeCodeField = Ui.field(this, payCard, "Upgrade code from the company rep (if the scheme needs one)", "")
             fCredit = tenderField(payCard, "Credit (customer pays later)")
             fFinance = tenderField(payCard, "Finance (company pays later)")
             if (p?.useFinance != true) {
@@ -787,12 +789,15 @@ class BillingActivity : BaseActivity() {
                 })
         }
         var schemeName = ""
+        var schemeCompany = ""
+        var needsCode = false
         var brandDisc = 0.0
         var dealerDisc = 0.0
         for (l in cart) {
             if (l.item.id == 0L) continue
             val sc = db.activeScheme(l.item.id) ?: continue
-            if (schemeName.isBlank()) schemeName = sc.name
+            if (schemeName.isBlank()) { schemeName = sc.name; schemeCompany = sc.company }
+            if (sc.needsCode) needsCode = true
             val brand = if (mode == "Finance") sc.finBrand else sc.cashBrand
             val off = (l.item.mop - l.rate) * l.qty
             if (off > 0) {
@@ -832,6 +837,8 @@ class BillingActivity : BaseActivity() {
             saleHead = saleHead,
             gstRegime = pr.gstRegime,
             schemeName = schemeName,
+            schemeCompany = schemeCompany,
+            upgradeCode = if (this::upgradeCodeField.isInitialized) upgradeCodeField.text.toString().trim() else "",
             brandDiscount = Money.r2(brandDisc),
             dealerDiscount = Money.r2(dealerDisc),
             subtotal = gross,

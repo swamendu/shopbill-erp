@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 13) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 14) {
 
     private var DB_SEQ = 1
 
@@ -54,6 +54,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+        db.execSQL("CREATE TABLE claims(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER, company TEXT, modelName TEXT, ts INTEGER, amount REAL, code TEXT, status TEXT, noteId INTEGER)")
+        db.execSQL("CREATE TABLE credit_notes(id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT, noteNo TEXT, ts INTEGER, amount REAL, note TEXT)")
         db.execSQL("CREATE TABLE schemes(id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT, itemId INTEGER, modelName TEXT, name TEXT, startTs INTEGER, endTs INTEGER, cashBrand REAL, cashDealer REAL, finBrand REAL, finDealer REAL, notes TEXT)")
         db.execSQL("CREATE TABLE khata_payments(id INTEGER PRIMARY KEY AUTOINCREMENT, customerKey TEXT, customerName TEXT, ts INTEGER, amount REAL, mode TEXT, note TEXT, byUser TEXT)")
         db.execSQL("CREATE TABLE audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, user TEXT, action TEXT, detail TEXT)")
@@ -104,6 +106,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 invoiceId INTEGER, invoiceNumber TEXT, itemId INTEGER, descr TEXT, serial TEXT, qty REAL,
                 reason TEXT, brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_cust_phone ON customers(phone)")
+        }
+        if (old < 14) {
+            try { db.execSQL("ALTER TABLE schemes ADD COLUMN needsCode INTEGER") } catch (e: Exception) { }
+            for (c in listOf("schemeCompany TEXT", "upgradeCode TEXT")) {
+                try { db.execSQL("ALTER TABLE invoices ADD COLUMN " + c) } catch (e: Exception) { }
+            }
+            db.execSQL("CREATE TABLE IF NOT EXISTS claims(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER, company TEXT, modelName TEXT, ts INTEGER, amount REAL, code TEXT, status TEXT, noteId INTEGER)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS credit_notes(id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT, noteNo TEXT, ts INTEGER, amount REAL, note TEXT)")
         }
         if (old < 13) {
             for (c in listOf("mop REAL", "landing REAL")) {
@@ -430,6 +440,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 put("saleHead", inv.saleHead); put("gstRegime", inv.gstRegime)
                 put("schemeName", inv.schemeName); put("brandDiscount", inv.brandDiscount)
                 put("dealerDiscount", inv.dealerDiscount)
+                put("schemeCompany", inv.schemeCompany); put("upgradeCode", inv.upgradeCode)
             }
             val id = db.insert("invoices", null, cv)
             for (l in lines) {
@@ -539,7 +550,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         voidReason = s(c, "voidReason"), voidNote = s(c, "voidNote"),
         voidAt = cl(c, "voidAt"), voidBy = s(c, "voidBy"),
         saleHead = s(c, "saleHead").ifBlank { "GOODS" }, gstRegime = s(c, "gstRegime"),
-        schemeName = s(c, "schemeName"), brandDiscount = cd(c, "brandDiscount"), dealerDiscount = cd(c, "dealerDiscount")
+        schemeName = s(c, "schemeName"), brandDiscount = cd(c, "brandDiscount"), dealerDiscount = cd(c, "dealerDiscount"),
+        schemeCompany = s(c, "schemeCompany"), upgradeCode = s(c, "upgradeCode")
     )
 
     fun voidInvoice(id: Long, reason: String = "", note: String = "", by: String = "") {
@@ -569,6 +581,65 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         } finally { db.endTransaction() }
     }
 
+    // ---------------- claims and credit notes ----------------
+
+    /** company, open amount, count */
+    fun outstandingClaims(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(NULLIF(company,''),'Unassigned'), SUM(amount), COUNT(*) FROM claims WHERE status='OPEN' GROUP BY 1 ORDER BY 2 DESC",
+            null).use { c ->
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), Money.fmt(c.getDouble(1)), c.getInt(2).toString()))
+        }
+        return out
+    }
+
+    fun claimsFor(company: String): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT ts, modelName, amount, code, status FROM claims WHERE IFNULL(NULLIF(company,''),'Unassigned')=? ORDER BY ts DESC",
+            arrayOf(company)).use { c ->
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getString(1) ?: "", Money.fmt(c.getDouble(2)),
+                c.getString(3) ?: "", c.getString(4) ?: ""))
+        }
+        return out
+    }
+
+    /** Records a credit note from a company and settles its oldest open claims. */
+    fun recordCreditNote(company: String, noteNo: String, amount: Double, note: String) {
+        if (amount <= 0) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply {
+                put("company", company); put("noteNo", noteNo); put("ts", System.currentTimeMillis())
+                put("amount", Money.r2(amount)); put("note", note)
+            }
+            val noteId = db.insert("credit_notes", null, cv)
+            var left = amount
+            readableDatabase.rawQuery(
+                "SELECT id, amount FROM claims WHERE IFNULL(NULLIF(company,''),'Unassigned')=? AND status='OPEN' ORDER BY ts",
+                arrayOf(company)).use { c ->
+                val rows = ArrayList<Pair<Long, Double>>()
+                while (c.moveToNext()) rows.add(c.getLong(0) to c.getDouble(1))
+                for ((id, amt) in rows) {
+                    if (left + 0.5 < amt) break
+                    db.execSQL("UPDATE claims SET status='CREDITED', noteId=? WHERE id=?", arrayOf<Any>(noteId, id))
+                    left -= amt
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun creditNotes(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery("SELECT ts, company, noteNo, amount FROM credit_notes ORDER BY ts DESC", null).use { c ->
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getString(1) ?: "", c.getString(2) ?: "", Money.fmt(c.getDouble(3))))
+        }
+        return out
+    }
+
     // ---------------- schemes ----------------
 
     fun schemes(): List<Scheme> {
@@ -584,7 +655,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         company = s(c, "company"), itemId = cl(c, "itemId"), modelName = s(c, "modelName"),
         name = s(c, "name"), startTs = cl(c, "startTs"), endTs = cl(c, "endTs"),
         cashBrand = cd(c, "cashBrand"), cashDealer = cd(c, "cashDealer"),
-        finBrand = cd(c, "finBrand"), finDealer = cd(c, "finDealer"), notes = s(c, "notes")
+        finBrand = cd(c, "finBrand"), finDealer = cd(c, "finDealer"), notes = s(c, "notes"),
+        needsCode = c.getColumnIndex("needsCode").let { if (it < 0) false else c.getInt(it) == 1 }
     )
 
     fun saveScheme(x: Scheme): Long {
@@ -593,6 +665,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             put("name", x.name); put("startTs", x.startTs); put("endTs", x.endTs)
             put("cashBrand", x.cashBrand); put("cashDealer", x.cashDealer)
             put("finBrand", x.finBrand); put("finDealer", x.finDealer); put("notes", x.notes)
+            put("needsCode", if (x.needsCode) 1 else 0)
         }
         val db = writableDatabase
         return if (x.id > 0) { db.update("schemes", cv, "id=?", arrayOf(x.id.toString())); x.id }
@@ -972,7 +1045,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun exportJson(): String {
         val root = JSONObject()
         val db = readableDatabase
-        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes")
+        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes")
         for (t in tables) {
             val arr = JSONArray()
             db.rawQuery("SELECT * FROM $t", null).use { c ->
@@ -1001,9 +1074,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes")
+            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes")
             for (t in tables) db.execSQL("DELETE FROM $t")
-            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes")) {
+            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes")) {
                 val arr = root.optJSONArray(t) ?: continue
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
@@ -1030,7 +1103,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     fun wipeAll() {
         val db = writableDatabase
-        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes"))
+        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes"))
             db.execSQL("DELETE FROM $t")
     }
 
@@ -1374,6 +1447,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     put("type", "DOA"); put("ref", inv.number); put("note", reason)
                 }
                 db.insert("stock_moves", null, sm)
+            }
+            if (inv.brandDiscount > 0.5) {
+                val cl = ContentValues().apply {
+                    put("invoiceId", id); put("company", inv.schemeCompany); put("modelName", inv.schemeName)
+                    put("ts", inv.ts); put("amount", inv.brandDiscount); put("code", inv.upgradeCode)
+                    put("status", "OPEN"); put("noteId", 0)
+                }
+                db.insert("claims", null, cl)
             }
             db.setTransactionSuccessful()
             return id

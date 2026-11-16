@@ -149,6 +149,8 @@ data class Invoice(
     var schemeName: String = "",
     var brandDiscount: Double = 0.0,
     var dealerDiscount: Double = 0.0,
+    var schemeCompany: String = "",
+    var upgradeCode: String = "",
     var lines: List<InvoiceLine> = emptyList(),
     var payments: List<Payment> = emptyList()
 )
@@ -207,5 +209,6 @@ data class Scheme(
     var cashDealer: Double = 0.0,
     var finBrand: Double = 0.0,
     var finDealer: Double = 0.0,
+    var needsCode: Boolean = false,
     var notes: String = ""
 )
