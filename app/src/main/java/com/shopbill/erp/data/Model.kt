@@ -53,6 +53,8 @@ data class ShopProfile(
 data class Item(
     var id: Long = 0,
     var itemType: String = "RESALE",
+    var mop: Double = 0.0,
+    var landing: Double = 0.0,
     var name: String = "",
     var brand: String = "",
     var variant: String = "",
@@ -144,6 +146,9 @@ data class Invoice(
     var voidBy: String = "",
     var saleHead: String = "GOODS",
     var gstRegime: String = "",
+    var schemeName: String = "",
+    var brandDiscount: Double = 0.0,
+    var dealerDiscount: Double = 0.0,
     var lines: List<InvoiceLine> = emptyList(),
     var payments: List<Payment> = emptyList()
 )
@@ -188,4 +193,19 @@ data class Supplier(
     var gstin: String = "",
     var phone: String = "",
     var address: String = ""
+)
+
+data class Scheme(
+    var id: Long = 0,
+    var company: String = "",
+    var itemId: Long = 0,
+    var modelName: String = "",
+    var name: String = "",
+    var startTs: Long = 0,
+    var endTs: Long = 0,
+    var cashBrand: Double = 0.0,
+    var cashDealer: Double = 0.0,
+    var finBrand: Double = 0.0,
+    var finDealer: Double = 0.0,
+    var notes: String = ""
 )

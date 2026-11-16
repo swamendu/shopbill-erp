@@ -45,7 +45,8 @@ class HomeActivity : BaseActivity() {
                 Triple("Settings", "Shop, users, backup") { SettingsActivity::class.java },
                 Triple("Connect phones", "Owner & staff sync") { SyncActivity::class.java },
                 Triple("Returns", "DOA & brand claims") { ReturnsActivity::class.java },
-                Triple("Khata", "Customer credit") { KhataActivity::class.java }
+                Triple("Khata", "Customer credit") { KhataActivity::class.java },
+                Triple("Schemes", "Company offers") { SchemesActivity::class.java }
             )
             var i = 0
             while (i < actions.size) {

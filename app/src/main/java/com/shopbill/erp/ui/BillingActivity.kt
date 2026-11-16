@@ -452,6 +452,11 @@ class BillingActivity : BaseActivity() {
                 val apply = {
                     line.qty = newQty; line.rate = newRate; line.discount = newDisc; renderCart()
                 }
+                if (!isManual && line.item.mrp > 0 && newRate > line.item.mrp + 0.005) {
+                    Ui.toast(this, "Cannot sell above MRP \u20B9" + Money.fmt(line.item.mrp) +
+                        " \u2014 that is an offence under the Legal Metrology Rules")
+                    return@setPositiveButton
+                }
                 if (isManual) {
                     desc?.let { line.item.name = it.text.toString().trim().ifBlank { line.item.name } }
                     hsn?.let { line.item.hsn = it.text.toString().trim() }
@@ -763,6 +768,22 @@ class BillingActivity : BaseActivity() {
                     else -> ""
                 })
         }
+        var schemeName = ""
+        var brandDisc = 0.0
+        var dealerDisc = 0.0
+        for (l in cart) {
+            if (l.item.id == 0L) continue
+            val sc = db.activeScheme(l.item.id) ?: continue
+            if (schemeName.isBlank()) schemeName = sc.name
+            val brand = if (mode == "Finance") sc.finBrand else sc.cashBrand
+            val off = (l.item.mop - l.rate) * l.qty
+            if (off > 0) {
+                val b = minOf(brand * l.qty, off)
+                brandDisc += b
+                dealerDisc += (off - b)
+            }
+        }
+
         val cName = custName.text.toString().trim()
         val cPhone = custPhone.text.toString().trim()
         val cAddr = custAddress.text.toString().trim()
@@ -792,6 +813,9 @@ class BillingActivity : BaseActivity() {
             paymentMode = mode,
             saleHead = saleHead,
             gstRegime = pr.gstRegime,
+            schemeName = schemeName,
+            brandDiscount = Money.r2(brandDisc),
+            dealerDiscount = Money.r2(dealerDisc),
             subtotal = gross,
             discount = cart.sumOf { it.discount },
             taxable = Money.r2(taxable),

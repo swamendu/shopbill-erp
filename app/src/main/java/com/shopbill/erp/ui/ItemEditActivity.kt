@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import com.google.zxing.integration.android.IntentIntegrator
 import com.shopbill.erp.data.Item
 import com.shopbill.erp.util.Catalog
+import com.shopbill.erp.util.Money
 
 class ItemEditActivity : BaseActivity() {
 
@@ -20,6 +21,8 @@ class ItemEditActivity : BaseActivity() {
     private lateinit var fRate: EditText
     private lateinit var fMrp: EditText
     private lateinit var fCost: EditText
+    private lateinit var fMop: EditText
+    private lateinit var fLanding: EditText
     private lateinit var fStock: EditText
     private lateinit var fLow: EditText
     private var unit = "pcs"
@@ -90,6 +93,9 @@ class ItemEditActivity : BaseActivity() {
             fRate = Ui.field(this, root, "Selling rate (per unit)", item.rate.toString(), decimal = true)
             fMrp = Ui.field(this, root, "MRP", item.mrp.toString(), decimal = true)
             fCost = Ui.field(this, root, "Purchase cost (per unit)", item.cost.toString(), decimal = true)
+            fMop = Ui.field(this, root, "MOP \u2014 the price the company wants you to sell at", if (item.mop > 0) Money.qty(item.mop) else "", decimal = true)
+            fLanding = Ui.field(this, root, "Landing price \u2014 what the stock actually cost you", if (item.landing > 0) Money.qty(item.landing) else "", decimal = true)
+            root.addView(Ui.tv(this, "Landing price is your floor: a salesperson may discount down to it. Below it, the bill needs the owner\u2019s PIN. Selling above MRP is refused, because that is an offence under the Legal Metrology Rules.", 11f, Ui.MUTED))
             root.addView(Ui.label(this, "What kind of item is this"))
             val typeSp = Ui.spinner(this, listOf("Bought and sold as it is", "Raw material (maida, sugar, oil)", "Made in-house (samosa, mithai)"),
                 when (item.itemType) { "RAW" -> "Raw material (maida, sugar, oil)"; "MADE" -> "Made in-house (samosa, mithai)"; else -> "Bought and sold as it is" })
@@ -133,6 +139,8 @@ class ItemEditActivity : BaseActivity() {
                 item.rate = Ui.num(fRate.text.toString())
                 item.mrp = Ui.num(fMrp.text.toString())
                 item.cost = Ui.num(fCost.text.toString())
+                item.mop = Ui.num(fMop.text.toString())
+                item.landing = Ui.num(fLanding.text.toString())
                 item.stock = Ui.num(fStock.text.toString())
                 item.lowStock = Ui.num(fLow.text.toString())
                 item.trackSerial = trackSerial
