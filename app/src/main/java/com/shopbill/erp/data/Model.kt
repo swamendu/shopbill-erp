@@ -52,6 +52,7 @@ data class ShopProfile(
 
 data class Item(
     var id: Long = 0,
+    var itemType: String = "RESALE",
     var name: String = "",
     var brand: String = "",
     var variant: String = "",

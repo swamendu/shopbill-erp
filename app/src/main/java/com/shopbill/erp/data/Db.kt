@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 10) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 11) {
 
     private var DB_SEQ = 1
 
@@ -40,7 +40,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("CREATE TABLE categories(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")
         db.execSQL("""CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, brand TEXT, variant TEXT,
             categoryId INTEGER, hsn TEXT, barcode TEXT, unit TEXT, rate REAL, mrp REAL, cost REAL, taxRate REAL,
-            stock REAL, lowStock REAL, trackSerial INTEGER, active INTEGER, favourite INTEGER, defective REAL)""")
+            stock REAL, lowStock REAL, trackSerial INTEGER, active INTEGER, favourite INTEGER, defective REAL,
+            itemType TEXT)""")
         db.execSQL("CREATE TABLE serials(id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER, serial TEXT, status TEXT, invoiceId INTEGER)")
         db.execSQL("""CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT, ts INTEGER,
             customerName TEXT, customerPhone TEXT, customerGstin TEXT, paymentMode TEXT, subtotal REAL,
@@ -100,6 +101,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 invoiceId INTEGER, invoiceNumber TEXT, itemId INTEGER, descr TEXT, serial TEXT, qty REAL,
                 reason TEXT, brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_cust_phone ON customers(phone)")
+        }
+        if (old < 11) {
+            try { db.execSQL("ALTER TABLE items ADD COLUMN itemType TEXT") } catch (e: Exception) { }
         }
         if (old < 10) {
             db.execSQL("CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, gstin TEXT, phone TEXT, address TEXT)")
@@ -296,7 +300,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         trackSerial = c.getInt(c.getColumnIndexOrThrow("trackSerial")) == 1,
         active = c.getInt(c.getColumnIndexOrThrow("active")) == 1,
         favourite = c.getColumnIndex("favourite").let { if (it < 0) false else c.getInt(it) == 1 },
-        defective = c.getColumnIndex("defective").let { if (it < 0) 0.0 else c.getDouble(it) }
+        defective = c.getColumnIndex("defective").let { if (it < 0) 0.0 else c.getDouble(it) },
+        itemType = s(c, "itemType").ifBlank { "RESALE" }
     )
 
     fun items(query: String = "", categoryId: Long = 0, lowOnly: Boolean = false, limit: Int = 500): List<Item> {
@@ -333,6 +338,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun saveItem(it: Item): Long {
         val cv = ContentValues().apply {
             put("name", it.name); put("brand", it.brand); put("variant", it.variant)
+            put("itemType", it.itemType)
             put("categoryId", it.categoryId); put("hsn", it.hsn); put("barcode", it.barcode)
             put("unit", it.unit); put("rate", it.rate); put("mrp", it.mrp); put("cost", it.cost)
             put("taxRate", it.taxRate); put("stock", it.stock); put("lowStock", it.lowStock)
@@ -414,12 +420,17 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 }
                 db.insert("invoice_items", null, lc)
                 if (l.itemId > 0) {
-                    db.execSQL("UPDATE items SET stock = stock - ? WHERE id=?", arrayOf<Any>(l.qty, l.itemId))
-                    val sm = ContentValues().apply {
-                        put("itemId", l.itemId); put("ts", inv.ts); put("qty", -l.qty)
-                        put("type", "SALE"); put("ref", inv.number); put("note", "")
+                    var made = false
+                    readableDatabase.rawQuery("SELECT IFNULL(itemType,'RESALE') FROM items WHERE id=?",
+                        arrayOf(l.itemId.toString())).use { q -> if (q.moveToFirst()) made = q.getString(0) == "MADE" }
+                    if (!made) {
+                        db.execSQL("UPDATE items SET stock = stock - ? WHERE id=?", arrayOf<Any>(l.qty, l.itemId))
+                        val sm = ContentValues().apply {
+                            put("itemId", l.itemId); put("ts", inv.ts); put("qty", -l.qty)
+                            put("type", "SALE"); put("ref", inv.number); put("note", "")
+                        }
+                        db.insert("stock_moves", null, sm)
                     }
-                    db.insert("stock_moves", null, sm)
                     if (l.serial.isNotBlank()) {
                         val sc = ContentValues().apply {
                             put("itemId", l.itemId); put("serial", l.serial); put("status", "SOLD"); put("invoiceId", id)
@@ -533,6 +544,47 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
+    }
+
+    // ---------------- raw material ----------------
+
+    fun itemsOfType(type: String): List<Item> {
+        val out = ArrayList<Item>()
+        readableDatabase.rawQuery("SELECT * FROM items WHERE active=1 AND IFNULL(itemType,'RESALE')=? ORDER BY name COLLATE NOCASE",
+            arrayOf(type)).use { c -> while (c.moveToNext()) out.add(itemFrom(c)) }
+        return out
+    }
+
+    /** Records that raw material was used up in the kitchen. */
+    fun postConsumption(item: Item, used: Double, note: String) {
+        if (used <= 0.0) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("UPDATE items SET stock = MAX(0, stock - ?) WHERE id=?", arrayOf<Any>(used, item.id))
+            val cv = ContentValues().apply {
+                put("itemId", item.id); put("ts", System.currentTimeMillis())
+                put("qty", -used); put("type", "CONSUMPTION"); put("ref", "")
+                put("note", note)
+            }
+            db.insert("stock_moves", null, cv)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun consumptionBetween(from: Long, to: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT it.name, it.unit, SUM(-sm.qty), IFNULL(it.cost,0) FROM stock_moves sm
+               JOIN items it ON it.id = sm.itemId
+               WHERE sm.type='CONSUMPTION' AND sm.ts BETWEEN ? AND ? GROUP BY it.id ORDER BY it.name""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                val qty = c.getDouble(2); val cost = c.getDouble(3)
+                out.add(arrayOf(c.getString(0), c.getString(1) ?: "", Money.fmt(qty), Money.fmt(qty * cost)))
+            }
+        }
+        return out
     }
 
     // ---------------- suppliers ----------------

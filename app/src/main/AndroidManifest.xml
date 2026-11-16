@@ -33,6 +33,7 @@
         <activity android:name=".ui.ItemEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.StockActivity" android:exported="false"/>
         <activity android:name=".ui.SuppliersActivity" android:exported="false"/>
+        <activity android:name=".ui.StockCountActivity" android:exported="false"/>
         <activity android:name=".ui.ReportsActivity" android:exported="false"/>
         <activity android:name=".ui.InvoicesActivity" android:exported="false"/>
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>

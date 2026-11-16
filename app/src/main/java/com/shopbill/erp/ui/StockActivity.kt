@@ -38,6 +38,9 @@ class StockActivity : BaseActivity() {
         val row = Ui.row(this)
         val buy = Ui.btn(this, "Purchase entry", true)
         buy.setOnClickListener { pickItem("Purchase \u2014 which item arrived?") { it -> purchaseDialog(it) } }
+        val countBtn = Ui.btn(this, "Stock count", false)
+        countBtn.setOnClickListener { startActivity(android.content.Intent(this, StockCountActivity::class.java)) }
+        row.addView(countBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val supBtn = Ui.btn(this, "Suppliers", false)
         supBtn.setOnClickListener { startActivity(android.content.Intent(this, SuppliersActivity::class.java)) }
         row.addView(supBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

@@ -27,6 +27,7 @@ class ItemEditActivity : BaseActivity() {
     private var catId = 0L
     private var trackSerial = false
     private var favourite = false
+    private var itemType = "RESALE"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +36,7 @@ class ItemEditActivity : BaseActivity() {
         unit = item.unit; taxRate = item.taxRate; catId = item.categoryId; trackSerial = item.trackSerial
         if (id == 0L && profile.businessType.contains("Mobile", true)) trackSerial = true
         favourite = item.favourite
+        itemType = item.itemType
 
         screen(if (id > 0) "Edit item" else "New item", back = true) { root ->
             fName = Ui.field(this, root, "Item name *", item.name)
@@ -88,6 +90,17 @@ class ItemEditActivity : BaseActivity() {
             fRate = Ui.field(this, root, "Selling rate (per unit)", item.rate.toString(), decimal = true)
             fMrp = Ui.field(this, root, "MRP", item.mrp.toString(), decimal = true)
             fCost = Ui.field(this, root, "Purchase cost (per unit)", item.cost.toString(), decimal = true)
+            root.addView(Ui.label(this, "What kind of item is this"))
+            val typeSp = Ui.spinner(this, listOf("Bought and sold as it is", "Raw material (maida, sugar, oil)", "Made in-house (samosa, mithai)"),
+                when (item.itemType) { "RAW" -> "Raw material (maida, sugar, oil)"; "MADE" -> "Made in-house (samosa, mithai)"; else -> "Bought and sold as it is" })
+            root.addView(typeSp)
+            typeSp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                    itemType = listOf("RESALE", "RAW", "MADE")[pos]
+                }
+                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+            }
+            root.addView(Ui.tv(this, "Raw material is used up through a stock count, not by selling. Made in-house items have no stock \u2014 you count the ingredients instead.", 11f, Ui.MUTED))
             fStock = Ui.field(this, root, "Opening / current stock", item.stock.toString(), decimal = true)
             fLow = Ui.field(this, root, "Low stock alert at", item.lowStock.toString(), decimal = true)
 
@@ -124,6 +137,7 @@ class ItemEditActivity : BaseActivity() {
                 item.lowStock = Ui.num(fLow.text.toString())
                 item.trackSerial = trackSerial
                 item.favourite = favourite
+                item.itemType = itemType
                 db.saveItem(item)
                 Ui.toast(this, "Saved")
                 finish()
