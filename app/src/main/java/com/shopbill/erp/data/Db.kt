@@ -844,6 +844,58 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         } finally { db.endTransaction() }
     }
 
+    /** This device's transfers as a small text pack two outlets can exchange. */
+    fun transferPack(): String {
+        val arr = org.json.JSONArray()
+        for (t in transfers()) {
+            val o = org.json.JSONObject()
+            o.put("seq", t.seq); o.put("from", t.fromOutletId); o.put("to", t.toOutletId)
+            o.put("itemId", t.itemId); o.put("item", t.itemName); o.put("qty", t.qty)
+            o.put("code", t.code); o.put("bucket", t.bucket); o.put("status", t.status); o.put("ts", t.ts)
+            arr.put(o)
+        }
+        return arr.toString()
+    }
+
+    /** Matches the two halves of a transfer so the ledger shows one movement, not two. */
+    fun mergeTransferPack(json: String): String {
+        val db = writableDatabase
+        var matched = 0; var added = 0; var orphans = 0
+        try {
+            val arr = org.json.JSONArray(json)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val seq = o.optInt("seq"); val from = o.optLong("from"); val to = o.optLong("to")
+                val code = o.optString("code"); val status = o.optString("status")
+                var localId = 0L; var localStatus = ""
+                readableDatabase.rawQuery(
+                    "SELECT id, status FROM transfers WHERE seq=? AND fromOutletId=? AND toOutletId=?",
+                    arrayOf(seq.toString(), from.toString(), to.toString())).use { c ->
+                    if (c.moveToNext()) { localId = c.getLong(0); localStatus = c.getString(1) ?: "" }
+                }
+                if (localId == 0L) {
+                    val cv = ContentValues().apply {
+                        put("seq", seq); put("fromOutletId", from); put("toOutletId", to)
+                        put("itemId", o.optLong("itemId")); put("itemName", o.optString("item"))
+                        put("qty", o.optDouble("qty", 0.0)); put("code", code)
+                        put("bucket", o.optLong("bucket")); put("ts", o.optLong("ts"))
+                        put("status", if (status == "OUT") "ORPHAN-OUT" else "ORPHAN-IN")
+                        put("issuedBy", ""); put("acceptedBy", "")
+                    }
+                    db.insert("transfers", null, cv)
+                    added++; orphans++
+                } else if (localStatus != status && localStatus != "MATCHED" && status != "ORPHAN-OUT" && status != "ORPHAN-IN") {
+                    db.execSQL("UPDATE transfers SET status='MATCHED' WHERE id=?", arrayOf<Any>(localId))
+                    matched++
+                }
+            }
+            audit("Transfers reconciled", matched.toString() + " matched, " + added + " new")
+        } catch (e: Exception) {
+            return "Could not read that pack: " + (e.message ?: "")
+        }
+        return matched.toString() + " matched, " + added + " new, " + orphans + " to check"
+    }
+
     fun groupKeyBlob(gstinId: Long): String? {
         readableDatabase.rawQuery("SELECT blob FROM group_keys WHERE gstinId=?", arrayOf(gstinId.toString())).use { c ->
             if (c.moveToNext()) return c.getString(0)

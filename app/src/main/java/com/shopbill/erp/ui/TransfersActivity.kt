@@ -32,6 +32,17 @@ class TransfersActivity : BaseActivity() {
             val recv = Ui.btn(this, "Receive stock from another outlet", false)
             recv.setOnClickListener { receiveFlow() }
             root.addView(recv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val share = Ui.btn(this, "Share my transfer list", false)
+            share.setOnClickListener {
+                val pack = db.transferPack()
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"; putExtra(Intent.EXTRA_TEXT, pack)
+                }, "Send the transfer list"))
+            }
+            root.addView(share, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val rec = Ui.btn(this, "Reconcile with another outlet", false)
+            rec.setOnClickListener { reconcileFlow() }
+            root.addView(rec, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 10f))
             box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(box)
@@ -58,7 +69,13 @@ class TransfersActivity : BaseActivity() {
         for (t in list) {
             val c = Ui.card(this)
             c.addView(Ui.tv(this, "T-" + t.seq + "  " + t.itemName + "  \u00D7 " + Money.qty(t.qty), 13f, Ui.INK, true))
-            val dir = if (t.status == "OUT") "sent to outlet " + t.toOutletId else "received from outlet " + t.fromOutletId
+            val dir = when (t.status) {
+                "OUT" -> "sent to outlet " + t.toOutletId + "  \u00B7  waiting to be received"
+                "IN" -> "received from outlet " + t.fromOutletId
+                "MATCHED" -> "matched \u00B7 outlet " + t.fromOutletId + " \u2192 " + t.toOutletId
+                "ORPHAN-OUT" -> "other outlet sent this \u2014 check it arrived"
+                else -> "came in from outlet " + t.fromOutletId + " \u2014 no matching send"
+            }
             c.addView(Ui.tv(this, dir + "  \u00B7  " + df.format(Date(t.ts)) +
                 (if (t.carriedBy.isNotBlank()) "  \u00B7  via " + t.carriedBy else ""), 11f, Ui.MUTED))
             box.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -185,6 +202,18 @@ class TransfersActivity : BaseActivity() {
                 }
                 if (ok) { Ui.toast(this, "Stock received"); render() }
                 else Ui.toast(this, "That code does not match this item and quantity")
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun reconcileFlow() {
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        v.addView(Ui.tv(this, "Paste the transfer list the other outlet sent you. Matching sends and receives become one movement; anything that does not match is flagged.", 11f, Ui.MUTED))
+        val field = Ui.field(this, v, "Transfer list", "", multiline = true)
+        AlertDialog.Builder(this).setTitle("Reconcile").setView(v)
+            .setPositiveButton("Reconcile") { _, _ ->
+                val result = db.mergeTransferPack(field.text.toString().trim())
+                Ui.toast(this, result)
+                render()
             }.setNegativeButton("Cancel", null).show()
     }
 
