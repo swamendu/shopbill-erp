@@ -215,6 +215,7 @@ data class Scheme(
     var finBrand: Double = 0.0,
     var finDealer: Double = 0.0,
     var needsCode: Boolean = false,
+    var outletId: Long = 0,
     var notes: String = ""
 )
 
