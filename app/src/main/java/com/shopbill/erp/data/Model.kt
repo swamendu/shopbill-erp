@@ -255,3 +255,24 @@ data class Challan(
     var createdBy: String = "",
     var lines: List<ChallanLine> = emptyList()
 )
+
+data class Gstin(
+    var id: Long = 0,
+    var label: String = "",
+    var number: String = "",
+    var state: String = "",
+    var address: String = "",
+    var active: Boolean = true
+)
+
+data class Outlet(
+    var id: Long = 0,
+    var gstinId: Long = 0,
+    var name: String = "",
+    var code: String = "",
+    var dmsCode: String = "",
+    var dmsParent: String = "",
+    var brand: String = "",
+    var address: String = "",
+    var active: Boolean = true
+)

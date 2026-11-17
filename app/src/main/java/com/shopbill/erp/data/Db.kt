@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 17) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 18) {
 
     private var DB_SEQ = 1
 
@@ -55,6 +55,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+        db.execSQL("CREATE TABLE gstins(id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, number TEXT, state TEXT, address TEXT, active INTEGER)")
+        db.execSQL("CREATE TABLE outlets(id INTEGER PRIMARY KEY AUTOINCREMENT, gstinId INTEGER, name TEXT, code TEXT, dmsCode TEXT, dmsParent TEXT, brand TEXT, address TEXT, active INTEGER)")
         db.execSQL("CREATE TABLE challans(id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT, ts INTEGER, consigneeName TEXT, consigneeGstin TEXT, consigneeAddress TEXT, reason TEXT, transporter TEXT, vehicle TEXT, ewayBill TEXT, declaredValue REAL, notes TEXT, status TEXT, createdBy TEXT)")
         db.execSQL("CREATE TABLE challan_items(id INTEGER PRIMARY KEY AUTOINCREMENT, challanId INTEGER, itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, serial TEXT, value REAL)")
         db.execSQL("CREATE TABLE incentives(id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT, itemId INTEGER, modelName TEXT, name TEXT, startTs INTEGER, endTs INTEGER, perUnit REAL, slabFrom INTEGER, slabTo INTEGER, notes TEXT)")
@@ -629,6 +631,73 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
+    }
+
+    // ---------------- company structure ----------------
+
+    fun gstins(): List<Gstin> {
+        val out = ArrayList<Gstin>()
+        readableDatabase.rawQuery("SELECT * FROM gstins ORDER BY id", null).use { c ->
+            while (c.moveToNext()) out.add(Gstin(
+                id = c.getLong(c.getColumnIndexOrThrow("id")), label = s(c, "label"),
+                number = s(c, "number"), state = s(c, "state"), address = s(c, "address"),
+                active = c.getInt(c.getColumnIndex("active")).let { it == 1 }))
+        }
+        return out
+    }
+
+    fun saveGstin(g: Gstin): Long {
+        val cv = ContentValues().apply {
+            put("label", g.label); put("number", g.number.trim().uppercase())
+            put("state", g.state); put("address", g.address)
+            put("active", if (g.active) 1 else 0)
+        }
+        val db = writableDatabase
+        return if (g.id > 0) { db.update("gstins", cv, "id=?", arrayOf(g.id.toString())); g.id }
+        else db.insert("gstins", null, cv)
+    }
+
+    fun deleteGstin(id: Long) {
+        writableDatabase.delete("outlets", "gstinId=?", arrayOf(id.toString()))
+        writableDatabase.delete("gstins", "id=?", arrayOf(id.toString()))
+    }
+
+    fun outlets(gstinId: Long = 0): List<Outlet> {
+        val out = ArrayList<Outlet>()
+        val where = if (gstinId > 0) " WHERE gstinId=$gstinId" else ""
+        readableDatabase.rawQuery("SELECT * FROM outlets$where ORDER BY id", null).use { c ->
+            while (c.moveToNext()) out.add(Outlet(
+                id = c.getLong(c.getColumnIndexOrThrow("id")), gstinId = cl(c, "gstinId"),
+                name = s(c, "name"), code = s(c, "code"), dmsCode = s(c, "dmsCode"),
+                dmsParent = s(c, "dmsParent"), brand = s(c, "brand"), address = s(c, "address"),
+                active = c.getInt(c.getColumnIndex("active")).let { it == 1 }))
+        }
+        return out
+    }
+
+    fun saveOutlet(o: Outlet): Long {
+        val cv = ContentValues().apply {
+            put("gstinId", o.gstinId); put("name", o.name); put("code", o.code.trim().uppercase())
+            put("dmsCode", o.dmsCode.trim().uppercase()); put("dmsParent", o.dmsParent.trim().uppercase())
+            put("brand", o.brand); put("address", o.address)
+            put("active", if (o.active) 1 else 0)
+        }
+        val db = writableDatabase
+        return if (o.id > 0) { db.update("outlets", cv, "id=?", arrayOf(o.id.toString())); o.id }
+        else db.insert("outlets", null, cv)
+    }
+
+    fun deleteOutlet(id: Long) { writableDatabase.delete("outlets", "id=?", arrayOf(id.toString())) }
+
+    /** Existing shops get one registration and one outlet built from the shop profile. */
+    fun seedCompanyStructure() {
+        if (gstins().isNotEmpty()) return
+        val p = profile()
+        val gid = saveGstin(Gstin(label = "Main", number = p.gstin,
+            state = p.state, address = (p.addr1 + " " + p.city).trim()))
+        saveOutlet(Outlet(gstinId = gid, name = p.name, code = "O1",
+            dmsCode = "", dmsParent = "", brand = p.businessType,
+            address = (p.addr1 + " " + p.city).trim()))
     }
 
     // ---------------- delivery challans ----------------
@@ -1326,7 +1395,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun exportJson(): String {
         val root = JSONObject()
         val db = readableDatabase
-        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items")
+        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets")
         for (t in tables) {
             val arr = JSONArray()
             db.rawQuery("SELECT * FROM $t", null).use { c ->
@@ -1355,9 +1424,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items")
+            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets")
             for (t in tables) db.execSQL("DELETE FROM $t")
-            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items")) {
+            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets")) {
                 val arr = root.optJSONArray(t) ?: continue
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
@@ -1384,7 +1453,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     fun wipeAll() {
         val db = writableDatabase
-        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items"))
+        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets"))
             db.execSQL("DELETE FROM $t")
     }
 
