@@ -59,6 +59,64 @@ class HomeActivity : BaseActivity() {
             }
 
 
+            val prof = db.profile()
+
+
+            if (prof.syncUrl.isNotBlank()) {
+
+
+                val pending = db.pendingChanges()
+
+
+                val ageHrs = if (prof.lastSyncAt > 0) (System.currentTimeMillis() - prof.lastSyncAt) / 3600000 else 999
+
+
+                if (ageHrs >= 1 || pending > 0) {
+
+
+                    val warn = Ui.card(this)
+
+
+                    warn.setBackgroundColor(if (ageHrs >= 24) 0xFFFFE9E6.toInt() else 0xFFFFF4E0.toInt())
+
+
+                    val title = if (prof.lastSyncAt == 0L) "Not synced yet" else "Offline since "
+
+
+                    val when_ = if (prof.lastSyncAt == 0L) "" else java.text.SimpleDateFormat("dd-MMM HH:mm", java.util.Locale.US).format(java.util.Date(prof.lastSyncAt))
+
+
+                    warn.addView(Ui.tv(this, title + when_, 13f, Ui.INK, true))
+
+
+                    warn.addView(Ui.tv(this, pending.toString() + " change(s) waiting to reach the server. Billing is not affected.", 11f, Ui.MUTED))
+
+
+                    warn.setOnClickListener {
+
+
+                        Ui.toast(this, "Syncing...")
+
+
+                        com.shopbill.erp.util.Sync.run(this, db) { msg -> Ui.toast(this, msg); recreate() }
+
+
+                    }
+
+
+                    root.addView(warn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+
+                    root.addView(Ui.gap(this, 10f))
+
+
+                }
+
+
+            }
+
+
+
             val ending = db.schemesEndingSoon(7)
 
             if (ending.isNotEmpty()) {

@@ -341,7 +341,12 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 6f))
             for (u in db.users()) {
                 val r = Ui.row(this)
-                r.addView(Ui.tv(this, u.name + "  ·  " + when (u.role) { "OWNER" -> "Owner"; "MANAGER" -> "Manager"; else -> "Cashier" }, 13f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                r.setOnLongClickListener {
+                if (!Session.isOwner()) Ui.toast(this, "Only the owner can change a user")
+                else userMenu(u)
+                true
+            }
+            r.addView(Ui.tv(this, u.name + "  ·  " + when (u.role) { "OWNER" -> "Owner"; "MANAGER" -> "Manager"; else -> "Cashier" }, 13f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 if (u.role != "OWNER") {
                     val del = Ui.tv(this, "remove", 12f, Ui.DANGER)
                     del.setOnClickListener { confirm("Remove user", "Remove ${u.name}?") { db.deleteUser(u.id); recreate() } }
@@ -353,6 +358,9 @@ class SettingsActivity : BaseActivity() {
             logBtn.setOnClickListener { startActivity(Intent(this, AuditActivity::class.java)) }
             root.addView(logBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 8f))
+            val duty = Ui.btn(this, "+ Add a duty account (works when no manager is present)", false)
+            duty.setOnClickListener { addDutyDialog() }
+            root.addView(duty, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             val addUser = Ui.btn(this, "+ Add a user (cashier or manager)", false)
             addUser.setOnClickListener { addUserDialog() }
             root.addView(addUser, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -526,6 +534,43 @@ class SettingsActivity : BaseActivity() {
                 }
             }
             .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun userMenu(u: User) {
+        val opts = arrayOf("Move to another outlet", "Deactivate this user", "Cancel")
+        AlertDialog.Builder(this).setTitle(u.name).setItems(opts) { _, which ->
+            when (which) {
+                0 -> {
+                    val outs = db.outlets()
+                    if (outs.isEmpty()) { Ui.toast(this, "Add outlets first"); return@setItems }
+                    val names = outs.map { it.name + (if (it.code.isNotBlank()) " (" + it.code + ")" else "") }.toTypedArray()
+                    AlertDialog.Builder(this).setTitle("Move " + u.name + " to").setItems(names) { _, idx ->
+                        db.setUserOutlet(u.id, outs[idx].id)
+                        Ui.toast(this, u.name + " now bills at " + outs[idx].name)
+                        recreate()
+                    }.show()
+                }
+                1 -> confirm("Deactivate " + u.name + "?",
+                    "Their open bills stay with the outlet and can be finished by anyone with authority. History is untouched.") {
+                    db.deactivateUser(u.id); recreate()
+                }
+            }
+        }.show()
+    }
+
+    private fun addDutyDialog() {
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        v.addView(Ui.tv(this, "A duty account can complete bills, approve small discounts and cancel with a reason \u2014 for when no manager is on the floor. Every action under it is marked in the activity log so the owner can see how often it is used.", 11f, Ui.MUTED))
+        val pin = Ui.field(this, v, "Duty PIN (4-6 digits)", "", numeric = true)
+        AlertDialog.Builder(this).setTitle("Add duty account").setView(v)
+            .setPositiveButton("Create") { _, _ ->
+                val pn = pin.text.toString()
+                if (pn.length < 4) { Ui.toast(this, "A 4+ digit PIN is required"); return@setPositiveButton }
+                val salt = Sec.newSalt()
+                db.saveUser(User(name = "Duty", role = "MANAGER", pinHash = Sec.hash(pn, salt), salt = salt))
+                db.audit("Duty account created", "manager-level fallback")
+                recreate()
+            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun addUserDialog() {

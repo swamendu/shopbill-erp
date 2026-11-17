@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 28) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 29) {
 
     private var DB_SEQ = 1
 
@@ -122,6 +122,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         for (c in listOf("nextNumber INTEGER")) ensureColumn(db, "outlets", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("outletId INTEGER")) ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("incomplete INTEGER", "completedBy TEXT")) ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
+        ensureColumn(db, "users", "outletId", "INTEGER")
         for (t in listOf("stock_moves", "transfers", "invoices", "challans")) ensureColumn(db, t, "syncKey", "TEXT")
         for (c in listOf("syncUrl TEXT", "syncToken TEXT", "lastSyncAt INTEGER")) ensureColumn(db, "shop", c.substringBefore(' '), c.substringAfter(' '))
     }
@@ -785,6 +786,30 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             dmsCode = "", dmsParent = "", brand = p.businessType,
             address = (p.addr1 + " " + p.city).trim()))
         try { writableDatabase.execSQL("UPDATE invoices SET outletId = ? WHERE IFNULL(outletId,0) = 0", arrayOf<Any>(oid)) } catch (e: Exception) { }
+    }
+
+    /** how many local changes are waiting to reach the server */
+    fun pendingChanges(): Int {
+        var n = 0
+        val since = profile().lastSyncAt
+        for (t in listOf("invoices", "stock_moves", "transfers")) {
+            try {
+                readableDatabase.rawQuery("SELECT COUNT(*) FROM $t WHERE ts > ?", arrayOf(since.toString())).use { c ->
+                    if (c.moveToNext()) n += c.getInt(0)
+                }
+            } catch (e: Exception) { }
+        }
+        return n
+    }
+
+    fun setUserOutlet(userId: Long, outletId: Long) {
+        writableDatabase.execSQL("UPDATE users SET outletId=? WHERE id=?", arrayOf<Any>(outletId, userId))
+        audit("User outlet changed", "user " + userId + " \u2192 outlet " + outletId)
+    }
+
+    fun deactivateUser(userId: Long) {
+        writableDatabase.execSQL("UPDATE users SET active=0 WHERE id=?", arrayOf<Any>(userId))
+        audit("User deactivated", "user " + userId)
     }
 
     // ---------------- incomplete bills ----------------

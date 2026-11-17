@@ -848,6 +848,15 @@ class BillingActivity : BaseActivity() {
             Ui.toast(this, "Composition dealers cannot make inter-state supplies. This GSTIN is from " + stateName(otherState) + ".")
             return
         }
+        if (express && fin > 0) {
+            Ui.toast(this, "A finance sale cannot be an express bill \u2014 finance needs the full details")
+            return
+        }
+        if (express && !Session.isManager() && rounded > 25000.0) {
+            Ui.toast(this, "Express bills over \u20B925,000 need a manager PIN")
+            return
+        }
+        if (express && !Session.isManager() && rounded > 25000.0) return
         if (fin > 0 && finCompany.isBlank()) {
             Ui.toast(this, "Tap Finance details and add the company and EMI"); return
         }
@@ -882,6 +891,17 @@ class BillingActivity : BaseActivity() {
             }
         }
 
+        if (express) {
+            val missing = cart.firstOrNull { it.item.trackSerial && it.serial.isBlank() }
+            if (missing != null) {
+                Ui.toast(this, "Scan the IMEI for " + missing.item.fullName() + " before an express bill")
+                return
+            }
+            if (custName.text.toString().trim().isEmpty() || custPhone.text.toString().trim().isEmpty()) {
+                Ui.toast(this, "An express bill needs the customer's name and phone")
+                return
+            }
+        }
         val cName = custName.text.toString().trim()
         val cPhone = custPhone.text.toString().trim()
         val cAddr = custAddress.text.toString().trim()
