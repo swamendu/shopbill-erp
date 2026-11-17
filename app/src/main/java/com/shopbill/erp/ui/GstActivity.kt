@@ -14,6 +14,7 @@ class GstActivity : BaseActivity() {
 
     private var cal: Calendar = Calendar.getInstance()
     private var exportKind = "gstr1"
+    private var gstinId = 0L
 
     private val createFile = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
@@ -60,6 +61,25 @@ class GstActivity : BaseActivity() {
         val cancelled = rows.filter { it.status == "VOID" }.map { it.number }.distinct().size
 
         val nav = Ui.row(this)
+        if (db.gstins().size > 1) {
+            val regs = db.gstins()
+            val names = ArrayList<String>()
+            names.add("All registrations")
+            for (g in regs) names.add(g.label + " \u00B7 " + g.number)
+            val sp = Ui.spinner(this, names, if (gstinId == 0L) names[0] else
+                (regs.firstOrNull { it.id == gstinId }?.let { g -> g.label + " \u00B7 " + g.number } ?: names[0]))
+            sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                    gstinId = if (pos == 0) 0L else regs[pos - 1].id
+                    render()
+                }
+                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+            }
+            body.addView(Ui.tv(this, "Filing for", 12f, Ui.MUTED))
+            body.addView(sp)
+            body.addView(Ui.tv(this, "Each registration files its own GSTR-1 and 3B. Pick one to export that registration\u2019s return.", 11f, Ui.MUTED))
+            body.addView(Ui.gap(this, 8f))
+        }
         val prev = Ui.btn(this, "\u25C0", false)
         prev.setOnClickListener { shift(-1) }
         val next = Ui.btn(this, "\u25B6", false)
@@ -136,6 +156,16 @@ class GstActivity : BaseActivity() {
         note.addView(Ui.tv(this, "What these files are", 13f, Ui.INK, true))
         note.addView(Ui.tv(this, "The GSTR-1 sheet lists every outward supply the return asks for: B2B invoice-wise, B2C rate-wise, B2C large over \u20B92.5 lakh, an HSN summary and your document series including cancelled bills. Hand the CSV to your CA or accountant.\n\nThe 3B sheet gives your outward liability and, from this version, table 4 input credit worked out from the purchase bills you recorded with a supplier GSTIN. The ITC register lists those bills one by one so your CA can tick them against GSTR-2B.", 12f, Ui.MUTED))
         body.addView(note, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun outletIds(): List<Long> {
+        if (gstinId <= 0) return emptyList()
+        return db.outlets(gstinId).map { it.id }
+    }
+
+    private fun gstinLabel(): String {
+        val g = db.gstins().firstOrNull { it.id == gstinId } ?: return ""
+        return g.label + " \u00B7 " + g.number
     }
 
     private fun incl(): Boolean = db.profile().rateIncludesTax
@@ -246,7 +276,7 @@ class GstActivity : BaseActivity() {
     }
 
     private fun build3b(): String {
-        val rows = db.gstLines(fromTs(), toTs()).filter { it.status != "VOID" }
+        val rows = db.gstLines(fromTs(), toTs(), outletIds()).filter { it.status != "VOID" }
         val p = db.profile()
         val sb = StringBuilder()
         sb.append("ShopBill ERP - GSTR-3B summary\n")

@@ -134,7 +134,9 @@ class SchemesActivity : BaseActivity() {
             val live = now in s.startTs..s.endTs
             val card = Ui.card(this)
             card.addView(Ui.tv(this, s.modelName.ifBlank { "Model " + s.itemId }, 14f, Ui.INK, true))
-            card.addView(Ui.tv(this, (if (s.company.isNotBlank()) s.company + "  \u00B7  " else "") + (s.name.ifBlank { "Scheme" }), 12f, Ui.MUTED))
+            val scopeName = if (s.outletId == 0L) "all outlets"
+                else (db.outlets().firstOrNull { it.id == s.outletId }?.name ?: ("outlet " + s.outletId))
+            card.addView(Ui.tv(this, (if (s.company.isNotBlank()) s.company + "  \u00B7  " else "") + (s.name.ifBlank { "Scheme" }) + "  \u00B7  " + scopeName, 12f, Ui.MUTED))
             card.addView(Ui.tv(this, df.format(Date(s.startTs)) + "  to  " + df.format(Date(s.endTs)) +
                 (if (live) "   \u00B7  running now" else ""), 11f, if (live) Ui.BRAND else Ui.MUTED))
             card.addView(Ui.tv(this, "Cash \u20B9" + Money.fmt(s.cashBrand + s.cashDealer) +
@@ -229,6 +231,22 @@ class SchemesActivity : BaseActivity() {
         val cashDealer = Ui.field(this, v, "Cash scheme \u2014 your share (\u20B9)", if ((existing?.cashDealer ?: 0.0) > 0) Money.qty(existing!!.cashDealer) else "0", decimal = true)
         val finBrand = Ui.field(this, v, "Finance scheme \u2014 company's share (\u20B9)", if ((existing?.finBrand ?: 0.0) > 0) Money.qty(existing!!.finBrand) else "0", decimal = true)
         val finDealer = Ui.field(this, v, "Finance scheme \u2014 your share (\u20B9)", if ((existing?.finDealer ?: 0.0) > 0) Money.qty(existing!!.finDealer) else "0", decimal = true)
+        val outs = db.outlets()
+        val scopeNames = ArrayList<String>()
+        scopeNames.add("All outlets in the company")
+        for (o in outs) scopeNames.add(o.name + (if (o.code.isNotBlank()) " (" + o.code + ")" else ""))
+        var scopeOutlet = existing?.outletId ?: 0L
+        v.addView(Ui.label(this, "Who does this scheme apply to?"))
+        val scopeSp = Ui.spinner(this, scopeNames,
+            if (scopeOutlet == 0L) scopeNames[0] else (outs.firstOrNull { it.id == scopeOutlet }?.name ?: scopeNames[0]))
+        scopeSp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(a: android.widget.AdapterView<*>?, vv: android.view.View?, pos: Int, id: Long) {
+                scopeOutlet = if (pos == 0) 0L else outs[pos - 1].id
+            }
+            override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+        }
+        v.addView(scopeSp)
+        v.addView(Ui.tv(this, "An outlet scheme beats a company-wide one \u2014 that is how an exclusive store keeps its own percentages.", 11f, Ui.MUTED))
         var needsCode = existing?.needsCode ?: false
         v.addView(Ui.check(this, "This scheme needs an upgrade code from the company rep", needsCode) { b -> needsCode = b })
         val notes = Ui.field(this, v, "Notes (optional)", existing?.notes ?: "")
@@ -242,7 +260,7 @@ class SchemesActivity : BaseActivity() {
                     startTs = start, endTs = end,
                     cashBrand = Ui.num(cashBrand.text.toString()), cashDealer = Ui.num(cashDealer.text.toString()),
                     finBrand = Ui.num(finBrand.text.toString()), finDealer = Ui.num(finDealer.text.toString()),
-                    needsCode = needsCode,
+                    needsCode = needsCode, outletId = scopeOutlet,
                     notes = notes.text.toString().trim()
                 ))
                 db.audit("Scheme saved", it.fullName() + " \u2014 " + name.text.toString().trim())

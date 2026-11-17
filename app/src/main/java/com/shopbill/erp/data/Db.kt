@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 25) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 26) {
 
     private var DB_SEQ = 1
 
@@ -117,6 +117,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                          "sgst REAL", "igst REAL", "itc INTEGER"))
             ensureColumn(db, "purchases", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("needsCode INTEGER")) ensureColumn(db, "schemes", c.substringBefore(' '), c.substringAfter(' '))
+        ensureColumn(db, "schemes", "outletId", "INTEGER")
         for (c in listOf("nextNumber INTEGER")) ensureColumn(db, "outlets", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("outletId INTEGER")) ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
         for (t in listOf("stock_moves", "transfers", "invoices", "challans")) ensureColumn(db, t, "syncKey", "TEXT")
@@ -1372,7 +1373,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         name = s(c, "name"), startTs = cl(c, "startTs"), endTs = cl(c, "endTs"),
         cashBrand = cd(c, "cashBrand"), cashDealer = cd(c, "cashDealer"),
         finBrand = cd(c, "finBrand"), finDealer = cd(c, "finDealer"), notes = s(c, "notes"),
-        needsCode = c.getColumnIndex("needsCode").let { if (it < 0) false else c.getInt(it) == 1 }
+        needsCode = c.getColumnIndex("needsCode").let { if (it < 0) false else c.getInt(it) == 1 },
+        outletId = c.getColumnIndex("outletId").let { if (it < 0) 0L else c.getLong(it) }
     )
 
     fun saveScheme(x: Scheme): Long {
@@ -1382,6 +1384,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             put("cashBrand", x.cashBrand); put("cashDealer", x.cashDealer)
             put("finBrand", x.finBrand); put("finDealer", x.finDealer); put("notes", x.notes)
             put("needsCode", if (x.needsCode) 1 else 0)
+            put("outletId", x.outletId)
         }
         val db = writableDatabase
         return if (x.id > 0) { db.update("schemes", cv, "id=?", arrayOf(x.id.toString())); x.id }
@@ -1391,10 +1394,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun deleteScheme(id: Long) { writableDatabase.delete("schemes", "id=?", arrayOf(id.toString())) }
 
     /** The scheme running today for this item, if any. */
-    fun activeScheme(itemId: Long, at: Long = System.currentTimeMillis()): Scheme? {
+    fun activeScheme(itemId: Long, at: Long = System.currentTimeMillis(), outletId: Long = 0L): Scheme? {
+        val here = if (outletId > 0) outletId else com.shopbill.erp.ui.Session.outletId
+        // an outlet-specific scheme beats a company-wide one
         readableDatabase.rawQuery(
-            "SELECT * FROM schemes WHERE itemId=? AND startTs<=? AND endTs>=? ORDER BY startTs DESC LIMIT 1",
-            arrayOf(itemId.toString(), at.toString(), at.toString())).use { c ->
+            "SELECT * FROM schemes WHERE itemId=? AND startTs<=? AND endTs>=? AND IFNULL(outletId,0) IN (0, ?) " +
+                "ORDER BY IFNULL(outletId,0) DESC, startTs DESC LIMIT 1",
+            arrayOf(itemId.toString(), at.toString(), at.toString(), here.toString())).use { c ->
             if (c.moveToNext()) return schemeFrom(c)
         }
         return null
@@ -2050,14 +2056,19 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val taxAmount: Double, val grandTotal: Double, val paymentMode: String
     )
 
-    fun gstLines(from: Long, to: Long): List<GstLine> {
+    fun gstLinesFor(outletIds: List<Long>, from: Long, to: Long): List<GstLine> =
+        gstLines(from, to, outletIds)
+
+    fun gstLines(from: Long, to: Long, outletIds: List<Long> = emptyList()): List<GstLine> {
         val out = ArrayList<GstLine>()
         readableDatabase.rawQuery(
             """SELECT i.number, i.ts, i.customerGstin, i.customerName, i.customerAddress, i.status,
                       ii.descr, ii.hsn, ii.unit, ii.qty, ii.amount, ii.taxRate, ii.taxAmount,
                       i.grandTotal, i.paymentMode
                FROM invoice_items ii JOIN invoices i ON i.id = ii.invoiceId
-               WHERE i.ts BETWEEN ? AND ? ORDER BY i.ts""",
+               WHERE i.ts BETWEEN ? AND ?""" +
+                (if (outletIds.isNotEmpty()) " AND IFNULL(i.outletId,0) IN (" + outletIds.joinToString(",") + ")" else "") +
+                " ORDER BY i.ts",
             arrayOf(from.toString(), to.toString())).use { c ->
             while (c.moveToNext()) {
                 out.add(GstLine(
