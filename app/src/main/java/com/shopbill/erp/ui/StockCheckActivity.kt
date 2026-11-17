@@ -60,15 +60,15 @@ class StockCheckActivity : BaseActivity() {
                 root.addView(Ui.tv(this, "Phones \\u2014 scan every IMEI on the shelf", 13f, Ui.INK, true))
                 root.addView(Ui.tv(this, "Any handset not scanned counts as missing, and the audit stays incomplete until a manager countersigns.", 11f, Ui.MUTED))
                 root.addView(Ui.gap(this, 6f))
-                for (it in serialItems) {
+                for (item in serialItems) {
                     val c = Ui.card(this)
-                    c.addView(Ui.tv(this, it.fullName(), 13f, Ui.INK, true))
-                    val have = scanned[it.id]?.size ?: 0
-                    c.addView(Ui.tv(this, "Book: " + Money.qty(it.stock) + "  \\u00B7  scanned " + have, 11f,
-                        if (have >= it.stock.toInt()) Ui.BRAND else Ui.DANGER))
+                    c.addView(Ui.tv(this, item.fullName(), 13f, Ui.INK, true))
+                    val have = scanned[item.id]?.size ?: 0
+                    c.addView(Ui.tv(this, "Book: " + Money.qty(item.stock) + "  \\u00B7  scanned " + have, 11f,
+                        if (have >= item.stock.toInt()) Ui.BRAND else Ui.DANGER))
                     val scan = Ui.btn(this, "Scan an IMEI", false)
                     scan.setOnClickListener {
-                        scanTarget = it
+                        scanTarget = item
                         val integ = com.google.zxing.integration.android.IntentIntegrator(this)
                         integ.setDesiredBarcodeFormats(com.google.zxing.integration.android.IntentIntegrator.ALL_CODE_TYPES)
                         integ.setPrompt("Scan the IMEI")
