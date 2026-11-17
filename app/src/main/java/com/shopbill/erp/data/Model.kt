@@ -158,6 +158,7 @@ data class Invoice(
     var outletId: Long = 0,
     var incomplete: Boolean = false,
     var completedBy: String = "",
+    var cashDeposit: String = "",
     var lines: List<InvoiceLine> = emptyList(),
     var payments: List<Payment> = emptyList()
 )
@@ -194,7 +195,7 @@ data class ReturnRec(
     var createdBy: String = ""
 )
 
-data class User(var id: Long = 0, var name: String = "", var role: String = "CASHIER", var pinHash: String = "", var salt: String = "", var active: Boolean = true)
+data class User(var id: Long = 0, var name: String = "", var role: String = "CASHIER", var pinHash: String = "", var salt: String = "", var active: Boolean = true, var brand: String = "")
 
 data class Supplier(
     var id: Long = 0,
@@ -220,6 +221,7 @@ data class Scheme(
     var outletId: Long = 0,
     var incomplete: Boolean = false,
     var completedBy: String = "",
+    var cashDeposit: String = "",
     var notes: String = ""
 )
 

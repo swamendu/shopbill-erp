@@ -75,6 +75,7 @@ class BillingActivity : BaseActivity() {
     private lateinit var upgradeCodeField: EditText
     private var express = false
     private lateinit var expressBox: android.widget.CheckBox
+    private lateinit var cashBoxChoice: android.widget.Spinner
     private var customerOpen = false
     private var saleHead = "GOODS"
     private var headRow: LinearLayout? = null
@@ -84,6 +85,27 @@ class BillingActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         p = db.profile()
+        val outlet = db.currentOutlet()
+        val lastCheck = if (outlet != null) db.lastStockCheck(outlet.id) else 0L
+        val overdue = lastCheck == 0L || (System.currentTimeMillis() - lastCheck) > 7L * 24 * 3600 * 1000
+        if (overdue && !Session.isOwner()) {
+            screen("Opening stock check needed", back = true) { root ->
+                val c = Ui.card(this)
+                c.addView(Ui.tv(this, "Billing is paused until the opening stock is counted", 14f, Ui.INK, true))
+                c.addView(Ui.tv(this, if (lastCheck == 0L)
+                    "This outlet has never been counted."
+                else "The last count was more than 7 days ago.", 12f, Ui.MUTED))
+                c.addView(Ui.tv(this, "Counting first is what lets the owner see exactly which day something went missing, instead of discovering it at month end.", 11f, Ui.MUTED))
+                root.addView(c)
+                root.addView(Ui.gap(this, 10f))
+                val go = Ui.btn(this, "Start the opening stock check", true)
+                go.setOnClickListener {
+                    startActivity(android.content.Intent(this, StockCheckActivity::class.java))
+                }
+                root.addView(go, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            return
+        }
         screen("New bill", back = true, footer = { bar ->
             footerTotal = Ui.tv(this, "\u20B9" + Money.fmt(0.0), 18f, Ui.INK, true)
             val r = Ui.row(this)
@@ -194,6 +216,13 @@ class BillingActivity : BaseActivity() {
             root.addView(totalsBox)
             root.addView(Ui.gap(this, 14f))
 
+            cashBoxChoice = Ui.spinner(this, listOf(
+                "Cash kept in the shop cash box",
+                "Cash withheld by me (with me)",
+                "Cash handed to the manager"), "Cash kept in the shop cash box")
+            root.addView(Ui.tv(this, "Where is the cash going?", 12f, Ui.MUTED))
+            root.addView(cashBoxChoice)
+            root.addView(Ui.gap(this, 10f))
             expressBox = Ui.check(this, "Express bill \u2014 details to be completed later", false) { v -> express = v }
             root.addView(expressBox)
             root.addView(Ui.tv(this, "For a packed counter: bill now with just the name and phone, finish the address, GSTIN and finance details later. The invoice is complete and valid either way.", 11f, Ui.MUTED))
@@ -932,6 +961,8 @@ class BillingActivity : BaseActivity() {
             saleHead = saleHead,
             gstRegime = pr.gstRegime,
             incomplete = express,
+            cashDeposit = if (this::cashBoxChoice.isInitialized)
+                listOf("Cash box", "Withheld by rep", "With manager")[cashBoxChoice.selectedItemPosition] else "Cash box",
             schemeName = schemeName,
             schemeCompany = schemeCompany,
             upgradeCode = if (this::upgradeCodeField.isInitialized) upgradeCodeField.text.toString().trim() else "",

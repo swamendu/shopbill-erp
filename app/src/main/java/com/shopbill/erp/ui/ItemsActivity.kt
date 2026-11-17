@@ -57,6 +57,7 @@ class ItemsActivity : BaseActivity() {
     override fun onResume() { super.onResume(); if (this::listBox.isInitialized) render() }
 
     private fun render() {
+        val brand = Session.brand
         listBox.removeAllViews()
         val items = db.items(search.text.toString(), catId)
         if (items.isEmpty()) {

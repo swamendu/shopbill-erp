@@ -74,6 +74,7 @@ object Session {
     var role: String = "OWNER"
     var user: String = "Owner"
     var outletId: Long = 0
+    var brand: String = ""
     var outletName: String = ""
     fun isOwner(): Boolean = role == "OWNER"
     fun isManager(): Boolean = role == "MANAGER" || isOwner()

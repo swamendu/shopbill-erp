@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 29) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 30) {
 
     private var DB_SEQ = 1
 
@@ -56,6 +56,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+        db.execSQL("CREATE TABLE stock_checks(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, ts INTEGER, byUser TEXT, note TEXT)")
         db.execSQL("CREATE TABLE draft(id INTEGER PRIMARY KEY, json TEXT, updatedAt INTEGER)")
         db.execSQL("CREATE TABLE pool(outletId INTEGER, itemId INTEGER, qty REAL, updatedAt INTEGER, PRIMARY KEY(outletId,itemId))")
         db.execSQL("CREATE TABLE transfers(id INTEGER PRIMARY KEY AUTOINCREMENT, seq INTEGER, fromOutletId INTEGER, toOutletId INTEGER, itemId INTEGER, itemName TEXT, qty REAL, serial TEXT, carriedBy TEXT, note TEXT, code TEXT, bucket INTEGER, ts INTEGER, status TEXT, issuedBy TEXT, acceptedBy TEXT)")
@@ -123,6 +124,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         for (c in listOf("outletId INTEGER")) ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("incomplete INTEGER", "completedBy TEXT")) ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
         ensureColumn(db, "users", "outletId", "INTEGER")
+        ensureColumn(db, "users", "brand", "TEXT")
+        ensureColumn(db, "invoices", "cashDeposit", "TEXT")
         for (t in listOf("stock_moves", "transfers", "invoices", "challans")) ensureColumn(db, t, "syncKey", "TEXT")
         for (c in listOf("syncUrl TEXT", "syncToken TEXT", "lastSyncAt INTEGER")) ensureColumn(db, "shop", c.substringBefore(' '), c.substringAfter(' '))
     }
@@ -353,6 +356,19 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return out
     }
 
+    /** The opening stock check for this outlet, and whether it is overdue. */
+    fun lastStockCheck(outletId: Long): Long {
+        readableDatabase.rawQuery("SELECT IFNULL(MAX(ts),0) FROM stock_checks WHERE outletId=?",
+            arrayOf(outletId.toString())).use { c -> if (c.moveToNext()) return c.getLong(0) }
+        return 0
+    }
+
+    fun recordStockCheck(outletId: Long, note: String) {
+        writableDatabase.execSQL("INSERT INTO stock_checks(outletId, ts, byUser, note) VALUES(?,?,?,?)",
+            arrayOf<Any>(outletId, System.currentTimeMillis(), com.shopbill.erp.ui.Session.user, note))
+        audit("Opening stock verified", "outlet " + outletId + " " + note)
+    }
+
     fun saveUser(u: User) {
         val cv = ContentValues().apply {
             put("name", u.name); put("role", u.role); put("pinHash", u.pinHash)
@@ -539,6 +555,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 put("outletId", if (inv.outletId > 0) inv.outletId else com.shopbill.erp.ui.Session.outletId)
                 put("incomplete", if (inv.incomplete) 1 else 0)
                 put("completedBy", inv.completedBy)
+                put("cashDeposit", inv.cashDeposit)
             }
             val id = db.insert("invoices", null, cv)
             for (l in lines) {
@@ -652,7 +669,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         schemeCompany = s(c, "schemeCompany"), upgradeCode = s(c, "upgradeCode"),
         outletId = cl(c, "outletId"),
         incomplete = c.getColumnIndex("incomplete").let { if (it < 0) false else c.getInt(it) == 1 },
-        completedBy = s(c, "completedBy")
+        completedBy = s(c, "completedBy"),
+        cashDeposit = s(c, "cashDeposit")
     )
 
     fun voidInvoice(id: Long, reason: String = "", note: String = "", by: String = "") {

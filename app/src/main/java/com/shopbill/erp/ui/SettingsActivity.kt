@@ -576,6 +576,7 @@ class SettingsActivity : BaseActivity() {
     private fun addUserDialog() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         val name = Ui.field(this, box, "Name", "")
+        val brand = Ui.field(this, box, "Brand (Samsung, Oppo, Vivo... leave blank for all)", "")
         val pin = Ui.field(this, box, "PIN (4-6 digits)", "", numeric = true)
         box.addView(Ui.label(this, "What can this person do?"))
         val roles = listOf("Cashier \u2014 billing only", "Manager \u2014 billing, stock, returns, cancelling bills")
@@ -594,7 +595,8 @@ class SettingsActivity : BaseActivity() {
                 val pn = pin.text.toString()
                 if (n.isEmpty() || pn.length < 4) { Ui.toast(this, "Name and a 4+ digit PIN are required"); return@setPositiveButton }
                 val salt = Sec.newSalt()
-                db.saveUser(User(name = n, role = role, pinHash = Sec.hash(pn, salt), salt = salt))
+                db.saveUser(User(name = n, role = role, pinHash = Sec.hash(pn, salt), salt = salt,
+                    brand = brand.text.toString().trim()))
                 db.audit("User added", n + " as " + (if (role == "MANAGER") "manager" else "cashier"))
                 recreate()
             }.setNegativeButton("Cancel", null).show()
