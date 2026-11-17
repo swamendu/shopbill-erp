@@ -873,6 +873,73 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         audit("User deactivated", "user " + userId)
     }
 
+    // ---------------- exceptions ----------------
+
+    /** title, detail, screen key, severity (1 high, 2 medium) */
+    fun exceptions(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        val now = System.currentTimeMillis()
+        // audits overdue
+        for (o in outlets()) {
+            val last = lastStockCheck(o.id)
+            val days = if (last == 0L) -1 else ((now - last) / (24 * 3600 * 1000)).toInt()
+            if (days < 0 || days > 7) {
+                out.add(arrayOf("Stock audit due \u2014 " + o.name,
+                    if (days < 0) "never audited" else days.toString() + " days since the last count", "audit", "1"))
+            }
+        }
+        // express bills going stale
+        var staleCount = 0; var staleAmt = 0.0; var oldest = 0L
+        readableDatabase.rawQuery(
+            "SELECT COUNT(*), IFNULL(SUM(grandTotal),0), IFNULL(MIN(ts),0) FROM invoices " +
+                "WHERE IFNULL(incomplete,0)=1 AND status<>'VOID'", null).use { c ->
+            if (c.moveToNext()) { staleCount = c.getInt(0); staleAmt = c.getDouble(1); oldest = c.getLong(2) }
+        }
+        if (staleCount > 0) {
+            val hrs = if (oldest > 0) ((now - oldest) / 3600000).toInt() else 0
+            out.add(arrayOf(staleCount.toString() + " unfinished bill(s)",
+                "\u20B9" + Money.fmt(staleAmt) + " \u00B7 oldest " + hrs + " hour(s) ago", "unfinished",
+                if (hrs > 24) "1" else "2"))
+        }
+        // shortages recorded recently
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(SUM(shortQty),0), COUNT(*) FROM stock_checks WHERE shortQty>0 AND ts>?",
+            arrayOf((now - 7L * 24 * 3600 * 1000).toString())).use { c ->
+            if (c.moveToNext() && c.getInt(0) > 0) {
+                out.add(arrayOf(c.getInt(0).toString() + " handset(s) short this week",
+                    c.getInt(1).toString() + " audit(s) flagged a shortage \u2014 check the CCTV for those dates", "audit", "1"))
+            }
+        }
+        // discounts paid by the shop
+        val monthStart = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.DAY_OF_MONTH, 1); set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(SUM(dealerDiscount),0), COUNT(*) FROM invoices WHERE ts>=? AND status<>'VOID' AND IFNULL(dealerDiscount,0)>0",
+            arrayOf(monthStart.toString())).use { c ->
+            if (c.moveToNext() && c.getDouble(0) > 0) {
+                out.add(arrayOf("Your money given as discount",
+                    "\u20B9" + Money.fmt(c.getDouble(0)) + " across " + c.getInt(1) + " bill(s) this month", "margin", "2"))
+            }
+        }
+        // sync age
+        val p = profile()
+        if (p.syncUrl.isNotBlank()) {
+            val hrs = if (p.lastSyncAt > 0) ((now - p.lastSyncAt) / 3600000).toInt() else 999
+            if (hrs >= 24) out.add(arrayOf("Not synced for " + (if (hrs == 999) "days" else hrs / 24).toString() + " day(s)",
+                pendingChanges().toString() + " change(s) waiting", "sync", "1"))
+        }
+        // schemes ending
+        for (e in schemesEndingSoon(7)) {
+            val days = ((e[2].toLong() - now) / (24 * 3600 * 1000)).toInt()
+            out.add(arrayOf("Scheme ending \u2014 " + e[0],
+                (if (e[1].isNotBlank()) e[1] + " \u00B7 " else "") + (if (days <= 0) "today" else "in " + days + " day(s)"), "schemes", "2"))
+        }
+        out.sortBy { it[3] }
+        return out
+    }
+
     // ---------------- incomplete bills ----------------
 
     /** staff, bills, amount, oldest ts, ids \u2014 who still owes paperwork */

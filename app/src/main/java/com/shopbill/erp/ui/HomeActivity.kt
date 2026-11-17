@@ -144,7 +144,7 @@ class HomeActivity : BaseActivity() {
             }
 
 
-            val actions = listOf(
+            val allTiles = listOf(
                 Triple("New bill", "Billing & invoice") { BillingActivity::class.java },
                 Triple("Items", "Products & rates") { ItemsActivity::class.java },
                 Triple("Stock", "Purchases & levels") { StockActivity::class.java },
@@ -162,7 +162,18 @@ class HomeActivity : BaseActivity() {
                 Triple("Transfers", "Stock between outlets") { TransfersActivity::class.java },
                 Triple("Stock pool", "Every outlet") { PoolActivity::class.java },
                 Triple("Unfinished bills", "Express to complete") { IncompleteActivity::class.java },
+                Triple("Stock audit", "Count before billing") { StockCheckActivity::class.java },
+                Triple("Needs attention", "What is wrong today") { ExceptionsActivity::class.java },
                 Triple("How to use", "Simple guide") { HelpActivity::class.java }
+            )
+            // a cashier sees a short list; a manager more; the owner everything
+            val allowed: List<String> = when {
+                Session.isOwner() -> allTiles.map { it.first }
+                Session.isManager() -> listOf("New bill", "Items", "Stock", "Invoices", "Reports", "Returns",
+                    "Khata", "Transfers", "Unfinished bills", "Stock audit", "Needs attention", "Challans", "Settings", "How to use")
+                else -> listOf("New bill", "Items", "Stock", "Invoices", "Stock audit", "Unfinished bills", "How to use")
+            }
+            val actions = allTiles.filter { allowed.contains(it.first) } { HelpActivity::class.java }
             )
             var i = 0
             while (i < actions.size) {
