@@ -61,7 +61,7 @@ class StockCheckActivity : BaseActivity() {
             val diff = it.stock - seen
             if (Math.abs(diff) > 0.0001) {
                 if (diff > 0) shorts++
-                db.adjustStock(it.id, seen - it.stock, "opening check")
+                db.adjustStock(it.id, seen - it.stock, "ADJUST", "", "opening check")
             }
         }
         val o = db.currentOutlet()
