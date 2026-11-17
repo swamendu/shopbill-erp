@@ -41,6 +41,38 @@ object Sync {
         }
     }
 
+    /** Step one: ask the server to print a one-time code for this phone. */
+    fun enrolStart(ctx: Context, url: String, deviceId: String, name: String, onDone: (String) -> Unit) {
+        pool.execute {
+            val msg = try {
+                post(url.trimEnd('/') + "/enrol/start", "", JSONObject()
+                    .put("deviceId", deviceId).put("name", name).toString())
+                "Code sent to the server. Read it from the server screen."
+            } catch (e: Exception) {
+                "Could not reach the server: " + (e.message ?: "")
+            }
+            android.os.Handler(ctx.mainLooper).post { onDone(msg) }
+        }
+    }
+
+    /** Step two: swap the code for a device token, which is what the phone uses from then on. */
+    fun enrolConfirm(ctx: Context, url: String, deviceId: String, code: String, onDone: (String?, String) -> Unit) {
+        pool.execute {
+            var token: String? = null
+            var msg = ""
+            try {
+                val r = post(url.trimEnd('/') + "/enrol/confirm", "", JSONObject()
+                    .put("deviceId", deviceId).put("code", code).toString())
+                token = r.optString("token")
+                msg = if (token.isNullOrBlank()) "The server refused the code" else "This phone is enrolled"
+            } catch (e: Exception) {
+                msg = "Enrolment failed: " + (e.message ?: "no connection")
+            }
+            val t = token
+            android.os.Handler(ctx.mainLooper).post { onDone(t, msg) }
+        }
+    }
+
     private fun post(url: String, token: String, body: String): JSONObject {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.requestMethod = "POST"

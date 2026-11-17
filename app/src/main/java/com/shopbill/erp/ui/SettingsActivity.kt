@@ -193,6 +193,9 @@ class SettingsActivity : BaseActivity() {
                 Ui.toast(this, "Saved")
             }
             root.addView(saveSync, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val enrol = Ui.btn(this, "Enrol this device (one-time code)", false)
+            enrol.setOnClickListener { enrolFlow(urlField) }
+            root.addView(enrol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             val now = Ui.btn(this, "Sync now", false)
             now.setOnClickListener {
                 Ui.toast(this, "Syncing...")
@@ -418,6 +421,38 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 16f))
             root.addView(Ui.tv(this, "ShopBill ERP 1.0  ·  offline · no internet permission", 11f, Ui.MUTED))
         }
+    }
+
+    private fun enrolFlow(urlField: EditText) {
+        val url = urlField.text.toString().trim()
+        if (url.isEmpty()) { Ui.toast(this, "Enter the server address first"); return }
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        v.addView(Ui.tv(this, "The server prints a 6-digit code on its screen. This phone becomes trusted only when that code is entered here.", 11f, Ui.MUTED))
+        val name = Ui.field(this, v, "Name for this phone", (db.currentOutlet()?.name ?: "Shop phone"))
+        AlertDialog.Builder(this).setTitle("Enrol this device").setView(v)
+            .setPositiveButton("Send code") { _, _ ->
+                val dev = db.profile().deviceId
+                com.shopbill.erp.util.Sync.enrolStart(this, url, dev, name.text.toString().trim()) { msg ->
+                    Ui.toast(this, msg)
+                    askCode(url, dev)
+                }
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun askCode(url: String, deviceId: String) {
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        val code = Ui.field(this, v, "6-digit code from the server", "", numeric = true)
+        AlertDialog.Builder(this).setTitle("Enter the code").setView(v)
+            .setPositiveButton("Enrol") { _, _ ->
+                com.shopbill.erp.util.Sync.enrolConfirm(this, url, deviceId, code.text.toString().trim()) { token, msg ->
+                    if (token != null) {
+                        db.saveProfile(db.profile().copy(syncUrl = url, syncToken = token))
+                        db.audit("Device enrolled", "server " + url)
+                    }
+                    Ui.toast(this, msg)
+                    recreate()
+                }
+            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun askPassphrase(title: String, onOk: (String) -> Unit) {
