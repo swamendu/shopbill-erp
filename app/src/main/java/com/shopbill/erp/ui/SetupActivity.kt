@@ -107,6 +107,20 @@ class SetupActivity : BaseActivity() {
     }
 
     // ---------- step 0 ----------
+    private fun demoChooser() {
+        val names = arrayOf("Mobile shop", "Electronics & appliances", "Chaat shop", "Sweet shop",
+            "Grocery store", "Variety store", "Gift shop \u2014 toys, bags, gifts")
+        val keys = arrayOf("mobile", "electronics", "chaat", "sweet", "grocery", "variety", "gift")
+        AlertDialog.Builder(this).setTitle("Which shop should the demo show?").setItems(names) { _, which ->
+            db.seedDemo(keys[which])
+            Session.role = "OWNER"; Session.user = "Owner"
+            startActivity(android.content.Intent(this, HomeActivity::class.java).apply {
+                flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+            })
+            finish()
+        }.setNegativeButton("Cancel", null).show()
+    }
+
     private fun stepType() {
         body.addView(Ui.tv(this, "What kind of shop is this?", 18f, Ui.INK, true))
         body.addView(Ui.gap(this, 4f))

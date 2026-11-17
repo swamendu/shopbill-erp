@@ -2332,21 +2332,6 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 barcode = "", unit = r.unit, rate = r.rate, mrp = r.rate, cost = r.cost,
                 taxRate = r.tax, stock = r.stock, lowStock = 2.0, itemType = r.kind, active = true))
         }
-        val c = saveCustomer(Customer(name = "Sample Customer", phone = "9800000001"))
-        if (rows.isNotEmpty()) {
-            val first = items("", 0, false, 5).firstOrNull()
-            if (first != null) {
-                DB_SEQ = 1
-                sell("DEMO/2026/001", "Cash", c, listOf(InvoiceLine(descr = first.fullName(),
-                    hsn = first.hsn, qty = 1.0, unit = first.unit, rate = first.rate,
-                    amount = first.rate, taxRate = first.taxRate,
-                    taxAmount = first.rate * first.taxRate / (100 + first.taxRate),
-                    itemId = first.id)))
-                DB_SEQ = 2
-            }
-        }
-    }
-
     fun seedDemo(type: String = "mobile") {
         wipeAll()
         val p = ShopProfile(
