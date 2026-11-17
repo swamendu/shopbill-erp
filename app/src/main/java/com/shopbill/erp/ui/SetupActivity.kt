@@ -114,7 +114,7 @@ class SetupActivity : BaseActivity() {
         body.addView(Ui.gap(this, 10f))
         val demo = Ui.btn(this, "Try the demo first \u2014 sample shop, no setup", true)
         demo.setOnClickListener {
-            db.seedDemo()
+            demoChooser()
             Session.role = "OWNER"
             Session.user = "Demo Owner"
             startActivity(Intent(this, HomeActivity::class.java))

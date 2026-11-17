@@ -228,6 +228,8 @@ class BillingActivity : BaseActivity() {
             root.addView(Ui.gap(this, 20f))
 
             renderCart()
+            restoreDraft()
+            renderCart()
         }
     }
 
@@ -398,7 +400,73 @@ class BillingActivity : BaseActivity() {
         }
     }
 
+    private fun saveDraft() {
+        try {
+            val arr = org.json.JSONArray()
+            for (l in cart) {
+                arr.put(org.json.JSONObject()
+                    .put("itemId", l.item.id).put("name", l.item.name).put("brand", l.item.brand)
+                    .put("variant", l.item.variant).put("hsn", l.item.hsn).put("unit", l.item.unit)
+                    .put("taxRate", l.item.taxRate).put("mrp", l.item.mrp).put("mop", l.item.mop)
+                    .put("landing", l.item.landing).put("listRate", l.item.rate)
+                    .put("qty", l.qty).put("rate", l.rate).put("discount", l.discount)
+                    .put("serial", l.serial).put("overriddenBy", l.overriddenBy))
+            }
+            val o = org.json.JSONObject()
+            o.put("lines", arr)
+            o.put("head", saleHead)
+            o.put("phone", if (this::custPhone.isInitialized) custPhone.text.toString() else "")
+            o.put("cname", if (this::custName.isInitialized) custName.text.toString() else "")
+            o.put("caddr", if (this::custAddress.isInitialized) custAddress.text.toString() else "")
+            o.put("cgst", if (this::custGstin.isInitialized) custGstin.text.toString() else "")
+            o.put("cash", if (this::fCash.isInitialized) fCash.text.toString() else "")
+            o.put("upi", if (this::fUpi.isInitialized) fUpi.text.toString() else "")
+            o.put("card", if (this::fCard.isInitialized) fCard.text.toString() else "")
+            o.put("credit", if (this::fCredit.isInitialized) fCredit.text.toString() else "")
+            o.put("fin", if (this::fFinance.isInitialized) fFinance.text.toString() else "")
+            db.saveDraft(o.toString())
+        } catch (e: Exception) { }
+    }
+
+    private fun restoreDraft() {
+        val json = db.loadDraft() ?: return
+        try {
+            val o = org.json.JSONObject(json)
+            val arr = o.optJSONArray("lines") ?: return
+            if (arr.length() == 0) return
+            for (i in 0 until arr.length()) {
+                val l = arr.getJSONObject(i)
+                val item = Item(
+                    id = l.optLong("itemId"), name = l.optString("name"), brand = l.optString("brand"),
+                    variant = l.optString("variant"), hsn = l.optString("hsn"), unit = l.optString("unit"),
+                    taxRate = l.optDouble("taxRate", 18.0), mrp = l.optDouble("mrp", 0.0),
+                    mop = l.optDouble("mop", 0.0), landing = l.optDouble("landing", 0.0),
+                    rate = l.optDouble("listRate", 0.0), active = true
+                )
+                cart.add(CartLine(item = item, qty = l.optDouble("qty", 1.0),
+                    rate = l.optDouble("rate", 0.0), discount = l.optDouble("discount", 0.0),
+                    serial = l.optString("serial"), overriddenBy = l.optString("overriddenBy")))
+            }
+            saleHead = o.optString("head", "GOODS")
+            custPhone.setText(o.optString("phone"))
+            custName.setText(o.optString("cname"))
+            custAddress.setText(o.optString("caddr"))
+            custGstin.setText(o.optString("cgst"))
+            fCash.setText(o.optString("cash"))
+            fUpi.setText(o.optString("upi"))
+            fCard.setText(o.optString("card"))
+            fCredit.setText(o.optString("credit"))
+            fFinance.setText(o.optString("fin"))
+            if (custName.text.toString().isNotBlank() || custPhone.text.toString().isNotBlank()) {
+                customerOpen = true
+                renderCustomer()
+            }
+            Ui.toast(this, "Your unfinished bill was restored")
+        } catch (e: Exception) { }
+    }
+
     private fun renderCart() {
+        saveDraft()
         cartBox.removeAllViews()
         if (cart.isEmpty()) {
             cartBox.addView(Ui.tv(this, "Cart is empty. Search or scan an item.", 13f, Ui.MUTED))
@@ -865,6 +933,7 @@ class BillingActivity : BaseActivity() {
             )
         }
         val id = db.saveInvoice(inv, lines)
+        db.clearDraft()
         val saved = db.invoice(id) ?: inv
         cart.clear()
         renderCart()

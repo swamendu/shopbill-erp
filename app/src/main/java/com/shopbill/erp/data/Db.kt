@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 26) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 27) {
 
     private var DB_SEQ = 1
 
@@ -56,6 +56,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+        db.execSQL("CREATE TABLE draft(id INTEGER PRIMARY KEY, json TEXT, updatedAt INTEGER)")
         db.execSQL("CREATE TABLE pool(outletId INTEGER, itemId INTEGER, qty REAL, updatedAt INTEGER, PRIMARY KEY(outletId,itemId))")
         db.execSQL("CREATE TABLE transfers(id INTEGER PRIMARY KEY AUTOINCREMENT, seq INTEGER, fromOutletId INTEGER, toOutletId INTEGER, itemId INTEGER, itemName TEXT, qty REAL, serial TEXT, carriedBy TEXT, note TEXT, code TEXT, bucket INTEGER, ts INTEGER, status TEXT, issuedBy TEXT, acceptedBy TEXT)")
         db.execSQL("CREATE TABLE group_keys(gstinId INTEGER PRIMARY KEY, blob TEXT, createdAt INTEGER)")
@@ -779,6 +780,26 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             dmsCode = "", dmsParent = "", brand = p.businessType,
             address = (p.addr1 + " " + p.city).trim()))
         try { writableDatabase.execSQL("UPDATE invoices SET outletId = ? WHERE IFNULL(outletId,0) = 0", arrayOf<Any>(oid)) } catch (e: Exception) { }
+    }
+
+    // ---------------- unfinished bill ----------------
+
+    fun saveDraft(json: String) {
+        try {
+            writableDatabase.execSQL("INSERT OR REPLACE INTO draft(id, json, updatedAt) VALUES(1,?,?)",
+                arrayOf<Any>(json, System.currentTimeMillis()))
+        } catch (e: Exception) { }
+    }
+
+    fun loadDraft(): String? {
+        readableDatabase.rawQuery("SELECT json FROM draft WHERE id=1", null).use { c ->
+            if (c.moveToNext()) return c.getString(0)
+        }
+        return null
+    }
+
+    fun clearDraft() {
+        try { writableDatabase.execSQL("DELETE FROM draft WHERE id=1") } catch (e: Exception) { }
     }
 
     // ---------------- sync ----------------
@@ -2212,7 +2233,121 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     // ---------------- demo ----------------
 
-    fun seedDemo() {
+
+    /** Sample catalogues for the other shop types. Small, but real enough to bill from. */
+    private fun seedSample(type: String) {
+        data class S(val name: String, val cat: String, val hsn: String, val unit: String,
+                     val rate: Double, val cost: Double, val tax: Double, val stock: Double,
+                     val kind: String = "RESALE")
+
+        val cats: List<String>
+        val rows: List<S>
+        val units: String
+        when (type) {
+            "chaat" -> {
+                cats = listOf("Chaat", "Beverages", "Raw material")
+                units = "plate,pc,cup,kg,g"
+                rows = listOf(
+                    S("Samosa", "Chaat", "2106", "pc", 20.0, 6.0, 5.0, 0.0, "MADE"),
+                    S("Kachori", "Chaat", "2106", "pc", 20.0, 6.0, 5.0, 0.0, "MADE"),
+                    S("Aloo Chaat", "Chaat", "2106", "plate", 60.0, 18.0, 5.0, 0.0, "MADE"),
+                    S("Dahi Bhalla", "Chaat", "2106", "plate", 70.0, 22.0, 5.0, 0.0, "MADE"),
+                    S("Masala Chai", "Beverages", "0902", "cup", 15.0, 4.0, 5.0, 0.0, "MADE"),
+                    S("Maida", "Raw material", "1101", "kg", 45.0, 42.0, 5.0, 25.0, "RAW"),
+                    S("Besan", "Raw material", "1106", "kg", 95.0, 90.0, 5.0, 10.0, "RAW"),
+                    S("Refined Oil", "Raw material", "1507", "litre", 145.0, 140.0, 5.0, 15.0, "RAW"))
+            }
+            "sweet" -> {
+                cats = listOf("Mithai", "Namkeen", "Raw material")
+                units = "kg,g,pc,box"
+                rows = listOf(
+                    S("Kaju Katli", "Mithai", "2106", "kg", 1000.0, 720.0, 5.0, 8.0),
+                    S("Gulab Jamun", "Mithai", "2106", "kg", 420.0, 300.0, 5.0, 6.0),
+                    S("Rasgulla", "Mithai", "2106", "kg", 380.0, 270.0, 5.0, 6.0),
+                    S("Soan Papdi", "Mithai", "2106", "kg", 360.0, 250.0, 5.0, 10.0),
+                    S("Bhujia", "Namkeen", "2106", "kg", 320.0, 240.0, 5.0, 7.0),
+                    S("Sugar", "Raw material", "1701", "kg", 48.0, 45.0, 5.0, 50.0, "RAW"),
+                    S("Ghee", "Raw material", "0405", "kg", 620.0, 600.0, 5.0, 12.0, "RAW"),
+                    S("Milk", "Raw material", "0401", "litre", 60.0, 56.0, 0.0, 20.0, "RAW"))
+            }
+            "grocery" -> {
+                cats = listOf("Staples", "Packaged", "Household")
+                units = "kg,g,pc,packet,litre"
+                rows = listOf(
+                    S("Aashirvaad Atta 5kg", "Staples", "1101", "packet", 275.0, 245.0, 5.0, 20.0),
+                    S("Sona Masuri Rice", "Staples", "1006", "kg", 62.0, 54.0, 5.0, 50.0),
+                    S("Toor Dal", "Staples", "0713", "kg", 165.0, 148.0, 5.0, 30.0),
+                    S("Sunflower Oil 1L", "Staples", "1512", "litre", 155.0, 140.0, 5.0, 25.0),
+                    S("Tata Salt 1kg", "Packaged", "2501", "packet", 28.0, 23.0, 5.0, 40.0),
+                    S("Amul Butter 500g", "Packaged", "0405", "packet", 285.0, 262.0, 5.0, 12.0),
+                    S("Parle-G 800g", "Packaged", "1905", "packet", 90.0, 78.0, 5.0, 18.0),
+                    S("Surf Excel 1kg", "Household", "3402", "packet", 230.0, 205.0, 18.0, 15.0))
+            }
+            "variety" -> {
+                cats = listOf("Stationery", "Household", "Novelty")
+                units = "pc,packet,set"
+                rows = listOf(
+                    S("Reynolds Pen", "Stationery", "9608", "pc", 10.0, 7.0, 18.0, 100.0),
+                    S("Classmate Notebook 200pg", "Stationery", "4820", "pc", 60.0, 45.0, 18.0, 40.0),
+                    S("A4 Paper Ream", "Stationery", "4802", "packet", 320.0, 275.0, 18.0, 10.0),
+                    S("Steel Water Bottle 1L", "Household", "9617", "pc", 450.0, 330.0, 18.0, 12.0),
+                    S("Umbrella", "Household", "6601", "pc", 350.0, 240.0, 18.0, 8.0),
+                    S("LED Bulb 9W", "Household", "8539", "pc", 120.0, 85.0, 18.0, 30.0),
+                    S("Gift Wrap Sheet", "Novelty", "4821", "pc", 30.0, 18.0, 18.0, 60.0),
+                    S("Greeting Card", "Novelty", "4909", "pc", 45.0, 25.0, 18.0, 35.0))
+            }
+            "gift" -> {
+                cats = listOf("Toys", "Bags", "Gifts")
+                units = "pc,set,packet"
+                rows = listOf(
+                    S("Remote Control Car", "Toys", "9503", "pc", 899.0, 620.0, 18.0, 6.0),
+                    S("Building Blocks Set", "Toys", "9503", "set", 649.0, 430.0, 18.0, 8.0),
+                    S("Soft Teddy 12in", "Toys", "9503", "pc", 399.0, 240.0, 18.0, 10.0),
+                    S("School Backpack", "Bags", "4202", "pc", 749.0, 480.0, 18.0, 12.0),
+                    S("Ladies Handbag", "Bags", "4202", "pc", 1199.0, 760.0, 18.0, 7.0),
+                    S("Gift Hamper Box", "Gifts", "4819", "pc", 250.0, 150.0, 18.0, 20.0),
+                    S("Scented Candle Set", "Gifts", "3406", "set", 499.0, 300.0, 18.0, 9.0),
+                    S("Photo Frame", "Gifts", "8306", "pc", 349.0, 200.0, 18.0, 14.0))
+            }
+            else -> { // electronics and appliances
+                cats = listOf("Televisions", "Appliances", "Accessories")
+                units = "pcs,set"
+                rows = listOf(
+                    S("Samsung 43in Smart TV", "Televisions", "8528", "pcs", 32990.0, 27500.0, 18.0, 4.0),
+                    S("LG 1.5 Ton Split AC", "Appliances", "8415", "pcs", 38990.0, 32500.0, 18.0, 3.0),
+                    S("Whirlpool 265L Fridge", "Appliances", "8418", "pcs", 28990.0, 24000.0, 18.0, 4.0),
+                    S("IFB 7kg Washing Machine", "Appliances", "8450", "pcs", 26490.0, 21800.0, 18.0, 3.0),
+                    S("Voltas 1.5 Ton Window AC", "Appliances", "8415", "pcs", 27990.0, 23000.0, 18.0, 2.0),
+                    S("Stabiliser 5KVA", "Accessories", "8504", "pcs", 3499.0, 2450.0, 18.0, 8.0),
+                    S("HDMI Cable 2m", "Accessories", "8544", "pcs", 499.0, 210.0, 18.0, 20.0),
+                    S("Wall Mount Bracket", "Accessories", "8302", "set", 899.0, 480.0, 18.0, 12.0))
+            }
+        }
+        val p = profile().copy(enabledUnits = units)
+        saveProfile(p)
+        val catIds = HashMap<String, Long>()
+        for (c in cats) catIds[c] = addCategory(c)
+        for (r in rows) {
+            saveItem(Item(name = r.name, categoryId = catIds[r.cat] ?: 0L, hsn = r.hsn,
+                barcode = "", unit = r.unit, rate = r.rate, mrp = r.rate, cost = r.cost,
+                taxRate = r.tax, stock = r.stock, lowStock = 2.0, itemType = r.kind, active = true))
+        }
+        val c = saveCustomer(Customer(name = "Sample Customer", phone = "9800000001"))
+        if (rows.isNotEmpty()) {
+            val first = items("", 0, false, 5).firstOrNull()
+            if (first != null) {
+                DB_SEQ = 1
+                sell("DEMO/2026/001", "Cash", c, listOf(InvoiceLine(descr = first.fullName(),
+                    hsn = first.hsn, qty = 1.0, unit = first.unit, rate = first.rate,
+                    amount = first.rate, taxRate = first.taxRate,
+                    taxAmount = first.rate * first.taxRate / (100 + first.taxRate),
+                    itemId = first.id)))
+                DB_SEQ = 2
+            }
+        }
+    }
+
+    fun seedDemo(type: String = "mobile") {
         wipeAll()
         val p = ShopProfile(
             name = "Demo Mobile Shop",
@@ -2226,6 +2361,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             rateIncludesTax = true, demoMode = true
         )
         saveProfile(p)
+        if (type != "mobile") { seedSample(type); return }
         val mob = addCategory("Mobiles")
         val acc = addCategory("Accessories")
         val spares = addCategory("Spares")
