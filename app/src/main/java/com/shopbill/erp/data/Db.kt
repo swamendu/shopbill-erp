@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 16) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 17) {
 
     private var DB_SEQ = 1
 
@@ -50,7 +50,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             customerId INTEGER, customerAddress TEXT, customerPhoto TEXT, upiRef TEXT,
             financeCompany TEXT, financeRef TEXT, downPayment REAL, downPaymentMode TEXT,
             financeAmount REAL, emiAmount REAL, emiMonths INTEGER, emiStart INTEGER,
-            voidReason TEXT, voidNote TEXT, voidAt INTEGER, voidBy TEXT, saleHead TEXT, gstRegime TEXT)""")
+            voidReason TEXT, voidNote TEXT, voidAt INTEGER, voidBy TEXT, saleHead TEXT, gstRegime TEXT,
+            schemeName TEXT, brandDiscount REAL, dealerDiscount REAL, schemeCompany TEXT, upgradeCode TEXT)""")
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
@@ -78,6 +79,41 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("CREATE INDEX idx_items_barcode ON items(barcode)")
         db.execSQL("CREATE INDEX idx_inv_ts ON invoices(ts)")
         db.execSQL("CREATE INDEX idx_ii_inv ON invoice_items(invoiceId)")
+    }
+
+    private fun ensureColumn(db: SQLiteDatabase, table: String, column: String, type: String) {
+        var exists = false
+        try {
+            db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                while (c.moveToNext()) if ((c.getString(1) ?: "").equals(column, true)) exists = true
+            }
+        } catch (e: Exception) { return }
+        if (!exists) try { db.execSQL("ALTER TABLE $table ADD COLUMN $column $type") } catch (e: Exception) { }
+    }
+
+    /** Repairs a database that missed a column somewhere along the way. */
+    private fun repairSchema(db: SQLiteDatabase) {
+        for (c in listOf("favourite INTEGER", "defective REAL", "itemType TEXT", "mop REAL", "landing REAL"))
+            ensureColumn(db, "items", c.substringBefore(' '), c.substringAfter(' '))
+        for (c in listOf("customerAddress TEXT", "customerPhoto TEXT", "upiRef TEXT", "financeCompany TEXT",
+                         "financeRef TEXT", "downPayment REAL", "downPaymentMode TEXT", "financeAmount REAL",
+                         "emiAmount REAL", "emiMonths INTEGER", "emiStart INTEGER", "voidReason TEXT",
+                         "voidNote TEXT", "voidAt INTEGER", "voidBy TEXT", "saleHead TEXT", "gstRegime TEXT",
+                         "schemeName TEXT", "brandDiscount REAL", "dealerDiscount REAL",
+                         "schemeCompany TEXT", "upgradeCode TEXT"))
+            ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
+        for (c in listOf("theme TEXT", "night INTEGER", "useFinance INTEGER", "useKycPhoto INTEGER",
+                         "gstRegime TEXT", "invoiceCumChallan INTEGER"))
+            ensureColumn(db, "shop", c.substringBefore(' '), c.substringAfter(' '))
+        for (c in listOf("supplierGstin TEXT", "invoiceDate INTEGER", "taxable REAL", "cgst REAL",
+                         "sgst REAL", "igst REAL", "itc INTEGER"))
+            ensureColumn(db, "purchases", c.substringBefore(' '), c.substringAfter(' '))
+        for (c in listOf("needsCode INTEGER")) ensureColumn(db, "schemes", c.substringBefore(' '), c.substringAfter(' '))
+    }
+
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        try { repairSchema(db) } catch (e: Exception) { }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
@@ -169,6 +205,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 invoiceId INTEGER, mode TEXT, amount REAL, ref TEXT)""")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_pay_inv ON payments(invoiceId)")
         }
+        repairSchema(db)
     }
 
     // ---------------- profile ----------------
@@ -935,7 +972,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val out = ArrayList<Array<String>>()
         val owed = LinkedHashMap<String, Array<Any>>()
         readableDatabase.rawQuery(
-            """SELECT IFNULL(NULLIF(customerPhone,''), NULLIF(customerName,''), 'Walk-in') k,
+            """SELECT IFNULL(NULLIF(customerPhone,''), IFNULL(NULLIF(customerName,''), 'Walk-in')) k,
                       IFNULL(NULLIF(customerName,''), 'Walk-in') n,
                       SUM(grandTotal), COUNT(*), MIN(ts)
                FROM invoices WHERE status='CREDIT' GROUP BY k""", null).use { c ->
@@ -957,7 +994,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun khataDetail(key: String): List<Array<String>> {
         val out = ArrayList<Array<String>>()
         readableDatabase.rawQuery(
-            "SELECT number, ts, grandTotal, status FROM invoices WHERE IFNULL(NULLIF(customerPhone,''), NULLIF(customerName,''), 'Walk-in')=? ORDER BY ts",
+            "SELECT number, ts, grandTotal, status FROM invoices WHERE IFNULL(NULLIF(customerPhone,''), IFNULL(NULLIF(customerName,''), 'Walk-in'))=? ORDER BY ts",
             arrayOf(key)).use { c ->
             while (c.moveToNext()) out.add(arrayOf("BILL", c.getString(0) ?: "", c.getString(1), Money.fmt(c.getDouble(2)), c.getString(3) ?: ""))
         }
@@ -982,7 +1019,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             db.insert("khata_payments", null, cv)
             var left = amount
             readableDatabase.rawQuery(
-                "SELECT id, grandTotal FROM invoices WHERE IFNULL(NULLIF(customerPhone,''), NULLIF(customerName,''), 'Walk-in')=? AND status='CREDIT' ORDER BY ts",
+                "SELECT id, grandTotal FROM invoices WHERE IFNULL(NULLIF(customerPhone,''), IFNULL(NULLIF(customerName,''), 'Walk-in'))=? AND status='CREDIT' ORDER BY ts",
                 arrayOf(key)).use { c ->
                 val ids = ArrayList<Pair<Long, Double>>()
                 while (c.moveToNext()) ids.add(c.getLong(0) to c.getDouble(1))
