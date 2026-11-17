@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 21) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 22) {
 
     private var DB_SEQ = 1
 
@@ -56,6 +56,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+        db.execSQL("CREATE TABLE transfers(id INTEGER PRIMARY KEY AUTOINCREMENT, seq INTEGER, fromOutletId INTEGER, toOutletId INTEGER, itemId INTEGER, itemName TEXT, qty REAL, serial TEXT, carriedBy TEXT, note TEXT, code TEXT, bucket INTEGER, ts INTEGER, status TEXT, issuedBy TEXT, acceptedBy TEXT)")
         db.execSQL("CREATE TABLE group_keys(gstinId INTEGER PRIMARY KEY, blob TEXT, createdAt INTEGER)")
         db.execSQL("CREATE TABLE outlet_stock(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, itemId INTEGER, qty REAL)")
         db.execSQL("CREATE TABLE outlet_price(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, itemId INTEGER, rate REAL)")
@@ -772,6 +773,75 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             dmsCode = "", dmsParent = "", brand = p.businessType,
             address = (p.addr1 + " " + p.city).trim()))
         try { writableDatabase.execSQL("UPDATE invoices SET outletId = ? WHERE IFNULL(outletId,0) = 0", arrayOf<Any>(oid)) } catch (e: Exception) { }
+    }
+
+    // ---------------- outlet transfers ----------------
+
+    fun nextTransferSeq(): Int {
+        var n = 1
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM transfers", null).use { c -> if (c.moveToNext()) n = c.getInt(0) + 1 }
+        return n
+    }
+
+    fun saveTransfer(t: Transfer): Long {
+        val cv = ContentValues().apply {
+            put("seq", t.seq); put("fromOutletId", t.fromOutletId); put("toOutletId", t.toOutletId)
+            put("itemId", t.itemId); put("itemName", t.itemName); put("qty", t.qty)
+            put("serial", t.serial); put("carriedBy", t.carriedBy); put("note", t.note)
+            put("code", t.code); put("bucket", t.bucket); put("ts", System.currentTimeMillis())
+            put("status", "OUT"); put("issuedBy", com.shopbill.erp.ui.Session.user); put("acceptedBy", "")
+        }
+        val id = writableDatabase.insert("transfers", null, cv)
+        if (t.itemId > 0) {
+            writableDatabase.execSQL("UPDATE items SET stock = stock - ? WHERE id=?", arrayOf<Any>(t.qty, t.itemId))
+            writableDatabase.insert("stock_moves", null, ContentValues().apply {
+                put("itemId", t.itemId); put("ts", System.currentTimeMillis()); put("qty", -t.qty)
+                put("type", "TRANSFER OUT"); put("ref", "T-" + t.seq); put("note", "to outlet " + t.toOutletId)
+            })
+        }
+        audit("Transfer out", "T-" + t.seq + " " + t.itemName + " x" + Money.qty(t.qty))
+        return id
+    }
+
+    fun transfers(): List<Transfer> {
+        val out = ArrayList<Transfer>()
+        readableDatabase.rawQuery("SELECT * FROM transfers ORDER BY ts DESC", null).use { c ->
+            while (c.moveToNext()) out.add(Transfer(
+                id = c.getLong(c.getColumnIndexOrThrow("id")), seq = c.getInt(c.getColumnIndexOrThrow("seq")),
+                fromOutletId = cl(c, "fromOutletId"), toOutletId = cl(c, "toOutletId"),
+                itemId = cl(c, "itemId"), itemName = s(c, "itemName"),
+                qty = cd(c, "qty"), serial = s(c, "serial"), carriedBy = s(c, "carriedBy"),
+                note = s(c, "note"), code = s(c, "code"), bucket = cl(c, "bucket"),
+                ts = cl(c, "ts"), status = s(c, "status"), issuedBy = s(c, "issuedBy"),
+                acceptedBy = s(c, "acceptedBy")))
+        }
+        return out
+    }
+
+    /** Puts the goods on this outlet's shelf when a valid code is presented. */
+    fun receiveTransfer(t: Transfer, acceptedBy: String): Long {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply {
+                put("seq", t.seq); put("fromOutletId", t.fromOutletId); put("toOutletId", t.toOutletId)
+                put("itemId", t.itemId); put("itemName", t.itemName); put("qty", t.qty)
+                put("serial", t.serial); put("carriedBy", t.carriedBy); put("note", t.note)
+                put("code", t.code); put("bucket", t.bucket); put("ts", System.currentTimeMillis())
+                put("status", "IN"); put("issuedBy", ""); put("acceptedBy", acceptedBy)
+            }
+            val id = db.insert("transfers", null, cv)
+            if (t.itemId > 0) {
+                db.execSQL("UPDATE items SET stock = stock + ? WHERE id=?", arrayOf<Any>(t.qty, t.itemId))
+                db.insert("stock_moves", null, ContentValues().apply {
+                    put("itemId", t.itemId); put("ts", System.currentTimeMillis()); put("qty", t.qty)
+                    put("type", "TRANSFER IN"); put("ref", "T-" + t.seq); put("note", "from outlet " + t.fromOutletId)
+                })
+            }
+            audit("Transfer in", "T-" + t.seq + " " + t.itemName + " x" + Money.qty(t.qty))
+            db.setTransactionSuccessful()
+            return id
+        } finally { db.endTransaction() }
     }
 
     fun groupKeyBlob(gstinId: Long): String? {
@@ -1505,7 +1575,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun exportJson(): String {
         val root = JSONObject()
         val db = readableDatabase
-        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys")
+        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys", "transfers")
         for (t in tables) {
             val arr = JSONArray()
             db.rawQuery("SELECT * FROM $t", null).use { c ->
@@ -1534,9 +1604,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys")
+            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys", "transfers")
             for (t in tables) db.execSQL("DELETE FROM $t")
-            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys")) {
+            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys", "transfers")) {
                 val arr = root.optJSONArray(t) ?: continue
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
@@ -1563,7 +1633,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     fun wipeAll() {
         val db = writableDatabase
-        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys"))
+        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys", "transfers"))
             db.execSQL("DELETE FROM $t")
     }
 

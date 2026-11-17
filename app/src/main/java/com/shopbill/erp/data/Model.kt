@@ -277,3 +277,22 @@ data class Outlet(
     var address: String = "",
     var active: Boolean = true
 )
+
+data class Transfer(
+    var id: Long = 0,
+    var seq: Int = 0,
+    var fromOutletId: Long = 0,
+    var toOutletId: Long = 0,
+    var itemId: Long = 0,
+    var itemName: String = "",
+    var qty: Double = 0.0,
+    var serial: String = "",
+    var carriedBy: String = "",
+    var note: String = "",
+    var code: String = "",
+    var bucket: Long = 0,
+    var ts: Long = 0,
+    var status: String = "OUT",
+    var issuedBy: String = "",
+    var acceptedBy: String = ""
+)
