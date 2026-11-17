@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 20) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 21) {
 
     private var DB_SEQ = 1
 
@@ -56,6 +56,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+        db.execSQL("CREATE TABLE group_keys(gstinId INTEGER PRIMARY KEY, blob TEXT, createdAt INTEGER)")
         db.execSQL("CREATE TABLE outlet_stock(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, itemId INTEGER, qty REAL)")
         db.execSQL("CREATE TABLE outlet_price(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, itemId INTEGER, rate REAL)")
         db.execSQL("CREATE TABLE gstins(id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, number TEXT, state TEXT, address TEXT, active INTEGER)")
@@ -773,6 +774,24 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         try { writableDatabase.execSQL("UPDATE invoices SET outletId = ? WHERE IFNULL(outletId,0) = 0", arrayOf<Any>(oid)) } catch (e: Exception) { }
     }
 
+    fun groupKeyBlob(gstinId: Long): String? {
+        readableDatabase.rawQuery("SELECT blob FROM group_keys WHERE gstinId=?", arrayOf(gstinId.toString())).use { c ->
+            if (c.moveToNext()) return c.getString(0)
+        }
+        return null
+    }
+
+    fun saveGroupKey(gstinId: Long, blob: String) {
+        writableDatabase.execSQL("INSERT OR REPLACE INTO group_keys(gstinId, blob, createdAt) VALUES(?,?,?)",
+            arrayOf<Any>(gstinId, blob, System.currentTimeMillis()))
+    }
+
+    fun groupKeyFingerprint(gstinId: Long): String? {
+        val blob = groupKeyBlob(gstinId) ?: return null
+        val secret = com.shopbill.erp.util.TransferKeys.open(blob) ?: return null
+        return com.shopbill.erp.util.TransferKeys.fingerprint(secret)
+    }
+
     /** bills, sales, discount paid by the shop \u2014 one row per outlet */
     fun outletSales(from: Long, to: Long): List<Array<String>> {
         val out = ArrayList<Array<String>>()
@@ -1486,7 +1505,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun exportJson(): String {
         val root = JSONObject()
         val db = readableDatabase
-        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price")
+        val tables = listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys")
         for (t in tables) {
             val arr = JSONArray()
             db.rawQuery("SELECT * FROM $t", null).use { c ->
@@ -1515,9 +1534,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price")
+            val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys")
             for (t in tables) db.execSQL("DELETE FROM $t")
-            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price")) {
+            for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys")) {
                 val arr = root.optJSONArray(t) ?: continue
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
@@ -1544,7 +1563,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     fun wipeAll() {
         val db = writableDatabase
-        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price"))
+        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys"))
             db.execSQL("DELETE FROM $t")
     }
 

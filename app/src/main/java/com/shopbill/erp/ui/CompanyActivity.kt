@@ -40,6 +40,9 @@ class CompanyActivity : BaseActivity() {
             val card = Ui.card(this)
             card.addView(Ui.tv(this, g.label.ifBlank { "Registration" }, 14f, Ui.INK, true))
             card.addView(Ui.tv(this, "GSTIN " + g.number.ifBlank { "not set" } + (if (g.state.isNotBlank()) "  \u00B7  " + g.state else ""), 12f, Ui.MUTED))
+            val fp = db.groupKeyFingerprint(g.id)
+            card.addView(Ui.tv(this, if (fp == null) "Transfer key: not set up" else "Transfer key: " + fp,
+                11f, if (fp == null) Ui.DANGER else Ui.BRAND))
             card.setOnClickListener { editGstin(g) }
             card.setOnLongClickListener {
                 if (!Session.isOwner()) Ui.toast(this, "Only the owner can remove a registration")
@@ -70,11 +73,83 @@ class CompanyActivity : BaseActivity() {
                 box.addView(oc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 box.addView(Ui.gap(this, 6f))
             }
+            if (Session.isOwner()) {
+                val keyBtn = Ui.btn(this, if (db.groupKeyFingerprint(g.id) == null)
+                    "Set up the transfer key for " + g.label else "Transfer key options \u2014 " + g.label, false)
+                keyBtn.setOnClickListener { keyMenu(g) }
+                box.addView(keyBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                box.addView(Ui.gap(this, 6f))
+            }
             val addOut = Ui.btn(this, "Add an outlet under " + g.label, false)
             addOut.setOnClickListener { editOutlet(g.id, null) }
             box.addView(addOut, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             box.addView(Ui.gap(this, 14f))
         }
+    }
+
+    private fun keyMenu(g: Gstin) {
+        val has = db.groupKeyFingerprint(g.id) != null
+        val opts = if (has) arrayOf("Show the setup code", "Replace the key", "How this works")
+        else arrayOf("Create a new key", "Join with a setup code from another phone", "How this works")
+        AlertDialog.Builder(this).setTitle(g.label).setItems(opts) { _, which ->
+            when {
+                !has && which == 0 -> createKey(g)
+                !has && which == 1 -> joinKey(g)
+                has && which == 0 -> showCode(g)
+                has && which == 1 -> confirm("Replace the key?",
+                    "Every other phone in this registration will have to be re-joined with the new code, or transfers between them will stop verifying.") { createKey(g) }
+                else -> howItWorks()
+            }
+        }.show()
+    }
+
+    private fun howItWorks() {
+        AlertDialog.Builder(this).setTitle("How the transfer key works")
+            .setMessage("All the outlets in one registration share a secret. It lets one outlet prove to another that a transfer is genuine, with no internet on either phone.\n\n" +
+                "Set it up on one phone, then take the setup code to every other phone in this registration and use \u2018Join\u2019. The fingerprint on each phone must read the same.\n\n" +
+                "The secret is stored encrypted by a key held in this phone\u2019s keystore. It never leaves the phone except as the setup code you choose to share.")
+            .setPositiveButton("OK", null).show()
+    }
+
+    private fun createKey(g: Gstin) {
+        val secret = com.shopbill.erp.util.TransferKeys.newSecret()
+        db.saveGroupKey(g.id, com.shopbill.erp.util.TransferKeys.seal(secret))
+        db.audit("Transfer key created", g.label)
+        Ui.toast(this, "Key created")
+        render()
+        showCode(g)
+    }
+
+    private fun showCode(g: Gstin) {
+        val blob = db.groupKeyBlob(g.id) ?: return
+        val secret = com.shopbill.erp.util.TransferKeys.open(blob) ?: return
+        val code = com.shopbill.erp.util.TransferKeys.encode(secret)
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        v.addView(Ui.tv(this, "Fingerprint " + com.shopbill.erp.util.TransferKeys.fingerprint(secret), 13f, Ui.BRAND, true))
+        v.addView(Ui.tv(this, "Enter this code on every other phone in " + g.label + ". It is the same secret \u2014 treat it like a password.", 11f, Ui.MUTED))
+        val codeView = Ui.tv(this, code, 13f, Ui.INK)
+        codeView.setTextIsSelectable(true)
+        v.addView(codeView)
+        AlertDialog.Builder(this).setTitle("Setup code").setView(v)
+            .setPositiveButton("Copy") { _, _ ->
+                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("ShopBill key", code))
+                Ui.toast(this, "Copied")
+            }.setNegativeButton("Close", null).show()
+    }
+
+    private fun joinKey(g: Gstin) {
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        val field = Ui.field(this, v, "Setup code from the first phone", "")
+        AlertDialog.Builder(this).setTitle("Join " + g.label).setView(v)
+            .setPositiveButton("Join") { _, _ ->
+                val secret = com.shopbill.erp.util.TransferKeys.decode(field.text.toString())
+                if (secret == null) { Ui.toast(this, "That code is not valid \u2014 check for missing characters"); return@setPositiveButton }
+                db.saveGroupKey(g.id, com.shopbill.erp.util.TransferKeys.seal(secret))
+                db.audit("Transfer key joined", g.label + " " + com.shopbill.erp.util.TransferKeys.fingerprint(secret))
+                Ui.toast(this, "Joined. Fingerprint " + com.shopbill.erp.util.TransferKeys.fingerprint(secret))
+                render()
+            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun editGstin(existing: Gstin?) {
