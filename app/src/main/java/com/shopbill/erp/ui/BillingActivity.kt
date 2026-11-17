@@ -816,7 +816,7 @@ class BillingActivity : BaseActivity() {
                 address = cAddr, gstin = cGst, photoPath = custPhotoPath))
         }
         val inv = Invoice(
-            number = db.nextInvoiceNumber(),
+            number = db.nextOutletInvoiceNumber(),
             ts = System.currentTimeMillis(),
             customerName = cName,
             customerPhone = cPhone,

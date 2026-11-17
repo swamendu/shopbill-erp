@@ -36,6 +36,29 @@ class HomeActivity : BaseActivity() {
             root.addView(Ui.tv(this, "Quick actions", 14f, Ui.INK, true))
             root.addView(Ui.gap(this, 8f))
 
+            db.seedCompanyStructure()
+
+            val cur = db.currentOutlet()
+
+            if (cur != null && Session.outletId == 0L) db.loadOutlet(cur.id)
+
+            if (cur != null) {
+
+                val bar = Ui.card(this)
+
+                bar.addView(Ui.tv(this, cur.name + (if (cur.code.isNotBlank()) "  \u00B7  " + cur.code else ""), 13f, Ui.INK, true))
+
+                bar.addView(Ui.tv(this, "Tap to switch outlet", 11f, Ui.MUTED))
+
+                bar.setOnClickListener { switchOutlet() }
+
+                root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+                root.addView(Ui.gap(this, 10f))
+
+            }
+
+
             val ending = db.schemesEndingSoon(7)
 
             if (ending.isNotEmpty()) {
@@ -113,4 +136,17 @@ class HomeActivity : BaseActivity() {
     }
 
     override fun onResume() { super.onResume(); }
+
+    private fun switchOutlet() {
+        val list = db.outlets()
+        if (list.size < 2) { startActivity(Intent(this, CompanyActivity::class.java)); return }
+        val names = list.map { it.name + (if (it.code.isNotBlank()) "  (" + it.code + ")" else "") }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle("Which outlet?").setItems(names) { _, which ->
+            val target = list[which]
+            db.stashOutlet()
+            db.loadOutlet(target.id)
+            Session.outletName = target.name
+            recreate()
+        }.setNegativeButton("Cancel", null).show()
+    }
 }

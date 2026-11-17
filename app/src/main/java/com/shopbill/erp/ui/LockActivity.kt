@@ -73,6 +73,8 @@ class LockActivity : BaseActivity() {
 object Session {
     var role: String = "OWNER"
     var user: String = "Owner"
+    var outletId: Long = 0
+    var outletName: String = ""
     fun isOwner(): Boolean = role == "OWNER"
     fun isManager(): Boolean = role == "MANAGER" || isOwner()
     fun canVoid(): Boolean = role == "MANAGER" || isOwner()
