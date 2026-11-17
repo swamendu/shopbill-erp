@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 19) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 20) {
 
     private var DB_SEQ = 1
 
@@ -51,7 +51,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             financeCompany TEXT, financeRef TEXT, downPayment REAL, downPaymentMode TEXT,
             financeAmount REAL, emiAmount REAL, emiMonths INTEGER, emiStart INTEGER,
             voidReason TEXT, voidNote TEXT, voidAt INTEGER, voidBy TEXT, saleHead TEXT, gstRegime TEXT,
-            schemeName TEXT, brandDiscount REAL, dealerDiscount REAL, schemeCompany TEXT, upgradeCode TEXT)""")
+            schemeName TEXT, brandDiscount REAL, dealerDiscount REAL, schemeCompany TEXT, upgradeCode TEXT,
+            outletId INTEGER)""")
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
@@ -114,6 +115,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             ensureColumn(db, "purchases", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("needsCode INTEGER")) ensureColumn(db, "schemes", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("nextNumber INTEGER")) ensureColumn(db, "outlets", c.substringBefore(' '), c.substringAfter(' '))
+        for (c in listOf("outletId INTEGER")) ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
     }
 
     override fun onOpen(db: SQLiteDatabase) {
@@ -523,6 +525,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 put("schemeName", inv.schemeName); put("brandDiscount", inv.brandDiscount)
                 put("dealerDiscount", inv.dealerDiscount)
                 put("schemeCompany", inv.schemeCompany); put("upgradeCode", inv.upgradeCode)
+                put("outletId", if (inv.outletId > 0) inv.outletId else com.shopbill.erp.ui.Session.outletId)
             }
             val id = db.insert("invoices", null, cv)
             for (l in lines) {
@@ -633,7 +636,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         voidAt = cl(c, "voidAt"), voidBy = s(c, "voidBy"),
         saleHead = s(c, "saleHead").ifBlank { "GOODS" }, gstRegime = s(c, "gstRegime"),
         schemeName = s(c, "schemeName"), brandDiscount = cd(c, "brandDiscount"), dealerDiscount = cd(c, "dealerDiscount"),
-        schemeCompany = s(c, "schemeCompany"), upgradeCode = s(c, "upgradeCode")
+        schemeCompany = s(c, "schemeCompany"), upgradeCode = s(c, "upgradeCode"),
+        outletId = cl(c, "outletId")
     )
 
     fun voidInvoice(id: Long, reason: String = "", note: String = "", by: String = "") {
@@ -763,9 +767,28 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val p = profile()
         val gid = saveGstin(Gstin(label = "Main", number = p.gstin,
             state = p.state, address = (p.addr1 + " " + p.city).trim()))
-        saveOutlet(Outlet(gstinId = gid, name = p.name, code = "O1",
+        val oid = saveOutlet(Outlet(gstinId = gid, name = p.name, code = "O1",
             dmsCode = "", dmsParent = "", brand = p.businessType,
             address = (p.addr1 + " " + p.city).trim()))
+        try { writableDatabase.execSQL("UPDATE invoices SET outletId = ? WHERE IFNULL(outletId,0) = 0", arrayOf<Any>(oid)) } catch (e: Exception) { }
+    }
+
+    /** bills, sales, discount paid by the shop \u2014 one row per outlet */
+    fun outletSales(from: Long, to: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        val names = HashMap<Long, String>()
+        for (o in outlets()) names[o.id] = o.name + (if (o.code.isNotBlank()) " (" + o.code + ")" else "")
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(outletId,0) o, COUNT(*), IFNULL(SUM(grandTotal),0), IFNULL(SUM(dealerDiscount),0)
+               FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID' GROUP BY o ORDER BY 3 DESC""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                out.add(arrayOf(names[id] ?: "Unassigned", c.getInt(1).toString(),
+                    Money.fmt(c.getDouble(2)), Money.fmt(c.getDouble(3)), id.toString()))
+            }
+        }
+        return out
     }
 
     // ---------------- delivery challans ----------------

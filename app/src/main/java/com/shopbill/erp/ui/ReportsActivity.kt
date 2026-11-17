@@ -38,7 +38,8 @@ class ReportsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setToday()
-        screen("Reports", back = true) { root ->
+        val here = db.currentOutlet()
+        screen("Reports" + (if (here != null) " \u00B7 " + here.name else ""), back = true) { root ->
             // financial-year turnover against the composition ceiling
             val fy = Calendar.getInstance().apply {
                 set(Calendar.MONTH, Calendar.APRIL)
@@ -53,6 +54,37 @@ class ReportsActivity : BaseActivity() {
             val servicePct = if (turnover > 0) serviceAmt * 100.0 / turnover else 0.0
             val limit = if (servicePct > 10.0) 5000000.0 else 15000000.0
             val usedPct = if (limit > 0) turnover * 100.0 / limit else 0.0
+
+            // owner's view across outlets
+            if (Session.isOwner() && db.outlets().size > 1) {
+                val rows = db.outletSales(from, to)
+                if (rows.isNotEmpty()) {
+                    val oc = Ui.card(this)
+                    oc.addView(Ui.tv(this, "All outlets \u2014 this period", 13f, Ui.INK, true))
+                    var tot = 0.0
+                    for (r in rows) {
+                        val amt = r[2].replace(",", "").toDoubleOrNull() ?: 0.0
+                        tot += amt
+                        val line = Ui.row(this)
+                        line.addView(Ui.tv(this, r[0], 12f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                        line.addView(Ui.tv(this, "\u20B9" + r[2] + "  \u00B7  " + r[1] + " bill(s)", 12f, Ui.MUTED))
+                        line.setOnClickListener {
+                            val id = r[4].toLongOrNull() ?: 0L
+                            if (id > 0) {
+                                db.stashOutlet()
+                                db.loadOutlet(id)
+                                recreate()
+                            }
+                        }
+                        oc.addView(line)
+                    }
+                    oc.addView(Ui.rule(this))
+                    oc.addView(Ui.kv(this, "Total across outlets", "\u20B9" + Money.fmt(tot), true))
+                    oc.addView(Ui.tv(this, "Tap an outlet to work in it.", 11f, Ui.MUTED))
+                    root.addView(oc)
+                    root.addView(Ui.gap(this, 12f))
+                }
+            }
 
             val fyCard = Ui.card(this)
             fyCard.addView(Ui.tv(this, "This financial year", 13f, Ui.INK, true))

@@ -152,6 +152,7 @@ data class Invoice(
     var dealerDiscount: Double = 0.0,
     var schemeCompany: String = "",
     var upgradeCode: String = "",
+    var outletId: Long = 0,
     var lines: List<InvoiceLine> = emptyList(),
     var payments: List<Payment> = emptyList()
 )
