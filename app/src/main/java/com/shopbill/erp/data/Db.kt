@@ -832,6 +832,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
             root.put("pool", pool)
         }
+        val oarr = JSONArray()
+        for (o in outlets()) {
+            oarr.put(JSONObject().put("id", o.id).put("name", o.name).put("code", o.code))
+        }
+        root.put("outlets", oarr)
         return root.toString()
     }
 
