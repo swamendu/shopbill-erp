@@ -2332,6 +2332,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 barcode = "", unit = r.unit, rate = r.rate, mrp = r.rate, cost = r.cost,
                 taxRate = r.tax, stock = r.stock, lowStock = 2.0, itemType = r.kind, active = true))
         }
+    }
+
     fun seedDemo(type: String = "mobile") {
         wipeAll()
         val p = ShopProfile(
