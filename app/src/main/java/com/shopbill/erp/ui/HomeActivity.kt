@@ -102,7 +102,8 @@ class HomeActivity : BaseActivity() {
                 Triple("Challans", "Goods out, no sale") { ChallansActivity::class.java },
                 Triple("Company", "Outlets & GSTINs") { CompanyActivity::class.java },
                 Triple("Transfers", "Stock between outlets") { TransfersActivity::class.java },
-                Triple("Stock pool", "Every outlet") { PoolActivity::class.java }
+                Triple("Stock pool", "Every outlet") { PoolActivity::class.java },
+                Triple("Unfinished bills", "Express to complete") { IncompleteActivity::class.java }
             )
             var i = 0
             while (i < actions.size) {

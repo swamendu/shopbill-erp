@@ -73,6 +73,8 @@ class BillingActivity : BaseActivity() {
     private lateinit var fCredit: EditText
     private lateinit var fFinance: EditText
     private lateinit var upgradeCodeField: EditText
+    private var express = false
+    private lateinit var expressBox: android.widget.CheckBox
     private var customerOpen = false
     private var saleHead = "GOODS"
     private var headRow: LinearLayout? = null
@@ -191,6 +193,11 @@ class BillingActivity : BaseActivity() {
             totalsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(totalsBox)
             root.addView(Ui.gap(this, 14f))
+
+            expressBox = Ui.check(this, "Express bill \u2014 details to be completed later", false) { v -> express = v }
+            root.addView(expressBox)
+            root.addView(Ui.tv(this, "For a packed counter: bill now with just the name and phone, finish the address, GSTIN and finance details later. The invoice is complete and valid either way.", 11f, Ui.MUTED))
+            root.addView(Ui.gap(this, 12f))
 
             // ---------------- 4. payment ----------------
             root.addView(Ui.tv(this, "Payment", 14f, Ui.INK, true))
@@ -904,6 +911,7 @@ class BillingActivity : BaseActivity() {
             paymentMode = mode,
             saleHead = saleHead,
             gstRegime = pr.gstRegime,
+            incomplete = express,
             schemeName = schemeName,
             schemeCompany = schemeCompany,
             upgradeCode = if (this::upgradeCodeField.isInitialized) upgradeCodeField.text.toString().trim() else "",

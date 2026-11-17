@@ -156,6 +156,8 @@ data class Invoice(
     var schemeCompany: String = "",
     var upgradeCode: String = "",
     var outletId: Long = 0,
+    var incomplete: Boolean = false,
+    var completedBy: String = "",
     var lines: List<InvoiceLine> = emptyList(),
     var payments: List<Payment> = emptyList()
 )
@@ -216,6 +218,8 @@ data class Scheme(
     var finDealer: Double = 0.0,
     var needsCode: Boolean = false,
     var outletId: Long = 0,
+    var incomplete: Boolean = false,
+    var completedBy: String = "",
     var notes: String = ""
 )
 

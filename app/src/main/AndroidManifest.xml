@@ -43,6 +43,7 @@
         <activity android:name=".ui.CompanyActivity" android:exported="false"/>
         <activity android:name=".ui.TransfersActivity" android:exported="false"/>
         <activity android:name=".ui.PoolActivity" android:exported="false"/>
+        <activity android:name=".ui.IncompleteActivity" android:exported="false"/>
         <activity android:name=".ui.ReportsActivity" android:exported="false"/>
         <activity android:name=".ui.InvoicesActivity" android:exported="false"/>
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>

@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 27) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 28) {
 
     private var DB_SEQ = 1
 
@@ -52,7 +52,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             financeAmount REAL, emiAmount REAL, emiMonths INTEGER, emiStart INTEGER,
             voidReason TEXT, voidNote TEXT, voidAt INTEGER, voidBy TEXT, saleHead TEXT, gstRegime TEXT,
             schemeName TEXT, brandDiscount REAL, dealerDiscount REAL, schemeCompany TEXT, upgradeCode TEXT,
-            outletId INTEGER)""")
+            outletId INTEGER, incomplete INTEGER, completedBy TEXT)""")
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
@@ -121,6 +121,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         ensureColumn(db, "schemes", "outletId", "INTEGER")
         for (c in listOf("nextNumber INTEGER")) ensureColumn(db, "outlets", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("outletId INTEGER")) ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
+        for (c in listOf("incomplete INTEGER", "completedBy TEXT")) ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
         for (t in listOf("stock_moves", "transfers", "invoices", "challans")) ensureColumn(db, t, "syncKey", "TEXT")
         for (c in listOf("syncUrl TEXT", "syncToken TEXT", "lastSyncAt INTEGER")) ensureColumn(db, "shop", c.substringBefore(' '), c.substringAfter(' '))
     }
@@ -535,6 +536,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 put("dealerDiscount", inv.dealerDiscount)
                 put("schemeCompany", inv.schemeCompany); put("upgradeCode", inv.upgradeCode)
                 put("outletId", if (inv.outletId > 0) inv.outletId else com.shopbill.erp.ui.Session.outletId)
+                put("incomplete", if (inv.incomplete) 1 else 0)
+                put("completedBy", inv.completedBy)
             }
             val id = db.insert("invoices", null, cv)
             for (l in lines) {
@@ -646,7 +649,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         saleHead = s(c, "saleHead").ifBlank { "GOODS" }, gstRegime = s(c, "gstRegime"),
         schemeName = s(c, "schemeName"), brandDiscount = cd(c, "brandDiscount"), dealerDiscount = cd(c, "dealerDiscount"),
         schemeCompany = s(c, "schemeCompany"), upgradeCode = s(c, "upgradeCode"),
-        outletId = cl(c, "outletId")
+        outletId = cl(c, "outletId"),
+        incomplete = c.getColumnIndex("incomplete").let { if (it < 0) false else c.getInt(it) == 1 },
+        completedBy = s(c, "completedBy")
     )
 
     fun voidInvoice(id: Long, reason: String = "", note: String = "", by: String = "") {
@@ -780,6 +785,40 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             dmsCode = "", dmsParent = "", brand = p.businessType,
             address = (p.addr1 + " " + p.city).trim()))
         try { writableDatabase.execSQL("UPDATE invoices SET outletId = ? WHERE IFNULL(outletId,0) = 0", arrayOf<Any>(oid)) } catch (e: Exception) { }
+    }
+
+    // ---------------- incomplete bills ----------------
+
+    /** staff, bills, amount, oldest ts, ids \u2014 who still owes paperwork */
+    fun incompleteByStaff(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(NULLIF(createdBy,''),'Owner') u, COUNT(*), IFNULL(SUM(grandTotal),0), MIN(ts)
+               FROM invoices WHERE status<>'VOID' AND IFNULL(incomplete,0)=1 GROUP BY u ORDER BY 2 DESC""",
+            null).use { c ->
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0) ?: "Owner", c.getInt(1).toString(),
+                Money.fmt(c.getDouble(2)), c.getLong(3).toString()))
+        }
+        return out
+    }
+
+    fun incompleteBills(): List<Invoice> {
+        val out = ArrayList<Invoice>()
+        readableDatabase.rawQuery("SELECT * FROM invoices WHERE status<>'VOID' AND IFNULL(incomplete,0)=1 ORDER BY ts",
+            null).use { c -> while (c.moveToNext()) out.add(invFrom(c)) }
+        return out
+    }
+
+    /** Anyone with authority finishes the paperwork; both names stay on the record. */
+    fun completeInvoice(id: Long, address: String, gstin: String, note: String, by: String, closeAsIs: Boolean = false) {
+        val cv = ContentValues().apply {
+            put("incomplete", 0); put("completedBy", by)
+            if (address.isNotBlank()) put("customerAddress", address)
+            if (gstin.isNotBlank()) put("customerGstin", gstin.uppercase())
+            if (note.isNotBlank()) put("notes", note)
+        }
+        writableDatabase.update("invoices", cv, "id=?", arrayOf(id.toString()))
+        audit(if (closeAsIs) "Bill closed as-is" else "Bill completed", "id " + id + " by " + by)
     }
 
     // ---------------- unfinished bill ----------------
