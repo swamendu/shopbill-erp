@@ -48,10 +48,10 @@ class IncompleteActivity : BaseActivity() {
         box.addView(Ui.gap(this, 8f))
         for (inv in db.incompleteBills()) {
             val c = Ui.card(this)
-            c.addView(Ui.tv(inv.number + "  " + (inv.customerName.ifBlank { "Walk-in" }), 13f, Ui.INK, true))
-            c.addView(Ui.tv("\\u20B9" + Money.fmt(inv.grandTotal) + "  \\u00B7  " + inv.paymentMode +
+            c.addView(Ui.tv(this, inv.number + "  " + (inv.customerName.ifBlank { "Walk-in" }), 13f, Ui.INK, true))
+            c.addView(Ui.tv(this, "\\u20B9" + Money.fmt(inv.grandTotal) + "  \\u00B7  " + inv.paymentMode +
                 "  \\u00B7  billed by " + inv.createdBy.ifBlank { "Owner" }, 11f, Ui.MUTED))
-            c.addView(Ui.tv(df.format(Date(inv.ts)), 11f, Ui.MUTED))
+            c.addView(Ui.tv(this, df.format(Date(inv.ts)), 11f, Ui.MUTED))
             c.setOnClickListener { complete(inv) }
             box.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             box.addView(Ui.gap(this, 6f))
