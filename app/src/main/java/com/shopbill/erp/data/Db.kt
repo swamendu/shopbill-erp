@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 22) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 24) {
 
     private var DB_SEQ = 1
 
@@ -118,6 +118,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         for (c in listOf("needsCode INTEGER")) ensureColumn(db, "schemes", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("nextNumber INTEGER")) ensureColumn(db, "outlets", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("outletId INTEGER")) ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
+        for (t in listOf("stock_moves", "transfers", "invoices", "challans")) ensureColumn(db, t, "syncKey", "TEXT")
+        for (c in listOf("syncUrl TEXT", "syncToken TEXT", "lastSyncAt INTEGER")) ensureColumn(db, "shop", c.substringBefore(' '), c.substringAfter(' '))
     }
 
     override fun onOpen(db: SQLiteDatabase) {
@@ -250,7 +252,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 useFinance = c.getColumnIndex("useFinance").let { if (it < 0) true else c.getInt(it) == 1 },
                 useKycPhoto = c.getColumnIndex("useKycPhoto").let { if (it < 0) true else c.getInt(it) == 1 },
                 gstRegime = s(c, "gstRegime").ifBlank { "REGULAR" },
-                invoiceCumChallan = c.getColumnIndex("invoiceCumChallan").let { if (it < 0) false else c.getInt(it) == 1 }
+                invoiceCumChallan = c.getColumnIndex("invoiceCumChallan").let { if (it < 0) false else c.getInt(it) == 1 },
+                syncUrl = s(c, "syncUrl"), syncToken = s(c, "syncToken"), lastSyncAt = cl(c, "lastSyncAt")
             )
         }
     }
@@ -284,6 +287,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             put("useKycPhoto", if (p.useKycPhoto) 1 else 0)
             put("gstRegime", p.gstRegime)
             put("invoiceCumChallan", if (p.invoiceCumChallan) 1 else 0)
+            put("syncUrl", p.syncUrl); put("syncToken", p.syncToken); put("lastSyncAt", p.lastSyncAt)
         }
         writableDatabase.insertWithOnConflict("shop", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -773,6 +777,87 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             dmsCode = "", dmsParent = "", brand = p.businessType,
             address = (p.addr1 + " " + p.city).trim()))
         try { writableDatabase.execSQL("UPDATE invoices SET outletId = ? WHERE IFNULL(outletId,0) = 0", arrayOf<Any>(oid)) } catch (e: Exception) { }
+    }
+
+    // ---------------- sync ----------------
+
+    /** Stamps a stable identity on rows that have not been synced yet. */
+    private fun stampKeys(db: SQLiteDatabase) {
+        val dev = profile().deviceId
+        for (t in listOf("stock_moves", "transfers", "invoices", "challans")) {
+            try {
+                db.execSQL("UPDATE $t SET syncKey = ? || ':' || id WHERE syncKey IS NULL", arrayOf<Any>(dev))
+            } catch (e: Exception) { }
+        }
+    }
+
+    /** Everything that has changed locally since the last push. */
+    fun outgoing(sinceTs: Long): String {
+        stampKeys(writableDatabase)
+        val root = JSONObject()
+        root.put("deviceId", profile().deviceId)
+        root.put("since", sinceTs)
+        for (t in listOf("invoices", "stock_moves", "transfers")) {
+            val arr = JSONArray()
+            readableDatabase.rawQuery("SELECT * FROM $t WHERE ts > ? ORDER BY ts LIMIT 2000",
+                arrayOf(sinceTs.toString())).use { c ->
+                while (c.moveToNext()) {
+                    val o = JSONObject()
+                    for (i in 0 until c.columnCount) {
+                        val name = c.getColumnName(i)
+                        when (c.getType(i)) {
+                            Cursor.FIELD_TYPE_INTEGER -> o.put(name, c.getLong(i))
+                            Cursor.FIELD_TYPE_FLOAT -> o.put(name, c.getDouble(i))
+                            Cursor.FIELD_TYPE_NULL -> o.put(name, JSONObject.NULL)
+                            else -> o.put(name, c.getString(i))
+                        }
+                    }
+                    arr.put(o)
+                }
+            }
+            root.put(t, arr)
+        }
+        return root.toString()
+    }
+
+    /** Applies rows another device sent. Duplicates are ignored by syncKey. */
+    fun incoming(json: String): Int {
+        var applied = 0
+        try {
+            val root = JSONObject(json)
+            for (t in listOf("invoices", "stock_moves", "transfers")) {
+                val arr = root.optJSONArray(t) ?: continue
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val cv = ContentValues()
+                    val keys = o.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        if (k == "id") continue
+                        val v = o.get(k)
+                        when (v) {
+                            is Int -> cv.put(k, v)
+                            is Long -> cv.put(k, v)
+                            is Double -> cv.put(k, v)
+                            is Boolean -> cv.put(k, if (v) 1 else 0)
+                            JSONObject.NULL -> cv.putNull(k)
+                            else -> cv.put(k, v.toString())
+                        }
+                    }
+                    try {
+                        writableDatabase.insertWithOnConflict(t, null, cv, android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
+                        applied++
+                    } catch (e: Exception) { }
+                }
+            }
+        } catch (e: Exception) { }
+        return applied
+    }
+
+    fun lastSync(): Long = profile().lastSyncAt
+
+    fun setLastSync(ts: Long) {
+        writableDatabase.execSQL("UPDATE shop SET lastSyncAt = ? WHERE id = 1", arrayOf<Any>(ts))
     }
 
     // ---------------- outlet transfers ----------------

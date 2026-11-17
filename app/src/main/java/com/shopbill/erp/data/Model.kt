@@ -38,7 +38,10 @@ data class ShopProfile(
     var useFinance: Boolean = true,
     var useKycPhoto: Boolean = true,
     var gstRegime: String = "REGULAR",
-    var invoiceCumChallan: Boolean = false
+    var invoiceCumChallan: Boolean = false,
+    var syncUrl: String = "",
+    var syncToken: String = "",
+    var lastSyncAt: Long = 0
 ) {
     fun isConfigured(): Boolean = name.trim().isNotEmpty()
     fun addressLines(): List<String> {
