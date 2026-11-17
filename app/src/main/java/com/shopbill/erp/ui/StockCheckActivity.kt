@@ -80,7 +80,7 @@ class StockCheckActivity : BaseActivity() {
                     add.setOnClickListener {
                         val v = manual.text.toString().trim()
                         if (v.isNotBlank()) {
-                            val list = scanned.getOrPut(it.id) { ArrayList() }
+                            val list = scanned.getOrPut(item.id) { ArrayList() }
                             if (!list.contains(v)) list.add(v)
                             manual.setText("")
                             render()
@@ -94,13 +94,13 @@ class StockCheckActivity : BaseActivity() {
 
             if (plainItems.isNotEmpty()) {
                 root.addView(Ui.tv(this, "Other items \\u2014 count and type the number", 13f, Ui.INK, true))
-                for (it in plainItems) {
+                for (item in plainItems) {
                     val c = Ui.card(this)
-                    c.addView(Ui.tv(this, it.fullName(), 13f, Ui.INK, true))
-                    c.addView(Ui.tv(this, "Book: " + Money.qty(it.stock) + " " + it.unit, 11f, Ui.MUTED))
-                    val f = Ui.et(this, "Counted", Money.qty(it.stock), decimal = true)
+                    c.addView(Ui.tv(this, item.fullName(), 13f, Ui.INK, true))
+                    c.addView(Ui.tv(this, "Book: " + Money.qty(item.stock) + " " + item.unit, 11f, Ui.MUTED))
+                    val f = Ui.et(this, "Counted", Money.qty(item.stock), decimal = true)
                     c.addView(f)
-                    counts[it] = f
+                    counts[item] = f
                     root.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                     root.addView(Ui.gap(this, 6f))
                 }
