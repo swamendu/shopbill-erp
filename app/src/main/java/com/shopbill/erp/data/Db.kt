@@ -56,7 +56,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
-        db.execSQL("CREATE TABLE stock_checks(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, ts INTEGER, byUser TEXT, note TEXT)")
+        db.execSQL("CREATE TABLE stock_checks(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, ts INTEGER, byUser TEXT, note TEXT, brand TEXT, complete INTEGER, baseline INTEGER, approvedBy TEXT, shortQty INTEGER)")
         db.execSQL("CREATE TABLE draft(id INTEGER PRIMARY KEY, json TEXT, updatedAt INTEGER)")
         db.execSQL("CREATE TABLE pool(outletId INTEGER, itemId INTEGER, qty REAL, updatedAt INTEGER, PRIMARY KEY(outletId,itemId))")
         db.execSQL("CREATE TABLE transfers(id INTEGER PRIMARY KEY AUTOINCREMENT, seq INTEGER, fromOutletId INTEGER, toOutletId INTEGER, itemId INTEGER, itemName TEXT, qty REAL, serial TEXT, carriedBy TEXT, note TEXT, code TEXT, bucket INTEGER, ts INTEGER, status TEXT, issuedBy TEXT, acceptedBy TEXT)")
@@ -363,10 +363,53 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return 0
     }
 
-    fun recordStockCheck(outletId: Long, note: String) {
-        writableDatabase.execSQL("INSERT INTO stock_checks(outletId, ts, byUser, note) VALUES(?,?,?,?)",
-            arrayOf<Any>(outletId, System.currentTimeMillis(), com.shopbill.erp.ui.Session.user, note))
-        audit("Opening stock verified", "outlet " + outletId + " " + note)
+    /** Has this person ever counted at this outlet? Their first count is a baseline. */
+    fun firstCheckHere(outletId: Long, user: String): Boolean {
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM stock_checks WHERE outletId=? AND byUser=?",
+            arrayOf(outletId.toString(), user)).use { c -> if (c.moveToNext()) return c.getInt(0) == 0 }
+        return true
+    }
+
+    fun recordStockCheck(outletId: Long, note: String, brand: String, complete: Boolean,
+                         baseline: Boolean, approvedBy: String, shortQty: Int) {
+        writableDatabase.execSQL(
+            "INSERT INTO stock_checks(outletId, ts, byUser, note, brand, complete, baseline, approvedBy, shortQty) VALUES(?,?,?,?,?,?,?,?,?)",
+            arrayOf<Any>(outletId, System.currentTimeMillis(), com.shopbill.erp.ui.Session.user, note, brand,
+                if (complete) 1 else 0, if (baseline) 1 else 0, approvedBy, shortQty))
+        audit(if (baseline) "Baseline stock count" else "Opening stock verified",
+            "outlet " + outletId + " brand " + brand.ifBlank { "all" } + " " + note +
+                (if (approvedBy.isNotBlank()) " approved by " + approvedBy else ""))
+    }
+
+    /** Is this person's brand cleared to bill at this outlet today? */
+    fun brandAuditOk(outletId: Long, brand: String): Boolean {
+        val since = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
+        readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM stock_checks WHERE outletId=? AND ts>=? AND IFNULL(complete,0)=1 " +
+                "AND (IFNULL(brand,'')='' OR IFNULL(brand,'')=? OR ?='')",
+            arrayOf(outletId.toString(), since.toString(), brand, brand)).use { c ->
+            if (c.moveToNext()) return c.getInt(0) > 0
+        }
+        return false
+    }
+
+    /** IMEIs recorded for an item that are still in stock. */
+    fun serialsInStock(itemId: Long): List<String> {
+        val out = ArrayList<String>()
+        readableDatabase.rawQuery("SELECT serial FROM serials WHERE itemId=? AND status<>'SOLD'",
+            arrayOf(itemId.toString())).use { c -> while (c.moveToNext()) out.add(c.getString(0) ?: "") }
+        return out
+    }
+
+    fun addSerial(itemId: Long, serial: String) {
+        if (serial.isBlank()) return
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM serials WHERE itemId=? AND serial=?",
+            arrayOf(itemId.toString(), serial)).use { c ->
+            if (c.moveToNext() && c.getInt(0) > 0) return
+        }
+        writableDatabase.insert("serials", null, ContentValues().apply {
+            put("itemId", itemId); put("serial", serial); put("status", "STOCK"); put("invoiceId", 0)
+        })
     }
 
     fun saveUser(u: User) {

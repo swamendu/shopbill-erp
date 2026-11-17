@@ -88,6 +88,20 @@ class BillingActivity : BaseActivity() {
         val outlet = db.currentOutlet()
         val lastCheck = if (outlet != null) db.lastStockCheck(outlet.id) else 0L
         val overdue = lastCheck == 0L || (System.currentTimeMillis() - lastCheck) > 7L * 24 * 3600 * 1000
+        val auditOk = outlet == null || db.brandAuditOk(outlet.id, Session.brand)
+        if (!auditOk && !Session.isOwner() && !Session.isManager()) {
+            screen("Opening stock audit needed", back = true) { root ->
+                val c = Ui.card(this)
+                c.addView(Ui.tv(this, "Billing " + (if (Session.brand.isNotBlank()) Session.brand else "this outlet") + " is paused until the stock audit is done", 14f, Ui.INK, true))
+                c.addView(Ui.tv(this, "Scan every IMEI on the shelf. If anything is missing, a manager countersigns and it is recorded against the outlet, not against you.", 12f, Ui.MUTED))
+                root.addView(c)
+                root.addView(Ui.gap(this, 10f))
+                val go = Ui.btn(this, "Start the stock audit", true)
+                go.setOnClickListener { startActivity(android.content.Intent(this, StockCheckActivity::class.java)) }
+                root.addView(go, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            return
+        }
         if (overdue && !Session.isOwner()) {
             screen("Opening stock check needed", back = true) { root ->
                 val c = Ui.card(this)
