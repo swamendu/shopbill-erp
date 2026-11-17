@@ -13,7 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 24) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 25) {
 
     private var DB_SEQ = 1
 
@@ -56,6 +56,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+        db.execSQL("CREATE TABLE pool(outletId INTEGER, itemId INTEGER, qty REAL, updatedAt INTEGER, PRIMARY KEY(outletId,itemId))")
         db.execSQL("CREATE TABLE transfers(id INTEGER PRIMARY KEY AUTOINCREMENT, seq INTEGER, fromOutletId INTEGER, toOutletId INTEGER, itemId INTEGER, itemName TEXT, qty REAL, serial TEXT, carriedBy TEXT, note TEXT, code TEXT, bucket INTEGER, ts INTEGER, status TEXT, issuedBy TEXT, acceptedBy TEXT)")
         db.execSQL("CREATE TABLE group_keys(gstinId INTEGER PRIMARY KEY, blob TEXT, createdAt INTEGER)")
         db.execSQL("CREATE TABLE outlet_stock(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, itemId INTEGER, qty REAL)")
@@ -817,7 +818,50 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
             root.put(t, arr)
         }
+        val outlet = currentOutlet()
+        if (outlet != null) {
+            val pool = JSONArray()
+            readableDatabase.rawQuery("SELECT id, stock FROM items WHERE active=1", null).use { c ->
+                while (c.moveToNext()) {
+                    pool.put(JSONObject()
+                        .put("outletId", outlet.id)
+                        .put("itemId", c.getLong(0))
+                        .put("qty", c.getDouble(1))
+                        .put("updatedAt", System.currentTimeMillis()))
+                }
+            }
+            root.put("pool", pool)
+        }
         return root.toString()
+    }
+
+    /** Other outlets' stock as last reported to the server. */
+    fun applyPool(json: String) {
+        try {
+            val arr = JSONObject(json).optJSONArray("pool") ?: return
+            val db = writableDatabase
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                db.execSQL("INSERT OR REPLACE INTO pool(outletId, itemId, qty, updatedAt) VALUES(?,?,?,?)",
+                    arrayOf<Any>(o.optLong("outletId"), o.optLong("itemId"),
+                        o.optDouble("qty", 0.0), o.optLong("updatedAt")))
+            }
+        } catch (e: Exception) { }
+    }
+
+    /** outletId, name, qty, updatedAt for one item. */
+    fun poolFor(itemId: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        val names = HashMap<Long, String>()
+        for (o in outlets()) names[o.id] = o.name + (if (o.code.isNotBlank()) " (" + o.code + ")" else "")
+        readableDatabase.rawQuery("SELECT outletId, qty, updatedAt FROM pool WHERE itemId=? ORDER BY qty DESC",
+            arrayOf(itemId.toString())).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                out.add(arrayOf(names[id] ?: ("Outlet " + id), Money.qty(c.getDouble(1)), c.getLong(2).toString()))
+            }
+        }
+        return out
     }
 
     /** Applies rows another device sent. Duplicates are ignored by syncKey. */

@@ -30,6 +30,7 @@ object Sync {
                 val applied = db.incoming(pushed.toString())
                 val pulled = post("$base/pull", p.syncToken,
                     JSONObject().put("since", since).put("deviceId", p.deviceId).toString())
+                db.applyPool(pulled.toString())
                 val appliedDown = db.incoming(pulled.toString())
                 db.setLastSync(System.currentTimeMillis())
                 "Synced \\u2014 sent, received $appliedDown change(s)"
