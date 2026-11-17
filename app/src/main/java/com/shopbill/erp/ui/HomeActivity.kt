@@ -173,8 +173,7 @@ class HomeActivity : BaseActivity() {
                     "Khata", "Transfers", "Unfinished bills", "Stock audit", "Needs attention", "Challans", "Settings", "How to use")
                 else -> listOf("New bill", "Items", "Stock", "Invoices", "Stock audit", "Unfinished bills", "How to use")
             }
-            val actions = allTiles.filter { allowed.contains(it.first) } { HelpActivity::class.java }
-            )
+            val actions = allTiles.filter { allowed.contains(it.first) }
             var i = 0
             while (i < actions.size) {
                 val row = Ui.row(this)
