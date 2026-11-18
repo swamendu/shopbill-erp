@@ -22,6 +22,10 @@ object PdfUtil {
         FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
 
     fun share(ctx: Context, f: File, title: String, phone: String = "") {
+        if (com.shopbill.erp.data.Db.get(ctx).profile().demoMode) {
+            android.widget.Toast.makeText(ctx, "Demo bills cannot be shared", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val i = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uriFor(ctx, f))
@@ -42,6 +46,10 @@ object PdfUtil {
     }
 
     fun print(ctx: Context, f: File, job: String) {
+        if (com.shopbill.erp.data.Db.get(ctx).profile().demoMode) {
+            android.widget.Toast.makeText(ctx, "Demo bills cannot be printed", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val pm = ctx.getSystemService(Context.PRINT_SERVICE) as PrintManager
         val name = job.ifBlank { "Invoice" }
         pm.print(name, object : PrintDocumentAdapter() {

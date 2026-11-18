@@ -52,6 +52,19 @@ class InvoicesActivity : BaseActivity() {
         val pr = db.profile()
         val opts = arrayOf("View bill on screen (PDF)", "Print / share A4 invoice", "Print 58mm receipt",
             "Print 80mm receipt", "Share PDF on WhatsApp", "Void / cancel bill", "Return a unit (DOA)")
+        if (pr.demoMode) {
+            AlertDialog.Builder(this).setTitle(number + "  \u00B7  demo")
+                .setMessage("Demo bills can only be looked at. Printing, sharing and downloading are switched off so a practice bill cannot be passed off as a real one.")
+                .setPositiveButton("View it") { _, _ ->
+                    try {
+                        val f = InvoicePdf.render(this, pr, inv)
+                        startActivity(android.content.Intent(this, PdfViewerActivity::class.java)
+                            .putExtra("path", f.absolutePath).putExtra("title", "Demo bill " + inv.number))
+                    } catch (e: Exception) { Ui.toast(this, "Could not open the preview") }
+                }
+                .setNegativeButton("Close", null).show()
+            return
+        }
         AlertDialog.Builder(this).setTitle(number + (if (inv.createdBy.isNotBlank()) "  \u00B7  " + inv.createdBy else "")).setItems(opts) { _, which ->
             try {
                 when (which) {

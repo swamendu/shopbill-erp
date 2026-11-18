@@ -18,6 +18,13 @@ class PdfViewerActivity : BaseActivity() {
         val title = intent.getStringExtra("title") ?: "Bill preview"
         val f = File(path)
         screen(title, back = true) { body ->
+            if (profile.demoMode) {
+                val c = Ui.card(this)
+                c.addView(Ui.tv(this, "Demo \u2014 view only", 13f, Ui.DANGER, true))
+                c.addView(Ui.tv(this, "This is sample data. It cannot be printed, downloaded or shared from here.", 11f, Ui.MUTED))
+                body.addView(c)
+                body.addView(Ui.gap(this, 10f))
+            }
             if (!f.exists()) {
                 body.addView(Ui.tv(this, "This PDF is not on the phone any more.", 13f, Ui.MUTED))
                 return@screen

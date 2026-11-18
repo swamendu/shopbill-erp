@@ -1026,6 +1026,21 @@ class BillingActivity : BaseActivity() {
     }
 
     private fun showPrintDialog(inv: Invoice, pr: com.shopbill.erp.data.ShopProfile) {
+        if (pr.demoMode) {
+            AlertDialog.Builder(this)
+                .setTitle("Demo bill " + inv.number + " saved")
+                .setMessage("This is sample data. A demo bill cannot be printed, downloaded or shared \u2014 you can only look at it inside the app. That stops anyone passing a practice bill off as a real one.")
+                .setPositiveButton("View it") { _, _ ->
+                    try {
+                        val f = InvoicePdf.render(this, pr, inv)
+                        startActivity(android.content.Intent(this, PdfViewerActivity::class.java)
+                            .putExtra("path", f.absolutePath).putExtra("title", "Demo bill " + inv.number))
+                    } catch (e: Exception) { Ui.toast(this, "Could not create preview") }
+                }
+                .setNegativeButton("Close", null)
+                .show()
+            return
+        }
         val opts = arrayOf("Print / share A4 tax invoice", "Print 58mm receipt", "Print 80mm receipt", "Done")
         val overrides = inv.lines.count { it.overriddenBy.isNotBlank() }
         val extra = "Billed by " + (inv.createdBy.ifBlank { Session.user }) +

@@ -148,6 +148,22 @@ object InvoicePdf {
         line(c, X0, TOP, X1, TOP); line(c, X0, BOT, X1, BOT)
         line(c, X0, TOP, X0, BOT); line(c, X1, TOP, X1, BOT)
         line(c, X0, HEADER_BOT, X1, HEADER_BOT)
+        if (p.demoMode) {
+            // diagonal watermark + a hard header note: a demo sheet can never pass as a real invoice
+            val wm = Paint(Paint.ANTI_ALIAS_FLAG)
+            wm.color = Color.argb(46, 200, 0, 0)
+            wm.textSize = 96f
+            wm.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            c.save()
+            c.rotate(-32f, 297f, 420f)
+            c.drawText("DEMO \u2014 NOT A TAX INVOICE", 10f, 440f, wm)
+            c.restore()
+            val note = Paint(Paint.ANTI_ALIAS_FLAG)
+            note.color = Color.rgb(180, 0, 0)
+            note.textSize = 9f
+            note.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            c.drawText("SAMPLE DATA \u2014 NOT A VALID TAX INVOICE \u2014 NOT FOR CLAIM, SALE OR FILING", 20f, 834f, note)
+        }
         val regime = regimeOf(p, inv)
         val title = when {
             p.invoiceCumChallan && regime == "REGULAR" -> "TAX INVOICE CUM DELIVERY CHALLAN"
