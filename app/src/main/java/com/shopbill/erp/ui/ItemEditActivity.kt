@@ -121,6 +121,9 @@ class ItemEditActivity : BaseActivity() {
                 setOnCheckedChangeListener { _, v -> trackSerial = v }
             }
             root.addView(cb)
+            fSerials = Ui.field(this, root, "IMEIs / serials \u2014 one per line (10 units = 10 lines)",
+                item.serials.joinToString("\n"), multiline = true)
+            root.addView(Ui.tv(this, "Paste or scan every IMEI you hold of this model and colour. The number of lines sets the opening stock, and the audit checks the shelf against this list.", 11f, Ui.MUTED))
             val cbFav = CheckBox(this).apply {
                 text = "Mark as favourite (shown first while billing)"
                 isChecked = favourite
