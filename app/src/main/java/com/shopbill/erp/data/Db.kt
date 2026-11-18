@@ -2612,6 +2612,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             rateIncludesTax = true, demoMode = true
         )
         saveProfile(p)
+        seedExtraOutlets()
         if (type != "mobile") { seedSample(type); seedTradeExtras(type); return }
         val mob = addCategory("Mobiles")
         val acc = addCategory("Accessories")
@@ -2695,6 +2696,21 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             emi = 2015.0, months = 10)
         DB_SEQ = 4
         seedTradeExtras("mobile")
+    }
+
+    /** Two extra outlets for the demo, so multi-outlet screens are not empty. */
+    private fun seedExtraOutlets() {
+        val regs = gstins()
+        val first = regs.firstOrNull() ?: return
+        val p = profile()
+        saveOutlet(Outlet(gstinId = first.id, name = p.name + " \u2014 Station Road", code = "O2",
+            dmsCode = "S6C2", dmsParent = "S6", brand = p.businessType, address = "Station Road"))
+        saveOutlet(Outlet(gstinId = first.id, name = p.name + " \u2014 Patia", code = "O3",
+            dmsCode = "S6C3", dmsParent = "S6", brand = p.businessType, address = "Patia"))
+        val g2 = saveGstin(Gstin(label = "Exclusive", number = "21DEMO9999E1Z2", state = p.state,
+            address = "Esplanade"))
+        saveOutlet(Outlet(gstinId = g2, name = p.name + " \u2014 Exclusive Store", code = "EX1",
+            dmsCode = "SX1", dmsParent = "", brand = "Samsung Exclusive", address = "Esplanade"))
     }
 
     fun clearDemo() {

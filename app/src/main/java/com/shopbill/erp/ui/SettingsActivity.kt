@@ -102,7 +102,7 @@ class SettingsActivity : BaseActivity() {
         useFin = p.useFinance; useKyc = p.useKycPhoto; cumChallan = p.invoiceCumChallan
 
         screen("Settings", back = true) { root ->
-            if (p.demoMode || p.name == "Demo Mobile Shop") {
+            if (!com.shopbill.erp.BuildConfig.DEMO_APP && (p.demoMode || p.name == "Demo Mobile Shop")) {
                 root.addView(Ui.tv(this, "Demo mode", 15f, Ui.DANGER, true))
                 root.addView(Ui.tv(this, "You are exploring sample data. Nothing here is your shop.", 12f, Ui.MUTED))
                 root.addView(Ui.gap(this, 6f))
@@ -386,6 +386,7 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.tv(this, "Use this if a screen looks stale or slow. It rebuilds every screen from the saved database \u2014 nothing is deleted.", 11f, Ui.MUTED))
             root.addView(Ui.gap(this, 10f))
             val newShop = Ui.btn(this, "Set up a new shop (erases everything)", false)
+            if (com.shopbill.erp.BuildConfig.DEMO_APP) newShop.visibility = android.view.View.GONE
             newShop.setOnClickListener {
                 confirm("Start a new shop?", "This erases the current shop, its items, bills and customers, then runs the setup wizard again. Take a backup first if you need one.") {
                     db.clearDemo()

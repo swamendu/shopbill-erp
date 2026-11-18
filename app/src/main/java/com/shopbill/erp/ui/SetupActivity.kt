@@ -113,12 +113,31 @@ class SetupActivity : BaseActivity() {
 
     // ---------- step 0 ----------
     private fun demoChooser() {
-        val names = arrayOf("Mobile shop", "Electronics & appliances", "Chaat shop", "Sweet shop",
-            "Grocery store", "Variety store", "Gift shop \u2014 toys, bags, gifts")
-        val keys = arrayOf("mobile", "electronics", "chaat", "sweet", "grocery", "variety", "gift")
-        AlertDialog.Builder(this).setTitle("Which shop should the demo show?").setItems(names) { _, which ->
-            db.seedDemo(keys[which])
-            Session.role = "OWNER"; Session.user = "Owner"
+        val names = arrayOf("Mobile shop", "Electronics & appliances", "Grocery / kirana",
+            "Chaat & food counter", "Sweet shop", "Variety / general store",
+            "Gift & fancy shop", "Hardware")
+        val keys = arrayOf("mobile", "electronics", "grocery", "chaat", "sweet", "variety", "gift", "hardware")
+        AlertDialog.Builder(this).setTitle("Which trade should the demo show?").setItems(names) { _, which ->
+            demoRoleChooser(keys[which])
+        }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun demoRoleChooser(trade: String) {
+        val roles = arrayOf(
+            "Owner \u2014 sees the whole company",
+            "Area manager \u2014 sees 4 or 5 outlets",
+            "Outlet manager \u2014 sees one outlet",
+            "Sales user \u2014 bills and adds stock",
+            "Duty manager \u2014 manager cover when the manager is away",
+            "Stock manager \u2014 audits and stock control"
+        )
+        val keys = arrayOf("OWNER", "AREA", "MANAGER", "CASHIER", "DUTY", "STOCK")
+        val names = arrayOf("Owner", "Area Manager", "Outlet Manager", "Sales User", "Duty Manager", "Stock Manager")
+        AlertDialog.Builder(this).setTitle("See the app as \u2014").setItems(roles) { _, which ->
+            db.seedDemo(trade)
+            Session.role = keys[which]
+            Session.user = names[which]
+            Session.brand = if (keys[which] == "CASHIER" && trade == "mobile") "SAMSUNG" else ""
             startActivity(android.content.Intent(this, HomeActivity::class.java).apply {
                 flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
             })
@@ -133,6 +152,7 @@ class SetupActivity : BaseActivity() {
         body.addView(Ui.gap(this, 10f))
         val demo = Ui.btn(this, "Try the demo first \u2014 sample shop, no setup", true)
         demo.setOnClickListener { demoChooser() }
+        if (!com.shopbill.erp.BuildConfig.DEMO_APP) demo.visibility = android.view.View.GONE
         body.addView(demo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         body.addView(Ui.tv(this, "The demo has sample items, customers, bills, a finance sale and a DOA return. You can clear it any time from Settings.", 11f, Ui.MUTED))
         body.addView(Ui.gap(this, 12f))

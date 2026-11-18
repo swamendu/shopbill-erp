@@ -13,8 +13,24 @@ android {
         applicationId "com.shopbill.erp"
         minSdk 24
         targetSdk 34
-        versionCode 54
-        versionName "1.54"
+        versionCode 55
+        versionName "1.55"
+    }
+    buildFeatures { buildConfig true }
+    flavorDimensions "app"
+    productFlavors {
+        main {
+            dimension "app"
+            applicationId "com.shopbill.erp"
+            resValue "string", "app_name", "ShopBill ERP"
+            buildConfigField "boolean", "DEMO_APP", "false"
+        }
+        demo {
+            dimension "app"
+            applicationId "com.shopbill.erp.demo"
+            resValue "string", "app_name", "ShopBill Demo"
+            buildConfigField "boolean", "DEMO_APP", "true"
+        }
     }
     signingConfigs {
         release {

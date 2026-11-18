@@ -77,6 +77,9 @@ object Session {
     var brand: String = ""
     var outletName: String = ""
     fun isOwner(): Boolean = role == "OWNER"
-    fun isManager(): Boolean = role == "MANAGER" || isOwner()
-    fun canVoid(): Boolean = role == "MANAGER" || isOwner()
+    fun isArea(): Boolean = role == "AREA"
+    fun isStockManager(): Boolean = role == "STOCK" || role == "OWNER" || role == "MANAGER"
+    fun isDuty(): Boolean = role == "DUTY"
+    fun isManager(): Boolean = role == "MANAGER" || role == "AREA" || role == "DUTY" || isOwner()
+    fun canVoid(): Boolean = role == "MANAGER" || role == "AREA" || role == "DUTY" || isOwner()
 }

@@ -1,69 +1,38 @@
-name: Build APK
-
-# Builds the app on GitHub's servers and leaves the APK in the Actions tab.
-# Start it from the phone: Actions tab -> Build APK -> Run workflow.
+name: Build APKs
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Get the code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Android SDK
-        run: |
-          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          echo "Using SDK at $SDK"
-          if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-            "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
-          fi
-          ls "$SDK/platforms" || true
-          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
-
-      - name: Set up Gradle 8.7
-        uses: gradle/actions/setup-gradle@v3
+      - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'
 
-      - name: Signing key
+      - name: Build the real app and the demo app
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/release.jks"
-            ALIAS="${KEYSTORE_ALIAS:-shopbill}"
-            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\n' \
-              "$GITHUB_WORKSPACE/release.jks" "$KEYSTORE_PASSWORD" "$ALIAS" > keystore.properties
-            echo "Signing with the keystore from repository secrets."
-          elif [ -f keystore.properties ]; then
-            echo "Signing with keystore.properties already in the repository."
-          else
-            echo "No keystore found - the APK will be debug-signed."
-          fi
+          KEYSTORE_PROPS: ${{ github.workspace }}/keystore.properties
+        run: gradle assembleMainRelease assembleDemoRelease --no-daemon --stacktrace
 
-      - name: Build the APK
-        run: gradle assembleRelease --no-daemon --stacktrace
-
-      - name: Show what was built
-        run: ls -lh app/build/outputs/apk/release/
-
-      - name: Upload the APK
+      - name: Upload the real app
         uses: actions/upload-artifact@v4
         with:
-          name: ShopBill-ERP-apk
-          path: app/build/outputs/apk/release/*.apk
-          retention-days: 90
+          name: ShopBill-ERP
+          path: app/build/outputs/apk/main/release/*.apk
+
+      - name: Upload the demo app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShopBill-Demo
+          path: app/build/outputs/apk/demo/release/*.apk
