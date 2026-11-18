@@ -13,8 +13,8 @@ android {
         applicationId "com.shopbill.erp"
         minSdk 24
         targetSdk 34
-        versionCode 65
-        versionName "1.65"
+        versionCode 66
+        versionName "1.66-r8"
     }
     buildFeatures { buildConfig true }
     flavorDimensions "app"
@@ -44,8 +44,8 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
-            shrinkResources false
+            minifyEnabled true
+            shrinkResources false  // left off on purpose: resource shrinking is the riskier half
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig keystoreProps.containsKey('storeFile') ? signingConfigs.release : signingConfigs.debug
         }

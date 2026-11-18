@@ -31,6 +31,14 @@ jobs:
           name: ShopBill-ERP
           path: app/build/outputs/apk/real/release/*.apk
 
+      - name: Upload the mapping file
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapping
+          path: app/build/outputs/mapping/demoRelease/mapping.txt
+          if-no-files-found: ignore
+
       - name: Upload the demo app
         uses: actions/upload-artifact@v4
         with:
