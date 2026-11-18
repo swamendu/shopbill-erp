@@ -53,12 +53,14 @@ class DemoBuildActivity : BaseActivity() {
                 Thread {
                     var failure: String? = null
                     try {
-                        db.seedDemo(tradeKeys.getOrElse(trade) { "mobile" }) { step ->
+                        com.shopbill.erp.data.Db.seedStep = { step ->
                             runOnUiThread {
                                 stepView.text = step
                                 bar.progress = (bar.progress + 11).coerceAtMost(95)
                             }
                         }
+                        db.seedDemo(tradeKeys.getOrElse(trade) { "mobile" })
+                        com.shopbill.erp.data.Db.seedStep = null
                     } catch (e: Throwable) {
                         failure = e.message ?: e.toString()
                     }
