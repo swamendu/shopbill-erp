@@ -2823,8 +2823,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         if (stock.isEmpty()) return
         val now = System.currentTimeMillis()
         val day = 24L * 3600 * 1000
-        val cust = saveCustomer(Customer(name = "Rakesh Sahoo", phone = "9812345670", address = "Patia, Bhubaneswar"))
-        val cust2 = saveCustomer(Customer(name = "Sunita Das", phone = "9812345671", address = "Saheed Nagar"))
+        val cust = Customer(name = "Rakesh Sahoo", phone = "9812345670", address = "Patia, Bhubaneswar")
+        cust.id = saveCustomer(cust)
+        val cust2 = Customer(name = "Sunita Das", phone = "9812345671", address = "Saheed Nagar")
+        cust2.id = saveCustomer(cust2)
 
         // eight bills spread across the last twelve months, so GST reports show real months
         val plan = listOf(
