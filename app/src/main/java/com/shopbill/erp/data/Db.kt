@@ -2512,7 +2512,34 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     S("Scented Candle Set", "Gifts", "3406", "set", 499.0, 300.0, 18.0, 9.0),
                     S("Photo Frame", "Gifts", "8306", "pc", 349.0, 200.0, 18.0, 14.0))
             }
-            else -> { // electronics and appliances
+            "hardware" -> {
+                cats = listOf("Building material", "Paint", "Plumbing", "Electrical", "Fasteners", "Tools", "Sanitaryware")
+                units = "bag,kg,mtr,pc,box,bundle,litre,sqft"
+                rows = listOf(
+                    S("UltraTech Cement 50kg", "Building material", "2523", "bag", 430.0, 385.0, 18.0, 40.0),
+                    S("Red Bricks", "Building material", "6904", "pc", 9.0, 7.0, 5.0, 2000.0),
+                    S("River Sand", "Building material", "2505", "sqft", 55.0, 45.0, 5.0, 500.0),
+                    S("TMT Steel Bar 12mm", "Building material", "7214", "kg", 68.0, 61.0, 18.0, 800.0),
+                    S("Tractor Emulsion 20L", "Paint", "3209", "litre", 3400.0, 2950.0, 18.0, 6.0),
+                    S("Wall Putty 40kg", "Paint", "3214", "bag", 1050.0, 890.0, 18.0, 10.0),
+                    S("Paint Brush 4in", "Paint", "9603", "pc", 120.0, 78.0, 18.0, 25.0),
+                    S("CPVC Pipe 1in", "Plumbing", "3917", "mtr", 145.0, 112.0, 18.0, 60.0),
+                    S("PVC Elbow 1in", "Plumbing", "3917", "pc", 28.0, 18.0, 18.0, 120.0),
+                    S("Brass Tap", "Plumbing", "8481", "pc", 650.0, 480.0, 18.0, 15.0),
+                    S("Water Tank 1000L", "Plumbing", "3925", "pc", 7200.0, 6100.0, 18.0, 4.0),
+                    S("Finolex Wire 1.5sqmm", "Electrical", "8544", "mtr", 32.0, 25.0, 18.0, 300.0),
+                    S("Modular Switch 6A", "Electrical", "8536", "pc", 85.0, 58.0, 18.0, 80.0),
+                    S("MCB 16A", "Electrical", "8536", "pc", 320.0, 235.0, 18.0, 30.0),
+                    S("LED Bulb 9W", "Electrical", "8539", "pc", 110.0, 72.0, 18.0, 50.0),
+                    S("Wood Screws 2in", "Fasteners", "7318", "box", 240.0, 175.0, 18.0, 20.0),
+                    S("Door Hinge 4in", "Fasteners", "8302", "pc", 95.0, 62.0, 18.0, 60.0),
+                    S("Mortise Lock Set", "Fasteners", "8301", "pc", 1450.0, 1080.0, 18.0, 8.0),
+                    S("Claw Hammer 500g", "Tools", "8205", "pc", 380.0, 265.0, 18.0, 12.0),
+                    S("Measuring Tape 5m", "Tools", "9017", "pc", 210.0, 140.0, 18.0, 18.0),
+                    S("Wash Basin", "Sanitaryware", "6910", "pc", 2200.0, 1750.0, 18.0, 6.0),
+                    S("Fevicol 1kg", "Fasteners", "3506", "pc", 320.0, 265.0, 18.0, 15.0))
+            }
+            "electronics" -> { // televisions and appliances
                 cats = listOf("Televisions", "Appliances", "Accessories")
                 units = "pcs,set"
                 rows = listOf(
@@ -2524,6 +2551,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     S("Stabiliser 5KVA", "Accessories", "8504", "pcs", 3499.0, 2450.0, 18.0, 8.0),
                     S("HDMI Cable 2m", "Accessories", "8544", "pcs", 499.0, 210.0, 18.0, 20.0),
                     S("Wall Mount Bracket", "Accessories", "8302", "set", 899.0, 480.0, 18.0, 12.0))
+            }
+            else -> {
+                cats = listOf("General")
+                units = "pcs,kg,mtr,box"
+                rows = listOf(
+                    S("Sample item A", "General", "9999", "pcs", 100.0, 75.0, 18.0, 20.0),
+                    S("Sample item B", "General", "9999", "pcs", 250.0, 180.0, 18.0, 12.0),
+                    S("Sample item C", "General", "9999", "pcs", 60.0, 40.0, 18.0, 40.0))
             }
         }
         val p = profile().copy(enabledUnits = units)
@@ -2566,10 +2601,16 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 Sup("Vidya Stationery Wholesale", "21DEMO6001A1Z5", "9800000601", "College Square, Cuttack"),
                 Sup("Jyoti Plastic House", "21DEMO6002B1Z4", "9800000602", "Buxi Bazaar, Cuttack"),
                 Sup("Colour Craft Gift Wrap", "21DEMO6003C1Z3", "9800000603", "Unit 3, Bhubaneswar"))
-            else -> listOf(
+            "hardware" -> listOf(
+                Sup("Utkal Cement & Steel Stockist", "21DEMO8001A1Z5", "9800000801", "Industrial Estate, Bhubaneswar"),
+                Sup("Berger Paint Distributor \u2014 Cuttack", "21DEMO8002B1Z4", "9800000802", "Buxi Bazaar, Cuttack"),
+                Sup("Jagannath Plumbing & Electricals", "21DEMO8003C1Z3", "9800000803", "Unit 9, Bhubaneswar"))
+            "gift" -> listOf(
                 Sup("Toy Town Wholesale", "21DEMO7001A1Z5", "9800000701", "Unit 4, Bhubaneswar"),
                 Sup("Rathi Bags & Luggage", "21DEMO7002B1Z4", "9800000702", "Janpath, Bhubaneswar"),
                 Sup("Giftware Importers", "21DEMO7003C1Z3", "9800000703", "Cuttack Road, Bhubaneswar"))
+            else -> listOf(
+                Sup("Sample Wholesale Supplier", "21DEMO9001A1Z5", "9800000901", "Bhubaneswar"))
         }
         for (x in sups) saveSupplier(Supplier(name = x.name, gstin = x.gstin, phone = x.phone, address = x.addr))
 
@@ -2645,7 +2686,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         )
         saveProfile(p)
         seedExtraOutlets()
-        if (type != "mobile") { seedSample(type); seedTradeExtras(type); return }
+        if (type != "mobile") {
+            seedSample(type)
+            seedTradeExtras(type)
+            finishDemoSeed()
+            return
+        }
         val mob = addCategory("Mobiles")
         val acc = addCategory("Accessories")
         val spares = addCategory("Spares")
@@ -2728,6 +2774,15 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             emi = 2015.0, months = 10)
         DB_SEQ = 4
         seedTradeExtras("mobile")
+        finishDemoSeed()
+    }
+
+    /** Loads the first outlet and copies its stock into the outlet tables, so nothing reads as zero. */
+    private fun finishDemoSeed() {
+        val o = currentOutlet() ?: return
+        com.shopbill.erp.ui.Session.outletId = o.id
+        com.shopbill.erp.ui.Session.outletName = o.name
+        stashOutlet()
     }
 
     /** Two extra outlets for the demo, so multi-outlet screens are not empty. */
