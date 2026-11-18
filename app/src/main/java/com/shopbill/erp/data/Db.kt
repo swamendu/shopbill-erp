@@ -2537,6 +2537,67 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         }
     }
 
+
+    /** Suppliers, a purchase bill and the company schemes for a demo trade. */
+    private fun seedTradeExtras(type: String) {
+        data class Sup(val name: String, val gstin: String, val phone: String, val addr: String)
+        val sups: List<Sup> = when (type) {
+            "mobile" -> listOf(
+                Sup("Sai Communication \u2014 Samsung Distributor", "21DEMO1001A1Z5", "9800000101", "Unit 4, Saheed Nagar, Bhubaneswar"),
+                Sup("Tirupati Mobiles \u2014 Oppo & Vivo", "21DEMO1002B1Z4", "9800000102", "Janpath, Bhubaneswar"),
+                Sup("Sunrise Mobile Spares", "21DEMO1003C1Z3", "9800000103", "Ashok Nagar, Bhubaneswar"))
+            "electronics" -> listOf(
+                Sup("Utkal Appliances Distributors", "21DEMO2001A1Z5", "9800000201", "Industrial Estate, Bhubaneswar"),
+                Sup("East Coast Television Supply", "21DEMO2002B1Z4", "9800000202", "Cuttack Road, Bhubaneswar"),
+                Sup("Metro Accessories Wholesale", "21DEMO2003C1Z3", "9800000203", "Unit 9, Bhubaneswar"))
+            "chaat" -> listOf(
+                Sup("Bharat Provision Store", "21DEMO3001A1Z5", "9800000301", "Unit 2 Market, Bhubaneswar"),
+                Sup("Kakatpur Vegetables", "21DEMO3002B1Z4", "9800000302", "Kakatpur, Puri"),
+                Sup("Indane Gas Agency", "21DEMO3003C1Z3", "9800000303", "Patia, Bhubaneswar"))
+            "sweet" -> listOf(
+                Sup("Bikaner Dry Fruits & Sugar", "21DEMO4001A1Z5", "9800000401", "Unit 1, Bhubaneswar"),
+                Sup("Milky Way Dairy", "21DEMO4002B1Z4", "9800000402", "Chandrasekharpur, Bhubaneswar"),
+                Sup("Shree Packing House", "21DEMO4003C1Z3", "9800000403", "Old Town, Bhubaneswar"))
+            "grocery" -> listOf(
+                Sup("Utkal FMCG Distributors", "21DEMO5001A1Z5", "9800000501", "Industrial Estate, Bhubaneswar"),
+                Sup("Coastal Staples Wholesale", "21DEMO5002B1Z4", "9800000502", "Paradip, Jagatsinghpur"),
+                Sup("Milky Way Dairy", "21DEMO5003C1Z3", "9800000503", "Chandrasekharpur, Bhubaneswar"))
+            "variety" -> listOf(
+                Sup("Vidya Stationery Wholesale", "21DEMO6001A1Z5", "9800000601", "College Square, Cuttack"),
+                Sup("Jyoti Plastic House", "21DEMO6002B1Z4", "9800000602", "Buxi Bazaar, Cuttack"),
+                Sup("Colour Craft Gift Wrap", "21DEMO6003C1Z3", "9800000603", "Unit 3, Bhubaneswar"))
+            else -> listOf(
+                Sup("Toy Town Wholesale", "21DEMO7001A1Z5", "9800000701", "Unit 4, Bhubaneswar"),
+                Sup("Rathi Bags & Luggage", "21DEMO7002B1Z4", "9800000702", "Janpath, Bhubaneswar"),
+                Sup("Giftware Importers", "21DEMO7003C1Z3", "9800000703", "Cuttack Road, Bhubaneswar"))
+        }
+        for (x in sups) saveSupplier(Supplier(name = x.name, gstin = x.gstin, phone = x.phone, address = x.addr))
+
+        // one purchase bill from the first supplier, in that trade's own goods
+        val stockable = items("", 0, false, 200).filter { it.itemType != "MADE" }.take(2)
+        if (stockable.isNotEmpty()) {
+            val lines = stockable.map { it to (5.0 to it.cost) }
+            savePurchase(sups[0].name, "DEMO-P-001", lines, sups[0].gstin)
+        }
+
+        // company schemes, only where the trade actually gets them
+        if (type == "mobile" || type == "electronics") {
+            val first = items("", 0, false, 50).firstOrNull() ?: return
+            val now = System.currentTimeMillis()
+            val day = 24L * 3600 * 1000
+            saveScheme(Scheme(company = if (type == "mobile") "Samsung" else "Voltas",
+                itemId = first.id, modelName = first.fullName(),
+                name = "Demo scheme 3", startTs = now - 3 * day, endTs = now + 12 * day,
+                cashBrand = 1000.0, cashDealer = 700.0, finBrand = 800.0, finDealer = 500.0))
+            val second = items("", 0, false, 50).getOrNull(1)
+            if (second != null) {
+                saveIncentive(Incentive(company = if (type == "mobile") "Samsung" else "Voltas",
+                    itemId = second.id, modelName = second.fullName(), name = "Volume scheme",
+                    startTs = now - 3 * day, endTs = now + 12 * day, perUnit = 200.0, slabFrom = 0, slabTo = 5))
+            }
+        }
+    }
+
     fun seedDemo(type: String = "mobile") {
         wipeAll()
         val p = ShopProfile(
@@ -2551,7 +2612,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             rateIncludesTax = true, demoMode = true
         )
         saveProfile(p)
-        if (type != "mobile") { seedSample(type); return }
+        if (type != "mobile") { seedSample(type); seedTradeExtras(type); return }
         val mob = addCategory("Mobiles")
         val acc = addCategory("Accessories")
         val spares = addCategory("Spares")
@@ -2633,6 +2694,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             company = "Bajaj Finserv", down = 4000.0, downMode = "Cash",
             emi = 2015.0, months = 10)
         DB_SEQ = 4
+        seedTradeExtras("mobile")
     }
 
     fun clearDemo() {
