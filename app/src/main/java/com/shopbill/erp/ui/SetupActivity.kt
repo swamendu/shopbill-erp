@@ -24,6 +24,7 @@ import java.io.FileOutputStream
 class SetupActivity : BaseActivity() {
 
     private var step = 0
+    private lateinit var footerBar: LinearLayout
     private var typeQuery = ""
     private lateinit var typeListBox: LinearLayout
     private var draft = ShopProfile()
@@ -75,7 +76,7 @@ class SetupActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         selectedUnits.addAll(listOf("pcs", "kg", "g", "litre", "ml", "packet", "box", "dozen"))
-        screen("Shop setup", back = false) { render() }
+        screen("Shop setup", back = false, footer = { bar -> footerBar = bar }) { render() }
     }
 
     private fun render() {
@@ -92,7 +93,6 @@ class SetupActivity : BaseActivity() {
     }
 
     private fun nav(nextLabel: String = "Next", showBack: Boolean = true, onNext: () -> Unit) {
-        body.addView(Ui.gap(this, 18f))
         val row = Ui.row(this)
         if (showBack && step > 0) {
             val b = Ui.btn(this, "Back", false)
@@ -102,8 +102,13 @@ class SetupActivity : BaseActivity() {
         }
         val n = Ui.btn(this, nextLabel, true)
         n.setOnClickListener { onNext() }
-        row.addView(n, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, if (showBack && step > 0) 1f else 1f))
-        body.addView(row)
+        row.addView(n, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (this::footerBar.isInitialized) {
+            footerBar.removeAllViews()
+            footerBar.addView(row)
+        } else {
+            body.addView(row)
+        }
     }
 
     // ---------- step 0 ----------
