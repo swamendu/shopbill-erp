@@ -89,7 +89,8 @@ class BillingActivity : BaseActivity() {
         val lastCheck = if (outlet != null) db.lastStockCheck(outlet.id) else 0L
         val overdue = lastCheck == 0L || (System.currentTimeMillis() - lastCheck) > 7L * 24 * 3600 * 1000
         val auditOk = outlet == null || db.brandAuditOk(outlet.id, Session.brand)
-        if (!auditOk && !Session.isOwner() && !Session.isManager()) {
+        // a demo must never be blocked by paperwork \u2014 the point is to try billing
+        if (!auditOk && !Session.isOwner() && !Session.isManager() && !p?.demoMode!!) {
             screen("Opening stock audit needed", back = true) { root ->
                 val c = Ui.card(this)
                 c.addView(Ui.tv(this, "Billing " + (if (Session.brand.isNotBlank()) Session.brand else "this outlet") + " is paused until the stock audit is done", 14f, Ui.INK, true))
@@ -102,7 +103,7 @@ class BillingActivity : BaseActivity() {
             }
             return
         }
-        if (overdue && !Session.isOwner()) {
+        if (overdue && !Session.isOwner() && p?.demoMode != true) {
             screen("Opening stock check needed", back = true) { root ->
                 val c = Ui.card(this)
                 c.addView(Ui.tv(this, "Billing is paused until the opening stock is counted", 14f, Ui.INK, true))

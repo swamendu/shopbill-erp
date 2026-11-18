@@ -2780,6 +2780,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     /** Loads the first outlet and copies its stock into the outlet tables, so nothing reads as zero. */
     private fun finishDemoSeed() {
         val o = currentOutlet() ?: return
+        recordStockCheck(o.id, "demo opening count", "", true, true, "Owner", 0)
         com.shopbill.erp.ui.Session.outletId = o.id
         com.shopbill.erp.ui.Session.outletName = o.name
         stashOutlet()
