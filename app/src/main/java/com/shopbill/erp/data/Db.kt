@@ -2512,6 +2512,27 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     S("Scented Candle Set", "Gifts", "3406", "set", 499.0, 300.0, 18.0, 9.0),
                     S("Photo Frame", "Gifts", "8306", "pc", 349.0, 200.0, 18.0, 14.0))
             }
+            "computers" -> {
+                cats = listOf("Monitors", "Peripherals", "Storage & memory", "Printing", "Networking")
+                units = "pcs,set,box"
+                rows = listOf(
+                    S("Dell 24in Monitor", "Monitors", "8528", "pcs", 12500.0, 10200.0, 18.0, 8.0),
+                    S("LG 22in Monitor", "Monitors", "8528", "pcs", 8900.0, 7300.0, 18.0, 6.0),
+                    S("Logitech Keyboard K120", "Peripherals", "8471", "pcs", 650.0, 470.0, 18.0, 25.0),
+                    S("HP Optical Mouse", "Peripherals", "8471", "pcs", 420.0, 290.0, 18.0, 40.0),
+                    S("Mechanical Keyboard", "Peripherals", "8471", "pcs", 3200.0, 2450.0, 18.0, 8.0),
+                    S("Webcam 1080p", "Peripherals", "8525", "pcs", 2100.0, 1550.0, 18.0, 10.0),
+                    S("Headset with mic", "Peripherals", "8518", "pcs", 1450.0, 1050.0, 18.0, 12.0),
+                    S("SSD 512GB NVMe", "Storage & memory", "8523", "pcs", 4200.0, 3450.0, 18.0, 15.0),
+                    S("RAM 8GB DDR4", "Storage & memory", "8473", "pcs", 2100.0, 1680.0, 18.0, 20.0),
+                    S("Pen Drive 64GB", "Storage & memory", "8523", "pcs", 620.0, 430.0, 18.0, 30.0),
+                    S("External HDD 1TB", "Storage & memory", "8471", "pcs", 4100.0, 3350.0, 18.0, 9.0),
+                    S("HP LaserJet 108w", "Printing", "8443", "pcs", 15400.0, 12900.0, 18.0, 4.0),
+                    S("Epson Ink Bottle", "Printing", "3215", "box", 480.0, 360.0, 18.0, 20.0),
+                    S("A4 Paper Ream", "Printing", "4802", "box", 320.0, 265.0, 18.0, 25.0),
+                    S("TP-Link Router N300", "Networking", "8517", "pcs", 1650.0, 1220.0, 18.0, 12.0),
+                    S("Cat6 Cable 5m", "Networking", "8544", "pcs", 220.0, 140.0, 18.0, 35.0))
+            }
             "hardware" -> {
                 cats = listOf("Building material", "Paint", "Plumbing", "Electrical", "Fasteners", "Tools", "Sanitaryware")
                 units = "bag,kg,mtr,pc,box,bundle,litre,sqft"
@@ -2601,6 +2622,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 Sup("Vidya Stationery Wholesale", "21DEMO6001A1Z5", "9800000601", "College Square, Cuttack"),
                 Sup("Jyoti Plastic House", "21DEMO6002B1Z4", "9800000602", "Buxi Bazaar, Cuttack"),
                 Sup("Colour Craft Gift Wrap", "21DEMO6003C1Z3", "9800000603", "Unit 3, Bhubaneswar"))
+            "computers" -> listOf(
+                Sup("CompuWorld IT Distributors", "21DEMO1101A1Z5", "9800001101", "Saheed Nagar, Bhubaneswar"),
+                Sup("Eastern Peripherals Wholesale", "21DEMO1102B1Z4", "9800001102", "Janpath, Bhubaneswar"),
+                Sup("Ink & Paper Traders", "21DEMO1103C1Z3", "9800001103", "Unit 3, Bhubaneswar"))
             "hardware" -> listOf(
                 Sup("Utkal Cement & Steel Stockist", "21DEMO8001A1Z5", "9800000801", "Industrial Estate, Bhubaneswar"),
                 Sup("Berger Paint Distributor \u2014 Cuttack", "21DEMO8002B1Z4", "9800000802", "Buxi Bazaar, Cuttack"),
@@ -2650,6 +2675,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "variety" -> "Demo Variety Store"
             "gift" -> "Demo Gift Shop"
             "hardware" -> "Demo Hardware Store"
+            "computers" -> "Demo Computer Peripherals"
             else -> "Demo Mobile Shop"
         }
         val units = when (type) {
@@ -2659,9 +2685,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "variety" -> "pc,packet,set,dozen"
             "gift" -> "pc,set,packet"
             "hardware" -> "pcs,kg,mtr,soft,box,bundle,bag"
+            "computers" -> "pcs,set,box"
             else -> "pcs,set,box,service"
         }
-        val brandTrade = type == "mobile" || type == "electronics"
+        val brandTrade = type == "mobile" || type == "electronics" || type == "computers"
         val p = ShopProfile(
             name = name,
             addr1 = "12, MG Road", addr2 = "Near Bus Stand",
@@ -2676,6 +2703,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 "variety" -> "General / Variety"
                 "gift" -> "Gift & Fancy Shop"
                 "hardware" -> "Hardware"
+                "computers" -> "Computer Peripherals"
                 else -> "Mobile & Electronics"
             },
             taxMode = "GST", jurisdiction = "BHUBANESWAR",
@@ -2689,7 +2717,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         if (type != "mobile") {
             seedSample(type)
             seedTradeExtras(type)
-            finishDemoSeed()
+            finishDemoSeed(type)
             return
         }
         val mob = addCategory("Mobiles")
@@ -2774,16 +2802,121 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             emi = 2015.0, months = 10)
         DB_SEQ = 4
         seedTradeExtras("mobile")
-        finishDemoSeed()
+        finishDemoSeed("mobile")
     }
 
     /** Loads the first outlet and copies its stock into the outlet tables, so nothing reads as zero. */
-    private fun finishDemoSeed() {
+    private fun finishDemoSeed(type: String = "") {
         val o = currentOutlet() ?: return
         recordStockCheck(o.id, "demo opening count", "", true, true, "Owner", 0)
         com.shopbill.erp.ui.Session.outletId = o.id
         com.shopbill.erp.ui.Session.outletName = o.name
         stashOutlet()
+        seedDemoHistory(type)
+    }
+
+
+    /** A year of history: invoices across the months, khata, challans and schemes. */
+    private fun seedDemoHistory(type: String) {
+        val outlet = currentOutlet() ?: return
+        val stock = items("", 0, false, 300).filter { it.itemType != "MADE" && it.stock > 2 }
+        if (stock.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val day = 24L * 3600 * 1000
+        val cust = saveCustomer(Customer(name = "Rakesh Sahoo", phone = "9812345670", address = "Patia, Bhubaneswar"))
+        val cust2 = saveCustomer(Customer(name = "Sunita Das", phone = "9812345671", address = "Saheed Nagar"))
+
+        // eight bills spread across the last twelve months, so GST reports show real months
+        val plan = listOf(
+            Triple(325, "Cash", 1), Triple(268, "UPI", 1), Triple(214, "Card", 1),
+            Triple(160, "UPI", 2), Triple(96, "Cash", 1), Triple(61, "Split", 1),
+            Triple(28, "UPI", 1), Triple(4, "Cash", 1))
+        var n = 0
+        for ((daysAgo, mode, qty) in plan) {
+            val it = stock[n % stock.size]
+            demoSell(it, qty.toDouble(), now - daysAgo * day, mode, cust, outlet.id, false, n)
+            n++
+        }
+
+        // one bill on credit, so khata has something in it
+        val creditItem = stock[n % stock.size]
+        demoSell(creditItem, 1.0, now - 12 * day, "Credit", cust2, outlet.id, false, n)
+        payKhata(cust2.phone, cust2.name, Math.min(creditItem.rate, 2000.0), "Cash", "part payment")
+
+        // an express bill still waiting for its details
+        demoSell(stock[0], 1.0, now - 5 * 3600 * 1000, "Cash", cust, outlet.id, true, 90)
+
+        // two challans: one to another outlet, one back to the company
+        val outs = outlets()
+        val other = outs.firstOrNull { it.id != outlet.id }
+        if (other != null) {
+            saveChallan(Challan(ts = now - 6 * day, consigneeName = other.name, reason = "BRANCH",
+                consigneeAddress = other.address, declaredValue = stock[0].rate * 2,
+                lines = listOf(ChallanLine(itemId = stock[0].id, descr = stock[0].fullName(),
+                    hsn = stock[0].hsn, qty = 2.0, unit = stock[0].unit, value = stock[0].rate * 2))))
+        }
+        saveChallan(Challan(ts = now - 2 * day, consigneeName = "Brand Service Centre", reason = "REPAIR",
+            consigneeAddress = "Cuttack", declaredValue = stock.getOrNull(1)?.rate ?: 0.0,
+            lines = listOf(ChallanLine(itemId = stock.getOrNull(1)?.id ?: 0,
+                descr = stock.getOrNull(1)?.fullName() ?: "Item", hsn = stock.getOrNull(1)?.hsn ?: "",
+                qty = 1.0, unit = stock.getOrNull(1)?.unit ?: "pcs",
+                value = stock.getOrNull(1)?.rate ?: 0.0))))
+
+        // a company scheme that suits this trade
+        val brand = when (type) {
+            "mobile" -> "Samsung"
+            "electronics" -> "Voltas"
+            "computers" -> "HP"
+            "hardware" -> "Asian Paints"
+            "grocery" -> "Hindustan Unilever"
+            "sweet", "chaat" -> "Amul"
+            "variety" -> "Camlin"
+            "gift" -> "Funskool"
+            else -> "Brand"
+        }
+        val s1 = stock.first()
+        saveScheme(Scheme(company = brand, itemId = s1.id, modelName = s1.fullName(),
+            name = "Festive support", startTs = now - 10 * day, endTs = now + 20 * day,
+            cashBrand = Math.max(50.0, s1.rate * 0.06), cashDealer = Math.max(20.0, s1.rate * 0.03),
+            finBrand = Math.max(40.0, s1.rate * 0.04), finDealer = Math.max(15.0, s1.rate * 0.02)))
+        val s2 = stock.getOrNull(1) ?: s1
+        saveIncentive(Incentive(company = brand, itemId = s2.id, modelName = s2.fullName(),
+            name = "Volume scheme", startTs = now - 10 * day, endTs = now + 20 * day,
+            perUnit = Math.max(25.0, s2.rate * 0.02), slabFrom = 0, slabTo = 10))
+    }
+
+    /** One bill, with the tax split out of the price exactly as the counter does. */
+    private fun demoSell(item: Item, qty: Double, ts: Long, mode: String, cust: Customer,
+                         outletId: Long, incomplete: Boolean, seed: Int) {
+        val amount = Money.r2(item.rate * qty)
+        val r = item.taxRate
+        val tax = Money.r2(amount * r / (100.0 + r))
+        val taxable = Money.r2(amount - tax)
+        val credit = if (mode == "Credit") amount else 0.0
+        val pays = when (mode) {
+            "Split" -> listOf(Payment("Cash", Money.r2(amount / 2), ""), Payment("UPI", Money.r2(amount / 2), "4123456789"))
+            "Credit" -> listOf(Payment("Credit", amount, ""))
+            "UPI" -> listOf(Payment("UPI", amount, "4123456789"))
+            "Card" -> listOf(Payment("Card", amount, ""))
+            else -> listOf(Payment("Cash", amount, ""))
+        }
+        val inv = Invoice(
+            number = "DEMO/" + (2026) + "/" + (100 + seed),
+            ts = ts, customerName = cust.name, customerPhone = cust.phone,
+            customerId = cust.id, customerAddress = cust.address,
+            paymentMode = mode, saleHead = "GOODS", gstRegime = profile().gstRegime,
+            incomplete = incomplete, cashDeposit = "Cash box",
+            subtotal = amount, taxable = taxable,
+            cgst = Money.r2(tax / 2), sgst = Money.r2(tax / 2), igst = 0.0,
+            grandTotal = amount, payments = pays,
+            status = if (credit > 0) "CREDIT" else "PAID",
+            createdBy = "Sales User", uuid = java.util.UUID.randomUUID().toString(),
+            deviceId = profile().deviceId, outletId = outletId
+        )
+        val lines = listOf(InvoiceLine(descr = item.fullName(), hsn = item.hsn, qty = qty,
+            unit = item.unit, rate = item.rate, amount = amount, taxRate = r, taxAmount = tax,
+            itemId = item.id))
+        saveInvoice(inv, lines)
     }
 
     /** Two extra outlets for the demo, so multi-outlet screens are not empty. */
@@ -2795,6 +2928,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             dmsCode = "S6C2", dmsParent = "S6", brand = p.businessType, address = "Station Road"))
         saveOutlet(Outlet(gstinId = first.id, name = p.name + " \u2014 Patia", code = "O3",
             dmsCode = "S6C3", dmsParent = "S6", brand = p.businessType, address = "Patia"))
+        saveOutlet(Outlet(gstinId = first.id, name = p.name + " \u2014 Nayapalli", code = "O4",
+            dmsCode = "S6C4", dmsParent = "S6", brand = p.businessType, address = "Nayapalli"))
         val g2 = saveGstin(Gstin(label = "Exclusive", number = "21DEMO9999E1Z2", state = p.state,
             address = "Esplanade"))
         saveOutlet(Outlet(gstinId = g2, name = p.name + " \u2014 Exclusive Store", code = "EX1",

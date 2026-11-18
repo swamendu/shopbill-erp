@@ -9,8 +9,8 @@ class DemoActivity : BaseActivity() {
 
     private val trades = arrayOf("Mobile shop", "Electronics & appliances", "Grocery / kirana",
         "Chaat & food counter", "Sweet shop", "Variety / general store",
-        "Gift & fancy shop", "Hardware")
-    private val tradeKeys = arrayOf("mobile", "electronics", "grocery", "chaat", "sweet", "variety", "gift", "hardware")
+        "Gift & fancy shop", "Hardware", "Computer peripherals")
+    private val tradeKeys = arrayOf("mobile", "electronics", "grocery", "chaat", "sweet", "variety", "gift", "hardware", "computers")
     private val roleNames = arrayOf("Owner", "Area manager", "Outlet manager",
         "Sales user", "Duty manager", "Stock manager")
     private val roleKeys = arrayOf("OWNER", "AREA", "MANAGER", "CASHIER", "DUTY", "STOCK")
