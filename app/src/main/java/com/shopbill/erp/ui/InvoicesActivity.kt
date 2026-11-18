@@ -27,10 +27,10 @@ class InvoicesActivity : BaseActivity() {
     private fun render() {
         box.removeAllViews()
         val cal = Calendar.getInstance()
-        cal.add(Calendar.DAY_OF_YEAR, -90)
+        cal.add(Calendar.DAY_OF_YEAR, -365)
         val list = db.invoices(cal.timeInMillis, System.currentTimeMillis(), 200)
         if (list.isEmpty()) {
-            box.addView(Ui.tv(this, "No invoices in the last 90 days.", 13f, Ui.MUTED))
+            box.addView(Ui.tv(this, "No invoices in the last year.", 13f, Ui.MUTED))
             return
         }
         for (inv in list) {

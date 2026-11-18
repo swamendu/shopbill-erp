@@ -2836,21 +2836,33 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         var n = 0
         for ((daysAgo, mode, qty) in plan) {
             val it = stock[n % stock.size]
-            demoSell(it, qty.toDouble(), now - daysAgo * day, mode, cust, outlet.id, false, n)
+            try { demoSell(it, qty.toDouble(), now - daysAgo * day, mode, cust, outlet.id, false, n) }
+            catch (e: Exception) { android.util.Log.e("demoSeed", "bill " + n + " failed: " + e) }
             n++
+        }
+        // a few bills from today, so the counter does not open on zero
+        val todayPlan = listOf("Cash", "UPI", "Card")
+        for ((k, mode) in todayPlan.withIndex()) {
+            val it = stock[(n + k) % stock.size]
+            try { demoSell(it, 1.0, now - (k + 1) * 47L * 60 * 1000, mode, cust, outlet.id, false, 60 + k) }
+            catch (e: Exception) { android.util.Log.e("demoSeed", "today bill failed: " + e) }
         }
 
         // one bill on credit, so khata has something in it
         val creditItem = stock[n % stock.size]
-        demoSell(creditItem, 1.0, now - 12 * day, "Credit", cust2, outlet.id, false, n)
-        payKhata(cust2.phone, cust2.name, Math.min(creditItem.rate, 2000.0), "Cash", "part payment")
+        try {
+            demoSell(creditItem, 1.0, now - 12 * day, "Credit", cust2, outlet.id, false, n)
+            payKhata(cust2.phone, cust2.name, Math.min(creditItem.rate, 2000.0), "Cash", "part payment")
+        } catch (e: Exception) { android.util.Log.e("demoSeed", "khata failed: " + e) }
 
         // an express bill still waiting for its details
-        demoSell(stock[0], 1.0, now - 5 * 3600 * 1000, "Cash", cust, outlet.id, true, 90)
+        try { demoSell(stock[0], 1.0, now - 5 * 3600 * 1000, "Cash", cust, outlet.id, true, 90) }
+        catch (e: Exception) { android.util.Log.e("demoSeed", "express failed: " + e) }
 
         // two challans: one to another outlet, one back to the company
         val outs = outlets()
         val other = outs.firstOrNull { it.id != outlet.id }
+        try {
         if (other != null) {
             saveChallan(Challan(ts = now - 6 * day, consigneeName = other.name, reason = "BRANCH",
                 consigneeAddress = other.address, declaredValue = stock[0].rate * 2,
@@ -2877,6 +2889,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             else -> "Brand"
         }
         val s1 = stock.first()
+        try {
         saveScheme(Scheme(company = brand, itemId = s1.id, modelName = s1.fullName(),
             name = "Festive support", startTs = now - 10 * day, endTs = now + 20 * day,
             cashBrand = Math.max(50.0, s1.rate * 0.06), cashDealer = Math.max(20.0, s1.rate * 0.03),
@@ -2885,6 +2898,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         saveIncentive(Incentive(company = brand, itemId = s2.id, modelName = s2.fullName(),
             name = "Volume scheme", startTs = now - 10 * day, endTs = now + 20 * day,
             perUnit = Math.max(25.0, s2.rate * 0.02), slabFrom = 0, slabTo = 10))
+        } catch (e: Exception) { android.util.Log.e("demoSeed", "schemes failed: " + e) }
+        android.util.Log.i("demoSeed", "history done, bills now " + invoices(0, now + day, 999).size)
     }
 
     /** One bill, with the tax split out of the price exactly as the counter does. */
@@ -2919,6 +2934,29 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             unit = item.unit, rate = item.rate, amount = amount, taxRate = r, taxAmount = tax,
             itemId = item.id))
         saveInvoice(inv, lines)
+    }
+
+    /** Is the demo shop missing its history? */
+    fun demoNeedsHistory(): Boolean {
+        val p = profile()
+        if (!p.demoMode) return false
+        return invoices(0, System.currentTimeMillis() + 86400000L, 5).isEmpty()
+    }
+
+    /** Rebuilds the demo from its own business type, used if a seed was interrupted. */
+    fun repairDemo() {
+        val type = when (profile().businessType) {
+            "Electronics & Appliances" -> "electronics"
+            "Grocery / Kirana" -> "grocery"
+            "Chaat / Food Counter" -> "chaat"
+            "Bakery & Sweets" -> "sweet"
+            "General / Variety" -> "variety"
+            "Gift & Fancy Shop" -> "gift"
+            "Hardware" -> "hardware"
+            "Computer Peripherals" -> "computers"
+            else -> "mobile"
+        }
+        seedDemo(type)
     }
 
     /** Two extra outlets for the demo, so multi-outlet screens are not empty. */

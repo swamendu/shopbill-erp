@@ -10,7 +10,11 @@ class SplashActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Handler(Looper.getMainLooper()).postDelayed({
-            val p = com.shopbill.erp.data.Db.get(this).profile()
+            val db = com.shopbill.erp.data.Db.get(this)
+            val p = db.profile()
+            if (p.demoMode && db.demoNeedsHistory()) {
+                try { db.repairDemo() } catch (e: Exception) { }
+            }
             val next = if (p.demoMode) HomeActivity::class.java
                 else if (com.shopbill.erp.BuildConfig.DEMO_APP) DemoActivity::class.java
                 else if (p.isConfigured()) LockActivity::class.java
