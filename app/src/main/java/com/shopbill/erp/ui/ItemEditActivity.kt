@@ -31,6 +31,7 @@ class ItemEditActivity : BaseActivity() {
     private var trackSerial = false
     private var favourite = false
     private var itemType = "RESALE"
+    private lateinit var fSerials: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,6 +97,9 @@ class ItemEditActivity : BaseActivity() {
             fMop = Ui.field(this, root, "MOP \u2014 the price the company wants you to sell at", if (item.mop > 0) Money.qty(item.mop) else "", decimal = true)
             fLanding = Ui.field(this, root, "Landing price \u2014 what the stock actually cost you", if (item.landing > 0) Money.qty(item.landing) else "", decimal = true)
             root.addView(Ui.tv(this, "Landing price is your floor: a salesperson may discount down to it. Below it, the bill needs the owner\u2019s PIN. Selling above MRP is refused, because that is an offence under the Legal Metrology Rules.", 11f, Ui.MUTED))
+            val foodShop = listOf("chaat", "sweet", "bakery", "grocery", "kirana", "variety", "restaurant", "tea", "food")
+                .any { (profile.businessType ?: "").lowercase().contains(it) }
+            if (foodShop) {
             root.addView(Ui.label(this, "What kind of item is this"))
             val typeSp = Ui.spinner(this, listOf("Bought and sold as it is", "Raw material (maida, sugar, oil)", "Made in-house (samosa, mithai)"),
                 when (item.itemType) { "RAW" -> "Raw material (maida, sugar, oil)"; "MADE" -> "Made in-house (samosa, mithai)"; else -> "Bought and sold as it is" })
@@ -107,6 +111,7 @@ class ItemEditActivity : BaseActivity() {
                 override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
             }
             root.addView(Ui.tv(this, "Raw material is used up through a stock count, not by selling. Made in-house items have no stock \u2014 you count the ingredients instead.", 11f, Ui.MUTED))
+            }
             fStock = Ui.field(this, root, "Opening / current stock", item.stock.toString(), decimal = true)
             fLow = Ui.field(this, root, "Low stock alert at", item.lowStock.toString(), decimal = true)
 
@@ -146,6 +151,8 @@ class ItemEditActivity : BaseActivity() {
                 item.trackSerial = trackSerial
                 item.favourite = favourite
                 item.itemType = itemType
+                val lines = fSerials.text.toString().split("\n").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                item.serials = lines
                 val newId = db.saveItem(item)
                 db.audit(if (id > 0) "Item changed" else "Item added",
                     item.fullName() + " at \u20B9" + com.shopbill.erp.util.Money.fmt(item.rate))

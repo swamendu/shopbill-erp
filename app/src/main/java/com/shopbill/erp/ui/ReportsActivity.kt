@@ -40,21 +40,6 @@ class ReportsActivity : BaseActivity() {
         setToday()
         val here = db.currentOutlet()
         screen("Reports" + (if (here != null) " \u00B7 " + here.name else ""), back = true) { root ->
-            // financial-year turnover against the composition ceiling
-            val fy = Calendar.getInstance().apply {
-                set(Calendar.MONTH, Calendar.APRIL)
-                set(Calendar.DAY_OF_MONTH, 1)
-                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            }
-            if (Calendar.getInstance().before(fy)) fy.add(Calendar.YEAR, -1)
-            val fyBills = db.invoices(fy.timeInMillis, System.currentTimeMillis(), 100000)
-                .filter { it.status != "VOID" }
-            val turnover = fyBills.sumOf { it.grandTotal }
-            val serviceAmt = fyBills.filter { it.saleHead == "SERVICE" }.sumOf { it.grandTotal }
-            val servicePct = if (turnover > 0) serviceAmt * 100.0 / turnover else 0.0
-            val limit = if (servicePct > 10.0) 5000000.0 else 15000000.0
-            val usedPct = if (limit > 0) turnover * 100.0 / limit else 0.0
-
             // owner's view across outlets
             if (Session.isOwner() && db.outlets().size > 1) {
                 val rows = db.outletSales(from, to)
@@ -86,34 +71,47 @@ class ReportsActivity : BaseActivity() {
                 }
             }
 
-            val fyCard = Ui.card(this)
-            fyCard.addView(Ui.tv(this, "This financial year", 13f, Ui.INK, true))
-            fyCard.addView(Ui.kv(this, "Turnover", "\u20B9" + Money.fmt(turnover)))
-            fyCard.addView(Ui.kv(this, "Table service", String.format(Locale.US, "%.1f", servicePct) + "% of turnover"))
-            fyCard.addView(Ui.kv(this, "Composition ceiling",
-                "\u20B9" + Money.fmt(limit) + (if (servicePct > 10.0) " (mixed supply)" else "")))
-            fyCard.addView(Ui.kv(this, "Used", String.format(Locale.US, "%.1f", usedPct) + "%", true))
-            if (usedPct >= 80.0) {
-                fyCard.addView(Ui.tv(this, "Close to the ceiling \u2014 raise this with your CA.", 11f, Ui.DANGER))
+            // the composition ceiling only means something to a composition dealer
+            if (db.profile().gstRegime == "COMPOSITION") {
+                val fy = Calendar.getInstance().apply {
+                    set(Calendar.MONTH, Calendar.APRIL)
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                }
+                if (Calendar.getInstance().before(fy)) fy.add(Calendar.YEAR, -1)
+                val fyBills = db.invoices(fy.timeInMillis, System.currentTimeMillis(), 100000)
+                    .filter { it.status != "VOID" }
+                val turnover = fyBills.sumOf { it.grandTotal }
+                val serviceAmt = fyBills.filter { it.saleHead == "SERVICE" }.sumOf { it.grandTotal }
+                val servicePct = if (turnover > 0) serviceAmt * 100.0 / turnover else 0.0
+                val limit = if (servicePct > 10.0) 5000000.0 else 15000000.0
+                val usedPct = if (limit > 0) turnover * 100.0 / limit else 0.0
+                val fyCard = Ui.card(this)
+                fyCard.addView(Ui.tv(this, "This financial year", 13f, Ui.INK, true))
+                fyCard.addView(Ui.kv(this, "Turnover", "\u20B9" + Money.fmt(turnover)))
+                fyCard.addView(Ui.kv(this, "Table service", String.format(Locale.US, "%.1f", servicePct) + "% of turnover"))
+                fyCard.addView(Ui.kv(this, "Composition ceiling",
+                    "\u20B9" + Money.fmt(limit) + (if (servicePct > 10.0) " (mixed supply)" else "")))
+                fyCard.addView(Ui.kv(this, "Used", String.format(Locale.US, "%.1f", usedPct) + "%", true))
+                if (usedPct >= 80.0) {
+                    fyCard.addView(Ui.tv(this, "Close to the ceiling \u2014 raise this with your CA.", 11f, Ui.DANGER))
+                }
+                root.addView(fyCard)
+                root.addView(Ui.gap(this, 12f))
             }
-            if (servicePct > 10.0) {
-                fyCard.addView(Ui.tv(this, "Table service is above 10% of turnover, so the \u20B95 crore mixed-supply ceiling applies, not \u20B91.5 crore.", 11f, Ui.MUTED))
-            }
-            root.addView(fyCard)
-            root.addView(Ui.gap(this, 12f))
 
             val r1 = Ui.row(this)
-            for ((label, action) in listOf<Pair<String, () -> Unit>>(
-                "Today" to { setToday() },
-                "7 days" to { setDays(7) },
-                "30 days" to { setDays(30) },
-                "Custom" to { pickCustom() }
-            )) {
-                val b = Ui.btn(this, label, false)
-                b.setOnClickListener { action(); render() }
-                r1.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                r1.addView(Ui.gap(this, 0f).also { it.layoutParams = LinearLayout.LayoutParams(dp(6f), 1) })
-            }
+                for ((label, action) in listOf<Pair<String, () -> Unit>>(
+                    "Today" to { setToday() },
+                    "7 days" to { setDays(7) },
+                    "30 days" to { setDays(30) },
+                    "Custom" to { pickCustom() }
+                )) {
+                    val b = Ui.btn(this, label, false)
+                    b.setOnClickListener { action(); render() }
+                    r1.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    r1.addView(Ui.gap(this, 0f).also { it.layoutParams = LinearLayout.LayoutParams(dp(6f), 1) })
+                }
             root.addView(r1)
             val xlsBtn = Ui.btn(this, "Export Excel \u2014 bills and customers", false)
             xlsBtn.setOnClickListener { pickPeriod() }

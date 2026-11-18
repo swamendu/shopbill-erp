@@ -144,56 +144,73 @@ class HomeActivity : BaseActivity() {
             }
 
 
-            val allTiles = listOf(
-                Triple("New bill", "Billing & invoice") { BillingActivity::class.java },
-                Triple("Items", "Products & rates") { ItemsActivity::class.java },
-                Triple("Stock", "Purchases & levels") { StockActivity::class.java },
-                Triple("Reports", "GST, profit, day book") { ReportsActivity::class.java },
-                Triple("Invoices", "Reprint & share") { InvoicesActivity::class.java },
-                Triple("Settings", "Shop, users, backup") { SettingsActivity::class.java },
-                Triple("Connect phones", "Owner & staff sync") { SyncActivity::class.java },
-                Triple("Returns", "DOA & brand claims") { ReturnsActivity::class.java },
-                Triple("Khata", "Customer credit") { KhataActivity::class.java },
-                Triple("Schemes", "Company offers") { SchemesActivity::class.java },
-                Triple("Claims", "What brands owe") { ClaimsActivity::class.java },
-                Triple("Margin", "Discount & profit") { MarginActivity::class.java },
-                Triple("Challans", "Goods out, no sale") { ChallansActivity::class.java },
-                Triple("Company", "Outlets & GSTINs") { CompanyActivity::class.java },
-                Triple("Transfers", "Stock between outlets") { TransfersActivity::class.java },
-                Triple("Stock pool", "Every outlet") { PoolActivity::class.java },
-                Triple("Unfinished bills", "Express to complete") { IncompleteActivity::class.java },
-                Triple("Stock audit", "Count before billing") { StockCheckActivity::class.java },
-                Triple("Needs attention", "What is wrong today") { ExceptionsActivity::class.java },
-                Triple("How to use", "Simple guide") { HelpActivity::class.java }
+            val groups: List<Pair<String, List<Triple<String, String, () -> java.lang.Class<*>>>>> = listOf(
+                "Every day" to listOf(
+                    Triple("New bill", "Billing & invoice") { BillingActivity::class.java },
+                    Triple("Items", "Products & rates") { ItemsActivity::class.java },
+                    Triple("Stock", "Purchases & levels") { StockActivity::class.java },
+                    Triple("Invoices", "Reprint & share") { InvoicesActivity::class.java }
+                ),
+                "Money" to listOf(
+                    Triple("Reports", "GST, profit, day book") { ReportsActivity::class.java },
+                    Triple("Margin", "Discount & profit") { MarginActivity::class.java },
+                    Triple("Khata", "Customer credit") { KhataActivity::class.java },
+                    Triple("Claims", "What brands owe") { ClaimsActivity::class.java }
+                ),
+                "Outlets" to listOf(
+                    Triple("Company", "Outlets & GSTINs") { CompanyActivity::class.java },
+                    Triple("Transfers", "Stock between outlets") { TransfersActivity::class.java },
+                    Triple("Stock pool", "Every outlet") { PoolActivity::class.java },
+                    Triple("Challans", "Goods out, no sale") { ChallansActivity::class.java }
+                ),
+                "Checks" to listOf(
+                    Triple("Needs attention", "What is wrong today") { ExceptionsActivity::class.java },
+                    Triple("Stock audit", "Count before billing") { StockCheckActivity::class.java },
+                    Triple("Unfinished bills", "Express to complete") { IncompleteActivity::class.java },
+                    Triple("Returns", "DOA & brand claims") { ReturnsActivity::class.java }
+                ),
+                "Setup" to listOf(
+                    Triple("Schemes", "Company offers") { SchemesActivity::class.java },
+                    Triple("Settings", "Shop, users, backup") { SettingsActivity::class.java },
+                    Triple("Connect phones", "Owner & staff sync") { SyncActivity::class.java },
+                    Triple("How to use", "Simple guide") { HelpActivity::class.java }
+                )
             )
-            // a cashier sees a short list; a manager more; the owner everything
-            val allowed: List<String> = when {
-                Session.isOwner() -> allTiles.map { it.first }
-                Session.isManager() -> listOf("New bill", "Items", "Stock", "Invoices", "Reports", "Returns",
-                    "Khata", "Transfers", "Unfinished bills", "Stock audit", "Needs attention", "Challans", "Settings", "How to use")
-                else -> listOf("New bill", "Items", "Stock", "Invoices", "Stock audit", "Unfinished bills", "How to use")
+            val cashierGroups = listOf("Every day", "Checks")
+            val managerGroups = listOf("Every day", "Money", "Outlets", "Checks", "Setup")
+            val visible = when {
+                Session.isOwner() -> groups
+                Session.isManager() -> groups.filter { managerGroups.contains(it.first) }
+                else -> groups.filter { cashierGroups.contains(it.first) }
+                    .map { g -> g.first to g.second.filter { it.first in listOf("New bill", "Items", "Stock", "Invoices", "Stock audit", "Unfinished bills") } }
             }
-            val actions = allTiles.filter { allowed.contains(it.first) }
-            var i = 0
-            while (i < actions.size) {
-                val row = Ui.row(this)
-                for (k in 0..1) {
-                    val idx = i + k
-                    if (idx >= actions.size) { row.addView(LinearLayout(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
-                    val (t, sub, cls) = actions[idx]
-                    val tile = Ui.card(this)
-                    tile.gravity = Gravity.CENTER_VERTICAL
-                    tile.addView(Ui.tv(this, t, 16f, Ui.INK, true))
-                    tile.addView(Ui.gap(this, 2f))
-                    tile.addView(Ui.tv(this, sub, 11f, Ui.MUTED))
-                    tile.setPadding(dp(14f), dp(18f), dp(14f), dp(18f))
-                    tile.setOnClickListener { startActivity(Intent(this, cls())) }
-                    row.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    if (k == 0) row.addView(Ui.gap(this, 0f).also { it.layoutParams = LinearLayout.LayoutParams(dp(10f), 1) })
+            for ((title, tiles) in visible) {
+                if (tiles.isEmpty()) continue
+                root.addView(Ui.tv(this, title, 13f, Ui.MUTED, true))
+                root.addView(Ui.gap(this, 6f))
+                var i = 0
+                while (i < tiles.size) {
+                    val row = Ui.row(this)
+                    for (k in 0..1) {
+                        val idx = i + k
+                        if (idx >= tiles.size) {
+                            row.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                            continue
+                        }
+                        val (t, sub, cls) = tiles[idx]
+                        val tile = Ui.card(this)
+                        tile.addView(Ui.tv(this, t, 15f, Ui.INK, true))
+                        tile.addView(Ui.tv(this, sub, 11f, Ui.MUTED))
+                        tile.setOnClickListener { startActivity(android.content.Intent(this, cls())) }
+                        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        lp.setMargins(dp(4f), 0, dp(4f), 0)
+                        row.addView(tile, lp)
+                    }
+                    root.addView(row)
+                    root.addView(Ui.gap(this, 8f))
+                    i += 2
                 }
-                root.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 root.addView(Ui.gap(this, 10f))
-                i += 2
             }
 
             root.addView(Ui.gap(this, 10f))

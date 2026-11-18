@@ -155,6 +155,16 @@ class SetupActivity : BaseActivity() {
         typeListBox.addView(t)
     }
 
+    private fun pickType(name: String) {
+        val p = Catalog.PRESETS.firstOrNull { it.name == name } ?: return
+        draft.businessType = p.name
+        draft.useFinance = p.finance
+        draft.useKycPhoto = p.kyc
+        selectedUnits.clear()
+        selectedUnits.addAll(p.units)
+        render()
+    }
+
     private fun typeCard(p: Catalog.Preset) {
         val c = Ui.card(this)
         val sel = draft.businessType == p.name
@@ -173,18 +183,48 @@ class SetupActivity : BaseActivity() {
         typeListBox.addView(Ui.gap(this, 8f))
     }
 
+    private fun gridOf(cards: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
+        var i = 0
+        while (i < cards.size) {
+            val row = Ui.row(this)
+            for (k in 0..1) {
+                val idx = i + k
+                if (idx >= cards.size) {
+                    row.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                    continue
+                }
+                val (name, units) = cards[idx]
+                val sel = selected == name
+                val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12f), dp(10f), dp(12f), dp(10f)) }
+                c.background = Ui.rounded(if (sel) Ui.SOFT else Ui.WHITE, 10f, this, if (sel) 2 else 1, if (sel) Ui.BRAND else Ui.LINE)
+                c.addView(Ui.tv(this, name, 13f, Ui.INK, true))
+                c.addView(Ui.tv(this, units, 10f, Ui.MUTED))
+                c.setOnClickListener { onPick(name) }
+                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                lp.setMargins(dp(4f), dp(4f), dp(4f), dp(4f))
+                row.addView(c, lp)
+            }
+            typeListBox.addView(row)
+            i += 2
+        }
+    }
+
     private fun renderTypeList() {
         typeListBox.removeAllViews()
         val q = typeQuery.trim().lowercase()
         if (q.isEmpty()) {
             val popular = Catalog.PRESETS.filter { it.popular }
-            if (popular.isNotEmpty()) { sectionLabel("POPULAR"); popular.forEach { typeCard(it) } }
+            if (popular.isNotEmpty()) {
+                sectionLabel("POPULAR")
+                gridOf(popular.map { it.name to ("Units: " + it.units.joinToString(", ")) }, draft.businessType) { name -> pickType(name) }
+            }
             sectionLabel("ALL SHOP TYPES")
-            Catalog.PRESETS.filter { !it.popular }.forEach { typeCard(it) }
+            gridOf(Catalog.PRESETS.filter { !it.popular }.map { it.name to ("Units: " + it.units.joinToString(", ")) },
+                draft.businessType) { name -> pickType(name) }
         } else {
             val matches = Catalog.PRESETS.filter { it.name.lowercase().contains(q) }
             if (matches.isEmpty()) typeListBox.addView(Ui.tv(this, "No match \u2014 use \u2018Something else\u2019 below.", 12f, Ui.MUTED))
-            matches.forEach { typeCard(it) }
+            gridOf(matches.map { it.name to ("Units: " + it.units.joinToString(", ")) }, draft.businessType) { name -> pickType(name) }
         }
         val other = Ui.card(this)
         val selOther = draft.businessType == "Other"

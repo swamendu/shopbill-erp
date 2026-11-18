@@ -517,6 +517,17 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     }
 
     fun saveItem(it: Item): Long {
+        val saved = saveItemRow(it)
+        if (it.serials.isNotEmpty()) {
+            writableDatabase.delete("serials", "itemId=? AND status<>'SOLD'", arrayOf(it.id.toString()))
+            for (sn in it.serials) addSerial(saved, sn)
+            writableDatabase.execSQL("UPDATE items SET stock = ? WHERE id=?",
+                arrayOf<Any>(it.serials.size.toDouble(), saved))
+        }
+        return saved
+    }
+
+    private fun saveItemRow(it: Item): Long {
         val cv = ContentValues().apply {
             put("name", it.name); put("brand", it.brand); put("variant", it.variant)
             put("itemType", it.itemType)

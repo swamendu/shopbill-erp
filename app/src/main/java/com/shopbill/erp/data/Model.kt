@@ -59,6 +59,7 @@ data class Item(
     var itemType: String = "RESALE",
     var mop: Double = 0.0,
     var landing: Double = 0.0,
+    var serials: List<String> = emptyList(),
     var name: String = "",
     var brand: String = "",
     var variant: String = "",
