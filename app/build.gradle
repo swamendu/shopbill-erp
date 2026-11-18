@@ -19,7 +19,7 @@ android {
     buildFeatures { buildConfig true }
     flavorDimensions "app"
     productFlavors {
-        main {
+        real {
             dimension "app"
             applicationId "com.shopbill.erp"
             resValue "string", "app_name", "ShopBill ERP"

@@ -23,13 +23,13 @@ jobs:
       - name: Build the real app and the demo app
         env:
           KEYSTORE_PROPS: ${{ github.workspace }}/keystore.properties
-        run: gradle assembleMainRelease assembleDemoRelease --no-daemon --stacktrace
+        run: gradle assembleRealRelease assembleDemoRelease --no-daemon --stacktrace
 
       - name: Upload the real app
         uses: actions/upload-artifact@v4
         with:
           name: ShopBill-ERP
-          path: app/build/outputs/apk/main/release/*.apk
+          path: app/build/outputs/apk/real/release/*.apk
 
       - name: Upload the demo app
         uses: actions/upload-artifact@v4
