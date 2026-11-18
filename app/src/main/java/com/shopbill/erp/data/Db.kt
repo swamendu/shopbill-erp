@@ -2600,16 +2600,48 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     fun seedDemo(type: String = "mobile") {
         wipeAll()
+        // each trade gets its own name, units and capabilities \u2014 no demo is a renamed mobile shop
+        val name = when (type) {
+            "electronics" -> "Demo Electronics & Appliances"
+            "grocery" -> "Demo Kirana Store"
+            "chaat" -> "Demo Chaat Corner"
+            "sweet" -> "Demo Sweet Shop"
+            "variety" -> "Demo Variety Store"
+            "gift" -> "Demo Gift Shop"
+            "hardware" -> "Demo Hardware Store"
+            else -> "Demo Mobile Shop"
+        }
+        val units = when (type) {
+            "grocery" -> "pcs,kg,g,litre,ml,packet,dozen,bag"
+            "chaat" -> "plate,pc,cup,kg,g"
+            "sweet" -> "kg,g,pc,box"
+            "variety" -> "pc,packet,set,dozen"
+            "gift" -> "pc,set,packet"
+            "hardware" -> "pcs,kg,mtr,soft,box,bundle,bag"
+            else -> "pcs,set,box,service"
+        }
+        val brandTrade = type == "mobile" || type == "electronics"
         val p = ShopProfile(
-            name = "Demo Mobile Shop",
+            name = name,
             addr1 = "12, MG Road", addr2 = "Near Bus Stand",
             city = "Bhubaneswar", state = "Odisha", pincode = "751001",
             phone = "9000000000", email = "demo@example.com",
-            gstin = "21DEMO1234A1Z5", businessType = "Mobile & Electronics",
+            gstin = "21DEMO1234A1Z5",
+            businessType = when (type) {
+                "electronics" -> "Electronics & Appliances"
+                "grocery" -> "Grocery / Kirana"
+                "chaat" -> "Chaat / Food Counter"
+                "sweet" -> "Bakery & Sweets"
+                "variety" -> "General / Variety"
+                "gift" -> "Gift & Fancy Shop"
+                "hardware" -> "Hardware"
+                else -> "Mobile & Electronics"
+            },
             taxMode = "GST", jurisdiction = "BHUBANESWAR",
             invoicePrefix = "DEMO", invoiceTemplate = "{PREFIX}/{YYYY}/{SEQ}",
-            nextNumber = 1, enabledUnits = "pcs,set,box,service",
-            rateIncludesTax = true, demoMode = true
+            nextNumber = 1, enabledUnits = units,
+            rateIncludesTax = true, demoMode = true,
+            useFinance = brandTrade, useKycPhoto = brandTrade
         )
         saveProfile(p)
         seedExtraOutlets()
