@@ -131,14 +131,8 @@ class DemoActivity : BaseActivity() {
     private fun startDemo() {
         if (trade < 0) { Ui.toast(this, "Choose a trade first"); return }
         if (role < 0) { Ui.toast(this, "Choose who you want to see the app as"); return }
-        db.seedDemo(tradeKeys[trade])
-        Session.role = roleKeys[role]
-        Session.user = roleNames[role]
-        Session.brand = if (roleKeys[role] == "CASHIER" && tradeKeys[trade] == "mobile") "SAMSUNG" else ""
-        Session.outletId = 0
-        startActivity(Intent(this, HomeActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        })
+        startActivity(Intent(this, DemoBuildActivity::class.java)
+            .putExtra("trade", trade).putExtra("role", role))
         finish()
     }
 }

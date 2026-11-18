@@ -19,6 +19,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     companion object {
         var lastSeedError: String = ""
+        /** called by the demo seeder so a loading screen can say what it is doing */
+        var seedStep: ((String) -> Unit)? = null
         @Volatile private var inst: Db? = null
         fun get(ctx: Context): Db {
             if (inst == null) synchronized(Db::class.java) {
@@ -2667,6 +2669,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     }
 
     fun seedDemo(type: String = "mobile") {
+        seedStep?.invoke("Clearing the old sample shop")
         wipeAll()
         // each trade gets its own name, units and capabilities \u2014 no demo is a renamed mobile shop
         val name = when (type) {
@@ -2714,11 +2717,15 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             rateIncludesTax = true, demoMode = true,
             useFinance = brandTrade, useKycPhoto = brandTrade
         )
+        seedStep?.invoke("Creating the shop and its GST registration")
         saveProfile(p)
         seedCompanyStructure()
+        seedStep?.invoke("Adding the outlets")
         seedExtraOutlets()
         if (type != "mobile") {
+            seedStep?.invoke("Stocking the shelves")
             seedSample(type)
+            seedStep?.invoke("Adding suppliers and a purchase bill")
             seedTradeExtras(type)
             finishDemoSeed(type)
             return
@@ -2830,6 +2837,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         try {
             recordStockCheck(o.id, "demo opening count", "", true, true, "Owner", 0)
         } catch (e: Exception) { lastSeedError = "stock check: " + (e.message ?: e.toString()) }
+        seedStep?.invoke("Creating the demo team")
         try { seedDemoUsers() } catch (e: Exception) { lastSeedError = "users: " + (e.message ?: "") }
         com.shopbill.erp.ui.Session.outletId = o.id
         com.shopbill.erp.ui.Session.outletName = o.name
@@ -2870,6 +2878,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val cust2 = Customer(name = "Sunita Das", phone = "9812345671", address = "Saheed Nagar")
         cust2.id = saveCustomer(cust2)
 
+        seedStep?.invoke("Writing a year of bills")
         // eight bills across the year, so GST reports show real months
         val plan = listOf(
             Triple(325, "Cash", 1), Triple(268, "UPI", 1), Triple(214, "Card", 1),
@@ -2898,6 +2907,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         // an express bill still waiting for its details
         safeSell(stock[0], 1.0, now - 5 * 3600 * 1000, "Cash", cust, outlet.id, true, 90)
 
+        seedStep?.invoke("Adding challans and khata")
         // two challans
         try {
             val other = outlets().firstOrNull { it.id != outlet.id }
@@ -2916,6 +2926,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
         } catch (e: Exception) { android.util.Log.e("demoSeed", "challans: " + e) }
 
+        seedStep?.invoke("Adding company schemes")
         // a company scheme and an incentive that suit the trade
         try {
             val brand = when (type) {
@@ -2940,6 +2951,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 perUnit = Math.max(25.0, s2.rate * 0.02), slabFrom = 0, slabTo = 10))
         } catch (e: Exception) { android.util.Log.e("demoSeed", "schemes: " + e) }
 
+        seedStep?.invoke("Finishing up")
         android.util.Log.i("demoSeed", "history done, bills now " + invoices(0, now + day, 999).size)
     }
 
