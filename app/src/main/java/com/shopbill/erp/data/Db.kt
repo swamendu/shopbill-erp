@@ -18,6 +18,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     private var DB_SEQ = 1
 
     companion object {
+        var lastSeedError: String = ""
         @Volatile private var inst: Db? = null
         fun get(ctx: Context): Db {
             if (inst == null) synchronized(Db::class.java) {
@@ -2807,12 +2808,33 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     /** Loads the first outlet and copies its stock into the outlet tables, so nothing reads as zero. */
     private fun finishDemoSeed(type: String = "") {
-        val o = currentOutlet() ?: return
-        recordStockCheck(o.id, "demo opening count", "", true, true, "Owner", 0)
+        val o = currentOutlet() ?: run { lastSeedError = "no outlet"; return }
+        try {
+            recordStockCheck(o.id, "demo opening count", "", true, true, "Owner", 0)
+        } catch (e: Exception) { lastSeedError = "stock check: " + (e.message ?: e.toString()) }
         com.shopbill.erp.ui.Session.outletId = o.id
         com.shopbill.erp.ui.Session.outletName = o.name
-        stashOutlet()
-        seedDemoHistory(type)
+        try { stashOutlet() } catch (e: Exception) { lastSeedError = "stash: " + (e.message ?: e.toString()) }
+        try {
+            seedDemoHistory(type)
+        } catch (e: Exception) { lastSeedError = "history: " + (e.message ?: e.toString()) }
+    }
+
+    /** Counts for the demo health card, and the last thing that went wrong while seeding. */
+    fun demoHealth(): List<Pair<String, String>> {
+        fun count(sql: String): Int {
+            readableDatabase.rawQuery(sql, null).use { c -> return if (c.moveToNext()) c.getInt(0) else 0 }
+        }
+        return listOf(
+            "Items" to count("SELECT COUNT(*) FROM items").toString(),
+            "Bills" to count("SELECT COUNT(*) FROM invoices").toString(),
+            "Customers" to count("SELECT COUNT(*) FROM customers").toString(),
+            "Suppliers" to count("SELECT COUNT(*) FROM suppliers").toString(),
+            "Challans" to count("SELECT COUNT(*) FROM challans").toString(),
+            "Schemes" to count("SELECT COUNT(*) FROM schemes").toString(),
+            "Outlets" to count("SELECT COUNT(*) FROM outlets").toString(),
+            "Khata rows" to count("SELECT COUNT(*) FROM khata_payments").toString(),
+            "Last seed error" to (lastSeedError.ifBlank { "none" }))
     }
 
 

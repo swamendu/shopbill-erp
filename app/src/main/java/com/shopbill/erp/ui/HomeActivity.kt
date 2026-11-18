@@ -216,7 +216,21 @@ class HomeActivity : BaseActivity() {
                 root.addView(Ui.gap(this, 10f))
             }
 
-            root.addView(Ui.gap(this, 10f))
+            if (com.shopbill.erp.BuildConfig.DEMO_APP) {
+                val h = Ui.card(this)
+                h.addView(Ui.tv(this, "Demo data", 13f, Ui.INK, true))
+                for ((k, v) in db.demoHealth()) h.addView(Ui.kv(this, k, v))
+                h.setOnClickListener {
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("Rebuild this demo")
+                        .setMessage("This clears the sample shop and builds it again from scratch.")
+                        .setPositiveButton("Rebuild") { _, _ -> db.repairDemo(); recreate() }
+                        .setNegativeButton("Cancel", null).show()
+                }
+                h.addView(Ui.tv(this, "Tap to rebuild the demo data.", 11f, Ui.MUTED))
+                root.addView(h)
+                root.addView(Ui.gap(this, 10f))
+            }
             val low = db.items(lowOnly = true, limit = 5)
             if (low.isNotEmpty()) {
                 val c2 = Ui.card(this)
