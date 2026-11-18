@@ -7,5 +7,5 @@
 -keep class com.google.zxing.** { *; }
 -dontwarn com.google.zxing.**
 
-# Our model classes are plain data; keeping the package tidy costs nothing
--keepclassmembers class com.shopbill.erp.data.** { *; }
+# Nothing in this app is looked up by name, so the data and PDF layers are
+# deliberately NOT kept: they are the part worth hiding.
