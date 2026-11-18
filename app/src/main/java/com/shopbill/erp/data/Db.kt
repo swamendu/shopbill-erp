@@ -2823,83 +2823,89 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         if (stock.isEmpty()) return
         val now = System.currentTimeMillis()
         val day = 24L * 3600 * 1000
+
         val cust = Customer(name = "Rakesh Sahoo", phone = "9812345670", address = "Patia, Bhubaneswar")
         cust.id = saveCustomer(cust)
         val cust2 = Customer(name = "Sunita Das", phone = "9812345671", address = "Saheed Nagar")
         cust2.id = saveCustomer(cust2)
 
-        // eight bills spread across the last twelve months, so GST reports show real months
+        // eight bills across the year, so GST reports show real months
         val plan = listOf(
             Triple(325, "Cash", 1), Triple(268, "UPI", 1), Triple(214, "Card", 1),
             Triple(160, "UPI", 2), Triple(96, "Cash", 1), Triple(61, "Split", 1),
             Triple(28, "UPI", 1), Triple(4, "Cash", 1))
         var n = 0
-        for ((daysAgo, mode, qty) in plan) {
+        for (row in plan) {
             val it = stock[n % stock.size]
-            try { demoSell(it, qty.toDouble(), now - daysAgo * day, mode, cust, outlet.id, false, n) }
-            catch (e: Exception) { android.util.Log.e("demoSeed", "bill " + n + " failed: " + e) }
+            safeSell(it, row.third.toDouble(), now - row.first * day, row.second, cust, outlet.id, false, n)
             n++
         }
-        // a few bills from today, so the counter does not open on zero
-        val todayPlan = listOf("Cash", "UPI", "Card")
-        for ((k, mode) in todayPlan.withIndex()) {
-            val it = stock[(n + k) % stock.size]
-            try { demoSell(it, 1.0, now - (k + 1) * 47L * 60 * 1000, mode, cust, outlet.id, false, 60 + k) }
-            catch (e: Exception) { android.util.Log.e("demoSeed", "today bill failed: " + e) }
+
+        // bills from today, so the counter does not open on zero
+        val todayModes = listOf("Cash", "UPI", "Card")
+        for (k in todayModes.indices) {
+            safeSell(stock[(n + k) % stock.size], 1.0, now - (k + 1) * 47L * 60 * 1000, todayModes[k], cust, outlet.id, false, 60 + k)
         }
 
         // one bill on credit, so khata has something in it
-        val creditItem = stock[n % stock.size]
         try {
-            demoSell(creditItem, 1.0, now - 12 * day, "Credit", cust2, outlet.id, false, n)
+            val creditItem = stock[n % stock.size]
+            safeSell(creditItem, 1.0, now - 12 * day, "Credit", cust2, outlet.id, false, n)
             payKhata(cust2.phone, cust2.name, Math.min(creditItem.rate, 2000.0), "Cash", "part payment")
-        } catch (e: Exception) { android.util.Log.e("demoSeed", "khata failed: " + e) }
+        } catch (e: Exception) { android.util.Log.e("demoSeed", "khata: " + e) }
 
         // an express bill still waiting for its details
-        try { demoSell(stock[0], 1.0, now - 5 * 3600 * 1000, "Cash", cust, outlet.id, true, 90) }
-        catch (e: Exception) { android.util.Log.e("demoSeed", "express failed: " + e) }
+        safeSell(stock[0], 1.0, now - 5 * 3600 * 1000, "Cash", cust, outlet.id, true, 90)
 
-        // two challans: one to another outlet, one back to the company
-        val outs = outlets()
-        val other = outs.firstOrNull { it.id != outlet.id }
+        // two challans
         try {
-        if (other != null) {
-            saveChallan(Challan(ts = now - 6 * day, consigneeName = other.name, reason = "BRANCH",
-                consigneeAddress = other.address, declaredValue = stock[0].rate * 2,
-                lines = listOf(ChallanLine(itemId = stock[0].id, descr = stock[0].fullName(),
-                    hsn = stock[0].hsn, qty = 2.0, unit = stock[0].unit, value = stock[0].rate * 2))))
-        }
-        saveChallan(Challan(ts = now - 2 * day, consigneeName = "Brand Service Centre", reason = "REPAIR",
-            consigneeAddress = "Cuttack", declaredValue = stock.getOrNull(1)?.rate ?: 0.0,
-            lines = listOf(ChallanLine(itemId = stock.getOrNull(1)?.id ?: 0,
-                descr = stock.getOrNull(1)?.fullName() ?: "Item", hsn = stock.getOrNull(1)?.hsn ?: "",
-                qty = 1.0, unit = stock.getOrNull(1)?.unit ?: "pcs",
-                value = stock.getOrNull(1)?.rate ?: 0.0))))
+            val other = outlets().firstOrNull { it.id != outlet.id }
+            if (other != null) {
+                saveChallan(Challan(ts = now - 6 * day, consigneeName = other.name, reason = "BRANCH",
+                    consigneeAddress = other.address, declaredValue = stock[0].rate * 2,
+                    lines = listOf(ChallanLine(itemId = stock[0].id, descr = stock[0].fullName(),
+                        hsn = stock[0].hsn, qty = 2.0, unit = stock[0].unit, value = stock[0].rate * 2))))
+            }
+            val two = stock.getOrNull(1)
+            if (two != null) {
+                saveChallan(Challan(ts = now - 2 * day, consigneeName = "Brand Service Centre", reason = "REPAIR",
+                    consigneeAddress = "Cuttack", declaredValue = two.rate,
+                    lines = listOf(ChallanLine(itemId = two.id, descr = two.fullName(), hsn = two.hsn,
+                        qty = 1.0, unit = two.unit, value = two.rate))))
+            }
+        } catch (e: Exception) { android.util.Log.e("demoSeed", "challans: " + e) }
 
-        // a company scheme that suits this trade
-        val brand = when (type) {
-            "mobile" -> "Samsung"
-            "electronics" -> "Voltas"
-            "computers" -> "HP"
-            "hardware" -> "Asian Paints"
-            "grocery" -> "Hindustan Unilever"
-            "sweet", "chaat" -> "Amul"
-            "variety" -> "Camlin"
-            "gift" -> "Funskool"
-            else -> "Brand"
-        }
-        val s1 = stock.first()
+        // a company scheme and an incentive that suit the trade
         try {
-        saveScheme(Scheme(company = brand, itemId = s1.id, modelName = s1.fullName(),
-            name = "Festive support", startTs = now - 10 * day, endTs = now + 20 * day,
-            cashBrand = Math.max(50.0, s1.rate * 0.06), cashDealer = Math.max(20.0, s1.rate * 0.03),
-            finBrand = Math.max(40.0, s1.rate * 0.04), finDealer = Math.max(15.0, s1.rate * 0.02)))
-        val s2 = stock.getOrNull(1) ?: s1
-        saveIncentive(Incentive(company = brand, itemId = s2.id, modelName = s2.fullName(),
-            name = "Volume scheme", startTs = now - 10 * day, endTs = now + 20 * day,
-            perUnit = Math.max(25.0, s2.rate * 0.02), slabFrom = 0, slabTo = 10))
-        } catch (e: Exception) { android.util.Log.e("demoSeed", "schemes failed: " + e) }
+            val brand = when (type) {
+                "mobile" -> "Samsung"
+                "electronics" -> "Voltas"
+                "computers" -> "HP"
+                "hardware" -> "Asian Paints"
+                "grocery" -> "Hindustan Unilever"
+                "sweet", "chaat" -> "Amul"
+                "variety" -> "Camlin"
+                "gift" -> "Funskool"
+                else -> "Brand"
+            }
+            val s1 = stock.first()
+            saveScheme(Scheme(company = brand, itemId = s1.id, modelName = s1.fullName(),
+                name = "Festive support", startTs = now - 10 * day, endTs = now + 20 * day,
+                cashBrand = Math.max(50.0, s1.rate * 0.06), cashDealer = Math.max(20.0, s1.rate * 0.03),
+                finBrand = Math.max(40.0, s1.rate * 0.04), finDealer = Math.max(15.0, s1.rate * 0.02)))
+            val s2 = stock.getOrNull(1) ?: s1
+            saveIncentive(Incentive(company = brand, itemId = s2.id, modelName = s2.fullName(),
+                name = "Volume scheme", startTs = now - 10 * day, endTs = now + 20 * day,
+                perUnit = Math.max(25.0, s2.rate * 0.02), slabFrom = 0, slabTo = 10))
+        } catch (e: Exception) { android.util.Log.e("demoSeed", "schemes: " + e) }
+
         android.util.Log.i("demoSeed", "history done, bills now " + invoices(0, now + day, 999).size)
+    }
+
+    private fun safeSell(item: Item, qty: Double, ts: Long, mode: String, cust: Customer,
+                         outletId: Long, incomplete: Boolean, seed: Int) {
+        try { demoSell(item, qty, ts, mode, cust, outletId, incomplete, seed) }
+        catch (e: Exception) { android.util.Log.e("demoSeed", "bill " + seed + ": " + e) }
     }
 
     /** One bill, with the tax split out of the price exactly as the counter does. */
