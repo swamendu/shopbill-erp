@@ -19,6 +19,10 @@ class LockActivity : BaseActivity() {
             root.addView(Ui.tv(this, profile.name.ifBlank { "ShopBill ERP" }, 22f, Ui.INK, true))
             root.addView(Ui.gap(this, 4f))
             root.addView(Ui.tv(this, "Select your profile to continue", 13f, Ui.MUTED))
+            if (com.shopbill.erp.BuildConfig.DEMO_APP) {
+                root.addView(Ui.gap(this, 6f))
+                root.addView(Ui.tv(this, "Demo PIN for every profile: 0000", 12f, Ui.BRAND, true))
+            }
             root.addView(Ui.gap(this, 18f))
 
             val users = db.users()
@@ -29,7 +33,15 @@ class LockActivity : BaseActivity() {
             for (u in users) {
                 val card = Ui.card(this)
                 card.addView(Ui.tv(this, u.name.ifBlank { "User" }, 16f, Ui.INK, true))
-                card.addView(Ui.tv(this, if (u.role == "OWNER") "Owner" else "Cashier", 12f, Ui.MUTED))
+                val label = when (u.role) {
+                    "OWNER" -> "Owner"
+                    "AREA" -> "Area manager"
+                    "MANAGER" -> "Outlet manager"
+                    "DUTY" -> "Duty manager"
+                    "STOCK" -> "Stock manager"
+                    else -> "Sales user"
+                }
+                card.addView(Ui.tv(this, label + (if (u.brand.isNotBlank()) "  \u00B7  " + u.brand else ""), 12f, Ui.MUTED))
                 card.setOnClickListener { askPin(u.id, u.name, u.role, target) }
                 root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 root.addView(Ui.gap(this, 10f))

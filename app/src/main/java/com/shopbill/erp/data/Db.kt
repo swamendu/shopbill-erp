@@ -417,6 +417,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val cv = ContentValues().apply {
             put("name", u.name); put("role", u.role); put("pinHash", u.pinHash)
             put("salt", u.salt); put("active", if (u.active) 1 else 0)
+            try { put("brand", u.brand) } catch (e: Exception) { }
         }
         if (u.id > 0) writableDatabase.update("users", cv, "id=?", arrayOf(u.id.toString()))
         else writableDatabase.insert("users", null, cv)
@@ -2714,6 +2715,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             useFinance = brandTrade, useKycPhoto = brandTrade
         )
         saveProfile(p)
+        seedCompanyStructure()
         seedExtraOutlets()
         if (type != "mobile") {
             seedSample(type)
@@ -2806,12 +2808,29 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         finishDemoSeed("mobile")
     }
 
+    /** The demo team: one of each role, all on the PIN 0000. */
+    private fun seedDemoUsers() {
+        val team = listOf(
+            Triple("Owner", "OWNER", ""),
+            Triple("Area Manager", "AREA", ""),
+            Triple("Outlet Manager", "MANAGER", ""),
+            Triple("Sales User", "CASHIER", "SAMSUNG"),
+            Triple("Duty Manager", "DUTY", ""),
+            Triple("Stock Manager", "STOCK", ""))
+        for ((name, role, brand) in team) {
+            val salt = java.util.UUID.randomUUID().toString().replace("-", "")
+            saveUser(User(name = name, role = role, salt = salt,
+                pinHash = com.shopbill.erp.util.Sec.hash("0000", salt), brand = brand))
+        }
+    }
+
     /** Loads the first outlet and copies its stock into the outlet tables, so nothing reads as zero. */
     private fun finishDemoSeed(type: String = "") {
         val o = currentOutlet() ?: run { lastSeedError = "no outlet"; return }
         try {
             recordStockCheck(o.id, "demo opening count", "", true, true, "Owner", 0)
         } catch (e: Exception) { lastSeedError = "stock check: " + (e.message ?: e.toString()) }
+        try { seedDemoUsers() } catch (e: Exception) { lastSeedError = "users: " + (e.message ?: "") }
         com.shopbill.erp.ui.Session.outletId = o.id
         com.shopbill.erp.ui.Session.outletName = o.name
         try { stashOutlet() } catch (e: Exception) { lastSeedError = "stash: " + (e.message ?: e.toString()) }
@@ -2989,6 +3008,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     /** Two extra outlets for the demo, so multi-outlet screens are not empty. */
     private fun seedExtraOutlets() {
+        if (gstins().isEmpty()) seedCompanyStructure()
         val regs = gstins()
         val first = regs.firstOrNull() ?: return
         val p = profile()

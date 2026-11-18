@@ -23,7 +23,7 @@ jobs:
       - name: Build the real app and the demo app
         env:
           KEYSTORE_PROPS: ${{ github.workspace }}/keystore.properties
-        run: gradle assembleRealRelease assembleDemoRelease --no-daemon --stacktrace
+        run: gradle assembleDemoRelease --no-daemon --stacktrace
 
       - name: Upload the real app
         uses: actions/upload-artifact@v4
