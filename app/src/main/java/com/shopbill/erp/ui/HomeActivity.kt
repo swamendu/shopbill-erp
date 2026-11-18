@@ -227,6 +227,21 @@ class HomeActivity : BaseActivity() {
         }
     }
 
+    override fun topBarAction(): Pair<String, () -> Unit>? =
+        if (com.shopbill.erp.BuildConfig.DEMO_APP)
+            "EXIT" to {
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Exit demo mode?")
+                    .setMessage("You can pick another trade, or see the app as a different person \u2014 owner, area manager, outlet manager, sales user, duty manager or stock manager.")
+                    .setPositiveButton("Yes, exit demo") { _, _ ->
+                        startActivity(android.content.Intent(this, DemoActivity::class.java))
+                        finish()
+                    }
+                    .setNegativeButton("Stay", null)
+                    .show()
+            }
+        else null
+
     override fun onResume() { super.onResume() }
 
     override fun onBackPressed() {

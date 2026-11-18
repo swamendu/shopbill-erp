@@ -59,9 +59,13 @@ abstract class BaseActivity : AppCompatActivity() {
         }
         setContentView(root)
         content(body)
+        if (com.shopbill.erp.BuildConfig.DEMO_APP) maybeExplain(title)
         builtTheme = Ui.themeName
         builtNight = Ui.night
     }
+
+    /** a screen can ask for one extra word in the top bar, right of the title */
+    protected open fun topBarAction(): Pair<String, () -> Unit>? = null
 
     private fun topBar(title: String, back: Boolean, showLock: Boolean): LinearLayout {
         val bar = LinearLayout(this).apply {
@@ -87,6 +91,26 @@ abstract class BaseActivity : AppCompatActivity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }
         bar.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        topBarAction()?.let { (label, action) ->
+            val a = TextView(this).apply {
+                text = label
+                textSize = 12f
+                setTextColor(Ui.WHITE)
+                setPadding(dp(10f), dp(4f), dp(6f), dp(4f))
+                setOnClickListener { action() }
+            }
+            bar.addView(a)
+        }
+        if (com.shopbill.erp.BuildConfig.DEMO_APP) {
+            val help = TextView(this).apply {
+                text = "?"
+                textSize = 15f
+                setTextColor(Ui.WHITE)
+                setPadding(dp(10f), dp(2f), dp(10f), dp(2f))
+                setOnClickListener { showHelp(title) }
+            }
+            bar.addView(help)
+        }
         if (showLock) {
             val l = TextView(this).apply {
                 text = "LOCK"
@@ -126,6 +150,25 @@ abstract class BaseActivity : AppCompatActivity() {
         val labels = items.map { it.fullName() + "  (" + com.shopbill.erp.util.Money.qty(it.stock) + " " + it.unit + ")" }.toTypedArray()
         AlertDialog.Builder(this).setTitle(title).setItems(labels) { _, which -> onPick(items[which]) }
             .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun helpKey(title: String) = "demohelp_" + title.substringBefore(" \u00B7").trim().replace(" ", "_")
+
+    private fun maybeExplain(title: String) {
+        val text = com.shopbill.erp.util.DemoHelp.forTitle(title) ?: return
+        val prefs = getSharedPreferences("demohelp", MODE_PRIVATE)
+        if (prefs.getBoolean(helpKey(title), false)) return
+        prefs.edit().putBoolean(helpKey(title), true).apply()
+        android.os.Handler(mainLooper).postDelayed({ showHelp(title) }, 350)
+    }
+
+    private fun showHelp(title: String) {
+        val text = com.shopbill.erp.util.DemoHelp.forTitle(title) ?: return
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(text)
+            .setPositiveButton("Got it", null)
+            .show()
     }
 
     protected fun confirm(title: String, msg: String, yes: () -> Unit) {

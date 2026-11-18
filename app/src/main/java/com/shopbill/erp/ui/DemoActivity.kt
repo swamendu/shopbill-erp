@@ -36,11 +36,50 @@ class DemoActivity : BaseActivity() {
             bar.addView(start)
         }) { root ->
             root.addView(Ui.tv(this, "Try ShopBill with sample data. Nothing here is your shop, and no bill can be printed or shared.", 12f, Ui.MUTED))
+            val manual = Ui.btn(this, "How to use this demo", false)
+            manual.setOnClickListener { demoManual() }
+            root.addView(manual, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 12f))
             list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(list)
             render()
         }
+    }
+
+    private fun demoManual() {
+        val text = """
+            WHAT THIS APP IS
+            ShopBill Demo is a practice copy of ShopBill ERP. It is filled with sample shops, sample items and sample bills. Nothing you do here touches a real shop, and no bill can be printed, downloaded or shared.
+
+            HOW TO USE IT
+            1. Pick a trade at the top - mobile, electronics, grocery, chaat, sweet, variety, gift or hardware.
+            2. Pick who you want to see the app as. The app changes completely: a sales user sees seven tiles, an owner sees everything.
+            3. Press Start the demo. It builds a fresh sample shop for that trade and that role.
+            4. A "?" appears at the top of every screen. Tap it any time to read what that screen does.
+            5. EXIT at the top right brings you back here to pick another trade or another role.
+            6. In the main app, the same screens hold your real data.
+
+            WHAT IS SAMPLE DATA
+            - The shop, the outlets, the items, the bills, the customers, the suppliers and the schemes are all invented.
+            - GSTINs start with 21DEMO so they can never be mistaken for real ones.
+            - Bills are view-only on purpose: a practice bill must never be passed off as a real one.
+
+            THE SIX ROLES
+            Owner - the whole company, all outlets, margin, claims, users and settings.
+            Area manager - four or five outlets and their exceptions, nothing outside that.
+            Outlet manager - one outlet: billing, stock, returns, finishing other people's bills.
+            Sales user - bills and adds stock. Cannot cancel a bill, approve a discount or see reports.
+            Duty manager - manager cover when the manager is away. Every action is marked in the activity log.
+            Stock manager - raises audits, counts stock, countersigns shortages. Cannot approve discounts.
+
+            WHEN YOU ARE DONE
+            Press EXIT and try another trade, or install ShopBill ERP and set up your real shop.
+        """.trimIndent()
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("How to use this demo")
+            .setMessage(text)
+            .setPositiveButton("Got it", null)
+            .show()
     }
 
     private fun render() {
