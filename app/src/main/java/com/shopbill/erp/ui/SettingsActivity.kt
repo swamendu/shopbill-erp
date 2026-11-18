@@ -102,6 +102,17 @@ class SettingsActivity : BaseActivity() {
         useFin = p.useFinance; useKyc = p.useKycPhoto; cumChallan = p.invoiceCumChallan
 
         screen("Settings", back = true) { root ->
+            if (com.shopbill.erp.BuildConfig.DEMO_APP) {
+                root.addView(Ui.tv(this, "Demo", 15f, Ui.INK, true))
+                root.addView(Ui.tv(this, "Change the trade, or see the app as a different person.", 12f, Ui.MUTED))
+                val change = Ui.btn(this, "Change trade or role", true)
+                change.setOnClickListener {
+                    startActivity(android.content.Intent(this, DemoActivity::class.java))
+                    finish()
+                }
+                root.addView(change, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                root.addView(Ui.gap(this, 14f))
+            }
             if (!com.shopbill.erp.BuildConfig.DEMO_APP && (p.demoMode || p.name == "Demo Mobile Shop")) {
                 root.addView(Ui.tv(this, "Demo mode", 15f, Ui.DANGER, true))
                 root.addView(Ui.tv(this, "You are exploring sample data. Nothing here is your shop.", 12f, Ui.MUTED))

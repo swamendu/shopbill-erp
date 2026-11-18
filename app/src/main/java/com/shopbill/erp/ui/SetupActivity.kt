@@ -117,9 +117,8 @@ class SetupActivity : BaseActivity() {
             "Chaat & food counter", "Sweet shop", "Variety / general store",
             "Gift & fancy shop", "Hardware")
         val keys = arrayOf("mobile", "electronics", "grocery", "chaat", "sweet", "variety", "gift", "hardware")
-        AlertDialog.Builder(this).setTitle("Which trade should the demo show?").setItems(names) { _, which ->
-            demoRoleChooser(keys[which])
-        }.setNegativeButton("Cancel", null).show()
+        startActivity(android.content.Intent(this, DemoActivity::class.java))
+        finish()
     }
 
     private fun demoRoleChooser(trade: String) {

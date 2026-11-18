@@ -146,6 +146,7 @@ class HomeActivity : BaseActivity() {
 
             val groups: List<Pair<String, List<Triple<String, String, () -> java.lang.Class<*>>>>> = listOf(
                 "Every day" to listOf(
+                    Triple("Change demo", "Trade or role") { DemoActivity::class.java },
                     Triple("New bill", "Billing & invoice") { BillingActivity::class.java },
                     Triple("Items", "Products & rates") { ItemsActivity::class.java },
                     Triple("Stock", "Purchases & levels") { StockActivity::class.java },
@@ -184,7 +185,9 @@ class HomeActivity : BaseActivity() {
                 else -> groups.filter { cashierGroups.contains(it.first) }
                     .map { g -> g.first to g.second.filter { it.first in listOf("New bill", "Items", "Stock", "Invoices", "Stock audit", "Unfinished bills") } }
             }
-            for ((title, tiles) in visible) {
+            val shown = if (com.shopbill.erp.BuildConfig.DEMO_APP) visible
+                else visible.map { g -> g.first to g.second.filter { it.first != "Change demo" } }
+            for ((title, tiles) in shown) {
                 if (tiles.isEmpty()) continue
                 root.addView(Ui.tv(this, title, 13f, Ui.MUTED, true))
                 root.addView(Ui.gap(this, 6f))
@@ -224,7 +227,29 @@ class HomeActivity : BaseActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); }
+    override fun onResume() { super.onResume() }
+
+    override fun onBackPressed() {
+        val isDemo = com.shopbill.erp.BuildConfig.DEMO_APP || db.profile().demoMode
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (isDemo) "Exit ShopBill Demo?" else "Close ShopBill?")
+            .setMessage(if (isDemo)
+                "Your demo data is saved on this phone, so you can come back to it. Nothing is sent anywhere."
+            else
+                "Your data stays on this phone. Closing the app does not delete anything.")
+            .setPositiveButton("Yes, exit") { _, _ -> backupThenExit() }
+            .setNegativeButton("No", null)
+            .show()
+    }
+
+    private fun backupThenExit() {
+        Ui.toast(this, "Backing up before exiting \u2026")
+        try {
+            val f = java.io.File(filesDir, "exit-backup.json")
+            f.writeText(db.exportJson())
+        } catch (e: Exception) { }
+        android.os.Handler(mainLooper).postDelayed({ finishAffinity() }, 700)
+    }
 
     private fun switchOutlet() {
         val list = db.outlets()
