@@ -1,0 +1,109 @@
+
+Welcome to Gradle 8.7!
+
+Here are the highlights of this release:
+ - Compiling and testing with Java 22
+ - Cacheable Groovy script compilation
+ - New methods in lazy collection properties
+
+For more details see https://docs.gradle.org/8.7/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.7/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDemoReleaseBuild UP-TO-DATE
+> Task :app:mergeDemoReleaseJniLibFolders
+> Task :app:mergeDemoReleaseNativeLibs NO-SOURCE
+> Task :app:stripDemoReleaseDebugSymbols NO-SOURCE
+> Task :app:extractDemoReleaseNativeSymbolTables NO-SOURCE
+> Task :app:mergeDemoReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkDemoReleaseDuplicateClasses
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:generateDemoReleaseBuildConfig
+> Task :app:checkDemoReleaseAarMetadata
+> Task :app:generateDemoReleaseResValues
+> Task :app:mapDemoReleaseSourceSetPaths
+> Task :app:generateDemoReleaseResources
+> Task :app:mergeDemoReleaseResources
+> Task :app:packageDemoReleaseResources
+> Task :app:parseDemoReleaseLocalResources
+> Task :app:createDemoReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksDemoRelease
+> Task :app:processDemoReleaseMainManifest
+> Task :app:processDemoReleaseManifest
+> Task :app:processDemoReleaseManifestForPackage
+> Task :app:processDemoReleaseResources
+> Task :app:compileDemoReleaseKotlin
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/data/Db.kt:2191:30 Variable 'exists' initializer is redundant
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/pdf/ChallanPdf.kt:35:59 Parameter 'widthMm' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/pdf/InvoicePdf.kt:81:22 Parameter 'ctx' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/pdf/InvoicePdf.kt:119:17 Variable 'tb' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/pdf/InvoicePdf.kt:147:99 Parameter 'pageNo' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/pdf/InvoicePdf.kt:232:84 Parameter 'h' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/Base.kt:158:13 Variable 'text' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/BillingActivity.kt:17:45 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/BillingActivity.kt:377:15 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/BillingActivity.kt:377:63 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/BillingActivity.kt:382:19 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/BillingActivity.kt:382:36 'parseActivityResult(Int, Int, Intent!): IntentResult!' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/BillingActivity.kt:851:28 Variable 'gross' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/BillingActivity.kt:921:13 Variable 'needsCode' is assigned but never accessed
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/BillingActivity.kt:928:31 The value 'true' assigned to 'var needsCode: Boolean defined in com.shopbill.erp.ui.BillingActivity.saveInvoice' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ChallansActivity.kt:110:52 Name shadowed: it
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/InvoicesActivity.kt:108:40 Parameter 'number' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ItemEditActivity.kt:8:45 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ItemEditActivity.kt:70:23 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ItemEditActivity.kt:101:46 Elvis operator (?:) always returns the left operand of non-nullable type String
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ItemEditActivity.kt:159:21 Variable 'newId' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ItemEditActivity.kt:170:19 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ItemEditActivity.kt:170:36 'parseActivityResult(Int, Int, Intent!): IntentResult!' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ItemsActivity.kt:60:13 Variable 'brand' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/MarginActivity.kt:53:13 Variable 'brand' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ReturnsActivity.kt:61:40 Parameter 'current' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/SettingsActivity.kt:249:17 Variable 'modes' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/SetupActivity.kt:116:13 Variable 'names' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/SetupActivity.kt:119:13 Variable 'keys' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/StockActivity.kt:40:84 Name shadowed: it
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/StockActivity.kt:48:74 Name shadowed: it
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/StockCheckActivity.kt:24:54 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/StockCheckActivity.kt:24:71 'parseActivityResult(Int, Int, Intent!): IntentResult!' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/StockCheckActivity.kt:72:74 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/StockCheckActivity.kt:73:93 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/TransfersActivity.kt:169:47 Name shadowed: it
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/TransfersActivity.kt:221:63 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/TransfersActivity.kt:222:82 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/TransfersActivity.kt:228:56 'IntentIntegrator' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/TransfersActivity.kt:228:73 'parseActivityResult(Int, Int, Intent!): IntentResult!' is deprecated. Deprecated in Java
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/util/Sync.kt:30:21 Variable 'applied' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/util/Sync.kt:62:23 Variable 'msg' initializer is redundant
+
+> Task :app:javaPreCompileDemoRelease
+> Task :app:compileDemoReleaseJavaWithJavac
+> Task :app:mergeDemoReleaseArtProfile
+> Task :app:expandDemoReleaseArtProfileWildcards
+> Task :app:extractProguardFiles
+> Task :app:mergeDemoReleaseGeneratedProguardFiles
+> Task :app:processDemoReleaseJavaRes
+> Task :app:mergeDemoReleaseJavaResource
+> Task :app:mergeDemoReleaseStartupProfile
+> Task :app:minifyDemoReleaseWithR8
+> Task :app:compileDemoReleaseArtProfile
+> Task :app:mergeDemoReleaseShaders
+> Task :app:compileDemoReleaseShaders NO-SOURCE
+> Task :app:generateDemoReleaseAssets UP-TO-DATE
+> Task :app:mergeDemoReleaseAssets
+> Task :app:compressDemoReleaseAssets
+> Task :app:extractDemoReleaseVersionControlInfo
+> Task :app:optimizeDemoReleaseResources
+> Task :app:collectDemoReleaseDependencies
+> Task :app:sdkDemoReleaseDependencyData
+> Task :app:validateSigningDemoRelease
+> Task :app:writeDemoReleaseAppMetadata
+> Task :app:writeDemoReleaseSigningConfigVersions
+> Task :app:packageDemoRelease
+> Task :app:createDemoReleaseApkListingFileRedirect
+> Task :app:assembleDemoRelease
+
+BUILD SUCCESSFUL in 3m 39s
+42 actionable tasks: 42 executed
