@@ -75,6 +75,29 @@ jobs:
             adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.SettingsActivity >> builds/emulator.log 2>&1 || true
             sleep 4
             adb exec-out screencap -p > builds/screenshots/03-settings.png
+            # ---- load test: 100,000 invoices straight into the database
+            DB=/data/data/com.shopbill.erp/databases/shopbill.db
+            adb push tools/loadtest.sql /data/local/tmp/loadtest.sql >> builds/emulator.log 2>&1
+            T0=$(date +%s%N)
+            adb shell "sqlite3 $DB < /data/local/tmp/loadtest.sql" >> builds/loadtest.log 2>&1 || echo "sqlite3 not available" >> builds/loadtest.log
+            T1=$(date +%s%N)
+            echo "insert 100k rows: $(( (T1-T0)/1000000 )) ms" >> builds/loadtest.log
+            T0=$(date +%s%N)
+            adb shell "sqlite3 $DB 'SELECT COUNT(*) FROM invoices'" >> builds/loadtest.log 2>&1
+            T1=$(date +%s%N)
+            echo "count: $(( (T1-T0)/1000000 )) ms" >> builds/loadtest.log
+            T0=$(date +%s%N)
+            adb shell "sqlite3 $DB 'SELECT COUNT(*) FROM invoices WHERE ts BETWEEN 0 AND 99999999999999'" >> builds/loadtest.log 2>&1
+            T1=$(date +%s%N)
+            echo "date range scan: $(( (T1-T0)/1000000 )) ms" >> builds/loadtest.log
+            adb shell "sqlite3 $DB 'EXPLAIN QUERY PLAN SELECT * FROM invoices WHERE ts BETWEEN 1 AND 2'" >> builds/loadtest.log 2>&1
+            T0=$(date +%s%N)
+            adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.InvoicesActivity >> builds/emulator.log 2>&1 || true
+            sleep 8
+            T1=$(date +%s%N)
+            adb exec-out screencap -p > builds/screenshots/04-invoices-100k.png
+            echo "invoices screen open: $(( (T1-T0)/1000000 )) ms" >> builds/loadtest.log
+            adb shell dumpsys meminfo com.shopbill.erp >> builds/loadtest.log 2>&1 || true
             adb logcat -d > builds/logcat.txt 2>&1
             if grep -q "FATAL EXCEPTION" builds/logcat.txt; then
               echo "The app crashed on launch" > builds/CRASH.txt
