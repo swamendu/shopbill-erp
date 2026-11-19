@@ -11,30 +11,30 @@ For more details see https://docs.gradle.org/8.7/release-notes.html
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.7/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 > Task :app:preBuild UP-TO-DATE
-> Task :app:preDemoReleaseBuild UP-TO-DATE
-> Task :app:mergeDemoReleaseJniLibFolders
-> Task :app:mergeDemoReleaseNativeLibs NO-SOURCE
-> Task :app:stripDemoReleaseDebugSymbols NO-SOURCE
-> Task :app:extractDemoReleaseNativeSymbolTables NO-SOURCE
-> Task :app:mergeDemoReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:preRealReleaseBuild UP-TO-DATE
+> Task :app:mergeRealReleaseJniLibFolders
+> Task :app:mergeRealReleaseNativeLibs NO-SOURCE
+> Task :app:stripRealReleaseDebugSymbols NO-SOURCE
+> Task :app:extractRealReleaseNativeSymbolTables NO-SOURCE
+> Task :app:mergeRealReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:buildKotlinToolingMetadata
-> Task :app:checkDemoReleaseDuplicateClasses
+> Task :app:checkRealReleaseDuplicateClasses
 > Task :app:checkKotlinGradlePluginConfigurationErrors
-> Task :app:generateDemoReleaseBuildConfig
-> Task :app:checkDemoReleaseAarMetadata
-> Task :app:generateDemoReleaseResValues
-> Task :app:mapDemoReleaseSourceSetPaths
-> Task :app:generateDemoReleaseResources
-> Task :app:mergeDemoReleaseResources
-> Task :app:packageDemoReleaseResources
-> Task :app:parseDemoReleaseLocalResources
-> Task :app:createDemoReleaseCompatibleScreenManifests
-> Task :app:extractDeepLinksDemoRelease
-> Task :app:processDemoReleaseMainManifest
-> Task :app:processDemoReleaseManifest
-> Task :app:processDemoReleaseManifestForPackage
-> Task :app:processDemoReleaseResources
-> Task :app:compileDemoReleaseKotlin
+> Task :app:generateRealReleaseBuildConfig
+> Task :app:checkRealReleaseAarMetadata
+> Task :app:generateRealReleaseResValues
+> Task :app:mapRealReleaseSourceSetPaths
+> Task :app:generateRealReleaseResources
+> Task :app:mergeRealReleaseResources
+> Task :app:packageRealReleaseResources
+> Task :app:parseRealReleaseLocalResources
+> Task :app:createRealReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRealRelease
+> Task :app:processRealReleaseMainManifest
+> Task :app:processRealReleaseManifest
+> Task :app:processRealReleaseManifestForPackage
+> Task :app:processRealReleaseResources
+> Task :app:compileRealReleaseKotlin
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/data/Db.kt:2191:30 Variable 'exists' initializer is redundant
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/pdf/ChallanPdf.kt:35:59 Parameter 'widthMm' is never used
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/pdf/InvoicePdf.kt:81:22 Parameter 'ctx' is never used
@@ -78,32 +78,32 @@ w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shop
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/util/Sync.kt:30:21 Variable 'applied' is never used
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/util/Sync.kt:62:23 Variable 'msg' initializer is redundant
 
-> Task :app:javaPreCompileDemoRelease
-> Task :app:compileDemoReleaseJavaWithJavac
-> Task :app:mergeDemoReleaseArtProfile
-> Task :app:expandDemoReleaseArtProfileWildcards
+> Task :app:javaPreCompileRealRelease
+> Task :app:compileRealReleaseJavaWithJavac
+> Task :app:mergeRealReleaseArtProfile
+> Task :app:expandRealReleaseArtProfileWildcards
 > Task :app:extractProguardFiles
-> Task :app:mergeDemoReleaseGeneratedProguardFiles
-> Task :app:processDemoReleaseJavaRes
-> Task :app:mergeDemoReleaseJavaResource
-> Task :app:mergeDemoReleaseStartupProfile
-> Task :app:minifyDemoReleaseWithR8
-> Task :app:compileDemoReleaseArtProfile
-> Task :app:mergeDemoReleaseShaders
-> Task :app:compileDemoReleaseShaders NO-SOURCE
-> Task :app:generateDemoReleaseAssets UP-TO-DATE
-> Task :app:mergeDemoReleaseAssets
-> Task :app:compressDemoReleaseAssets
-> Task :app:extractDemoReleaseVersionControlInfo
-> Task :app:optimizeDemoReleaseResources
-> Task :app:collectDemoReleaseDependencies
-> Task :app:sdkDemoReleaseDependencyData
-> Task :app:validateSigningDemoRelease
-> Task :app:writeDemoReleaseAppMetadata
-> Task :app:writeDemoReleaseSigningConfigVersions
-> Task :app:packageDemoRelease
-> Task :app:createDemoReleaseApkListingFileRedirect
-> Task :app:assembleDemoRelease
+> Task :app:mergeRealReleaseGeneratedProguardFiles
+> Task :app:processRealReleaseJavaRes
+> Task :app:mergeRealReleaseJavaResource
+> Task :app:mergeRealReleaseStartupProfile
+> Task :app:minifyRealReleaseWithR8
+> Task :app:compileRealReleaseArtProfile
+> Task :app:mergeRealReleaseShaders
+> Task :app:compileRealReleaseShaders NO-SOURCE
+> Task :app:generateRealReleaseAssets UP-TO-DATE
+> Task :app:mergeRealReleaseAssets
+> Task :app:compressRealReleaseAssets
+> Task :app:extractRealReleaseVersionControlInfo
+> Task :app:optimizeRealReleaseResources
+> Task :app:collectRealReleaseDependencies
+> Task :app:sdkRealReleaseDependencyData
+> Task :app:validateSigningRealRelease
+> Task :app:writeRealReleaseAppMetadata
+> Task :app:writeRealReleaseSigningConfigVersions
+> Task :app:packageRealRelease
+> Task :app:createRealReleaseApkListingFileRedirect
+> Task :app:assembleRealRelease
 
-BUILD SUCCESSFUL in 3m 39s
+BUILD SUCCESSFUL in 4m 9s
 42 actionable tasks: 42 executed

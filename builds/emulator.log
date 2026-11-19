@@ -15,3 +15,20 @@ data="com.shopbill.erp.demo"
 data="android.intent.category.LAUNCHER"
 Events injected: 1
 ## Network stats: elapsed time=120ms (0ms mobile, 0ms wifi, 120ms not connected)
+Performing Streamed Install
+Success
+  bash arg: -p
+  bash arg: com.shopbill.erp
+  bash arg: -c
+  bash arg: android.intent.category.LAUNCHER
+  bash arg: 1
+args: [-p, com.shopbill.erp, -c, android.intent.category.LAUNCHER, 1]
+ arg: "-p"
+ arg: "com.shopbill.erp"
+ arg: "-c"
+ arg: "android.intent.category.LAUNCHER"
+ arg: "1"
+data="com.shopbill.erp"
+data="android.intent.category.LAUNCHER"
+Events injected: 1
+## Network stats: elapsed time=23ms (0ms mobile, 0ms wifi, 23ms not connected)
