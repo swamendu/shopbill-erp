@@ -153,7 +153,11 @@ class SetupActivity : BaseActivity() {
         demo.setOnClickListener { demoChooser() }
         if (!com.shopbill.erp.BuildConfig.DEMO_APP) demo.visibility = android.view.View.GONE
         body.addView(demo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        body.addView(Ui.tv(this, "The demo has sample items, customers, bills, a finance sale and a DOA return. You can clear it any time from Settings.", 11f, Ui.MUTED))
+        if (com.shopbill.erp.BuildConfig.DEMO_APP) {
+            body.addView(Ui.tv(this, "The demo has sample items, customers, bills, a finance sale and a DOA return. You can clear it any time from Settings.", 11f, Ui.MUTED))
+        } else {
+            body.addView(Ui.tv(this, "You can change any of this later from Settings.", 11f, Ui.MUTED))
+        }
         body.addView(Ui.gap(this, 12f))
         val search = Ui.et(this, "Search shop type")
         search.setText(typeQuery)
