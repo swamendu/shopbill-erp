@@ -18,7 +18,7 @@ class HelpActivity : BaseActivity() {
                 "Unfinished bills" to "Bills that still need details. Anyone with authority can finish them.",
                 "Reports" to "Your sales, profit and GST for any period.",
                 "Khata" to "Customers who owe you money, and payments they make.",
-                "Challans" to "Goods going out without a sale \\u2014 to another outlet, or back to the company.",
+                "Challans" to "Goods going out without a sale \u2014 to another outlet, or back to the company.",
                 "Transfers" to "Move stock between your outlets. You get a code, the other outlet types it.",
                 "Schemes" to "Company offers: how much discount the company pays and how much you pay.",
                 "Margin" to "How much money you actually kept after discounts.",
@@ -33,7 +33,7 @@ class HelpActivity : BaseActivity() {
             }
             val c = Ui.card(this)
             c.addView(Ui.tv(this, "If something goes wrong", 14f, Ui.INK, true))
-            c.addView(Ui.tv(this, "Your data is safe on this phone. Take a backup from Settings every week. If the app is slow, use Refresh app in Settings \\u2014 it does not delete anything.", 12f, Ui.MUTED))
+            c.addView(Ui.tv(this, "Your data is safe on this phone. Take a backup from Settings every week. If the app is slow, use Refresh app in Settings \u2014 it does not delete anything.", 12f, Ui.MUTED))
             root.addView(c)
         }
     }

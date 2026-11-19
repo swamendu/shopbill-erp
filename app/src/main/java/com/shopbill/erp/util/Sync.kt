@@ -33,7 +33,7 @@ object Sync {
                 db.applyPool(pulled.toString())
                 val appliedDown = db.incoming(pulled.toString())
                 db.setLastSync(System.currentTimeMillis())
-                "Synced \\u2014 sent, received $appliedDown change(s)"
+                "Synced \u2014 sent, received $appliedDown change(s)"
             } catch (e: Exception) {
                 "Sync failed: " + (e.message ?: "no connection")
             }

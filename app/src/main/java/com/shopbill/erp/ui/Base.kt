@@ -155,15 +155,25 @@ abstract class BaseActivity : AppCompatActivity() {
     private fun helpKey(title: String) = "demohelp_" + title.substringBefore(" \u00B7").trim().replace(" ", "_")
 
     private fun maybeExplain(title: String) {
-        val text = com.shopbill.erp.util.DemoHelp.forTitle(title) ?: return
+        val text = helpText(title) ?: return
         val prefs = getSharedPreferences("demohelp", MODE_PRIVATE)
         if (prefs.getBoolean(helpKey(title), false)) return
         prefs.edit().putBoolean(helpKey(title), true).apply()
         android.os.Handler(mainLooper).postDelayed({ showHelp(title) }, 350)
     }
 
+    private fun helpText(title: String): String? {
+        val clean = title.substringBefore(" \u00B7").trim()
+        if (clean == "New bill") {
+            val p = db.profile()
+            val serials = try { db.items("", 0, false, 500).any { it.trackSerial } } catch (e: Exception) { false }
+            return com.shopbill.erp.util.DemoHelp.newBillText(p.useFinance, serials)
+        }
+        return com.shopbill.erp.util.DemoHelp.forTitle(title)
+    }
+
     private fun showHelp(title: String) {
-        val text = com.shopbill.erp.util.DemoHelp.forTitle(title) ?: return
+        val text = helpText(title) ?: return
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage(text)

@@ -40,11 +40,11 @@ class StockCheckActivity : BaseActivity() {
         val days = if (last > 0) ((System.currentTimeMillis() - last) / (24 * 3600 * 1000)).toInt() else -1
         screen("Opening stock audit", back = true) { root ->
             val head = Ui.card(this)
-            head.addView(Ui.tv(this, (outlet?.name ?: "This outlet") + (if (brand.isNotBlank()) "  \\u00B7  " + brand else ""), 14f, Ui.INK, true))
+            head.addView(Ui.tv(this, (outlet?.name ?: "This outlet") + (if (brand.isNotBlank()) "  \u00B7  " + brand else ""), 14f, Ui.INK, true))
             head.addView(Ui.tv(this, if (days < 0) "Never audited at this outlet."
                 else "Last audit " + (if (days == 0) "today" else days.toString() + " day(s) ago") + ". Needed every 7 days.", 12f, Ui.MUTED))
             if (db.firstCheckHere(outlet?.id ?: 0L, Session.user)) {
-                head.addView(Ui.tv(this, "This is your first count here, so it becomes your baseline \\u2014 anything already missing is not put on you.", 11f, Ui.BRAND))
+                head.addView(Ui.tv(this, "This is your first count here, so it becomes your baseline \u2014 anything already missing is not put on you.", 11f, Ui.BRAND))
             }
             root.addView(head)
             root.addView(Ui.gap(this, 10f))
@@ -57,14 +57,14 @@ class StockCheckActivity : BaseActivity() {
             val plainItems = items.filter { !it.trackSerial }
 
             if (serialItems.isNotEmpty()) {
-                root.addView(Ui.tv(this, "Phones \\u2014 scan every IMEI on the shelf", 13f, Ui.INK, true))
+                root.addView(Ui.tv(this, "Phones \u2014 scan every IMEI on the shelf", 13f, Ui.INK, true))
                 root.addView(Ui.tv(this, "Any handset not scanned counts as missing, and the audit stays incomplete until a manager countersigns.", 11f, Ui.MUTED))
                 root.addView(Ui.gap(this, 6f))
                 for (item in serialItems) {
                     val c = Ui.card(this)
                     c.addView(Ui.tv(this, item.fullName(), 13f, Ui.INK, true))
                     val have = scanned[item.id]?.size ?: 0
-                    c.addView(Ui.tv(this, "Book: " + Money.qty(item.stock) + "  \\u00B7  scanned " + have, 11f,
+                    c.addView(Ui.tv(this, "Book: " + Money.qty(item.stock) + "  \u00B7  scanned " + have, 11f,
                         if (have >= item.stock.toInt()) Ui.BRAND else Ui.DANGER))
                     val scan = Ui.btn(this, "Scan an IMEI", false)
                     scan.setOnClickListener {
@@ -93,7 +93,7 @@ class StockCheckActivity : BaseActivity() {
             }
 
             if (plainItems.isNotEmpty()) {
-                root.addView(Ui.tv(this, "Other items \\u2014 count and type the number", 13f, Ui.INK, true))
+                root.addView(Ui.tv(this, "Other items \u2014 count and type the number", 13f, Ui.INK, true))
                 for (item in plainItems) {
                     val c = Ui.card(this)
                     c.addView(Ui.tv(this, item.fullName(), 13f, Ui.INK, true))
@@ -166,7 +166,7 @@ class StockCheckActivity : BaseActivity() {
         val users = db.users().filter { it.role != "CASHIER" }
         if (users.isEmpty()) { Ui.toast(this, "No manager account exists to countersign"); return }
         val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
-        v.addView(Ui.tv(this, "Missing stock is not blamed on you \\u2014 it is recorded against the outlet on today's date, so the CCTV can be checked.", 11f, Ui.MUTED))
+        v.addView(Ui.tv(this, "Missing stock is not blamed on you \u2014 it is recorded against the outlet on today's date, so the CCTV can be checked.", 11f, Ui.MUTED))
         val sp = Ui.spinner(this, users.map { it.name })
         v.addView(sp)
         val pin = Ui.field(this, v, "Manager PIN", "", numeric = true)

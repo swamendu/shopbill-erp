@@ -4,7 +4,7 @@ package com.shopbill.erp.util
 object DemoHelp {
 
     val text = mapOf(
-        "New bill" to "This is the counter. Pick or scan an item, take the money in the Cash, UPI, Card, Credit or Finance boxes, and save. In the demo the bill is saved but cannot be printed or shared.\n\nTick Express bill when the counter is busy: it saves with just the name, phone and IMEI, and you finish the details later from Unfinished bills.",
+        "New bill" to "",
         "Items" to "Your products. Add a phone once, paste its IMEIs, and the app knows exactly which handsets you hold. Prices live here: MRP is the legal ceiling, MOP is what the company wants you to sell at, landing price is what the stock cost you.",
         "Stock" to "Goods coming in. When a supplier delivers, record it here and your stock goes up. Suppliers are saved, so next time the GSTIN fills itself in.",
         "Reports" to "Sales, profit and GST for any period. If your shop is registered as composition, the financial-year ceiling appears at the top.",
@@ -25,6 +25,17 @@ object DemoHelp {
         "Help" to "This guide.",
         "How to use" to "One line on every part of the app, written plainly."
     )
+
+    /** The counter help, worded for what this shop actually sells. */
+    fun newBillText(hasFinance: Boolean, hasSerials: Boolean): String {
+        val money = if (hasFinance) "Cash, UPI, Card, Credit or Finance" else "Cash, UPI, Card or Credit"
+        val express = if (hasSerials)
+            "Tick Express bill when the counter is busy: it saves with just the name, phone and IMEI, and you finish the details later from Unfinished bills."
+        else
+            "Tick Express bill when the counter is busy: it saves with just the name and phone, and you finish the details later from Unfinished bills."
+        return "This is the counter. Pick or scan an item, take the money in the " + money +
+            " boxes, and save. In the demo the bill is saved but cannot be printed or shared.\n\n" + express
+    }
 
     fun forTitle(title: String): String? {
         val clean = title.substringBefore(" \u00B7").trim()

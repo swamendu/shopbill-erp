@@ -101,7 +101,7 @@ class TransfersActivity : BaseActivity() {
         v.addView(Ui.tv(this, "In stock here: " + Money.qty(item.stock) + " " + item.unit, 11f, Ui.MUTED))
         val qty = Ui.field(this, v, "How many?", "1", decimal = true)
         val serial = Ui.field(this, v, "Serial / IMEI (optional)", "")
-        val carrier = Ui.field(this, v, "Carried by (optional \\u2014 who is taking it)", "")
+        val carrier = Ui.field(this, v, "Carried by (optional \u2014 who is taking it)", "")
         AlertDialog.Builder(this).setTitle(item.fullName()).setView(v)
             .setPositiveButton("Create transfer") { _, _ ->
                 val q = Ui.num(qty.text.toString())
