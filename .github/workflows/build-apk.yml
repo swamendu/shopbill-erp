@@ -3,7 +3,12 @@ name: Build APKs
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'builds/**'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -20,16 +25,16 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build the real app and the demo app
+      - name: Build the demo app
         env:
           KEYSTORE_PROPS: ${{ github.workspace }}/keystore.properties
         run: gradle assembleDemoRelease --no-daemon --stacktrace
 
-      - name: Upload the real app
+      - name: Upload the demo app
         uses: actions/upload-artifact@v4
         with:
-          name: ShopBill-ERP
-          path: app/build/outputs/apk/real/release/*.apk
+          name: ShopBill-Demo
+          path: app/build/outputs/apk/demo/release/*.apk
 
       - name: Upload the mapping file
         if: always()
@@ -39,8 +44,13 @@ jobs:
           path: app/build/outputs/mapping/demoRelease/mapping.txt
           if-no-files-found: ignore
 
-      - name: Upload the demo app
-        uses: actions/upload-artifact@v4
-        with:
-          name: ShopBill-Demo
-          path: app/build/outputs/apk/demo/release/*.apk
+      - name: Publish the APK back into the repository
+        if: success()
+        run: |
+          mkdir -p builds
+          cp app/build/outputs/apk/demo/release/*.apk builds/ShopBill-Demo-latest.apk
+          git config user.name "build-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add builds/
+          git commit -m "build: demo apk $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
+          git push
