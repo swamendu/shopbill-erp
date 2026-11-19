@@ -105,5 +105,5 @@ w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shop
 > Task :app:createRealReleaseApkListingFileRedirect
 > Task :app:assembleRealRelease
 
-BUILD SUCCESSFUL in 4m 9s
+BUILD SUCCESSFUL in 4m 3s
 42 actionable tasks: 42 executed
