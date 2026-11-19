@@ -191,31 +191,49 @@ class SettingsActivity : BaseActivity() {
             }
 
             // ---- online sync
-            root.addView(Ui.tv(this, "Online sync", 15f, Ui.INK, true))
-            root.addView(Ui.tv(this, "Optional. Point this at your own ShopBill server to keep every outlet in step. Leave it empty and the app stays completely offline.", 12f, Ui.MUTED))
-            root.addView(Ui.gap(this, 6f))
-            val urlField = Ui.field(this, root, "Server address (e.g. https://sync.yourshop.in)", p.syncUrl)
-            val tokenField = Ui.field(this, root, "Device token (from the server)", p.syncToken)
-            val saveSync = Ui.btn(this, "Save sync settings", false)
-            saveSync.setOnClickListener {
-                val np = db.profile().copy(syncUrl = urlField.text.toString().trim(),
-                    syncToken = tokenField.text.toString().trim())
-                db.saveProfile(np)
-                Ui.toast(this, "Saved")
+            // ---- advanced: server sync, hidden unless the owner asks for it
+            root.addView(Ui.tv(this, "Advanced", 15f, Ui.INK, true))
+            val adv = getSharedPreferences("advanced", MODE_PRIVATE)
+            val showSync = adv.getBoolean("showSync", false) || p.syncUrl.isNotBlank()
+            val cbSync = android.widget.CheckBox(this).apply {
+                text = "Run several outlets? Turn on server sync"
+                isChecked = showSync
+                setOnCheckedChangeListener { _, v ->
+                    adv.edit().putBoolean("showSync", v).apply()
+                    recreate()
+                }
             }
-            root.addView(saveSync, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            val enrol = Ui.btn(this, "Enrol this device (one-time code)", false)
-            enrol.setOnClickListener { enrolFlow(urlField) }
-            root.addView(enrol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            val now = Ui.btn(this, "Sync now", false)
-            now.setOnClickListener {
-                Ui.toast(this, "Syncing...")
-                com.shopbill.erp.util.Sync.run(this, db) { msg -> Ui.toast(this, msg); recreate() }
+            root.addView(cbSync)
+            if (showSync) {
+                root.addView(Ui.gap(this, 6f))
+                root.addView(Ui.tv(this, "Optional. Point this at your own ShopBill server to keep every outlet in step. Leave it empty and the app stays completely offline.", 12f, Ui.MUTED))
+                root.addView(Ui.gap(this, 6f))
+                val urlField = Ui.field(this, root, "Server address (e.g. https://sync.yourshop.in)", p.syncUrl)
+                val tokenField = Ui.field(this, root, "Device token (from the server)", p.syncToken)
+                val saveSync = Ui.btn(this, "Save sync settings", false)
+                saveSync.setOnClickListener {
+                    val np = db.profile().copy(syncUrl = urlField.text.toString().trim(),
+                        syncToken = tokenField.text.toString().trim())
+                    db.saveProfile(np)
+                    Ui.toast(this, "Saved")
+                }
+                root.addView(saveSync, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                root.addView(Ui.gap(this, 8f))
+                val enrol = Ui.btn(this, "Enrol this device (one-time code)", false)
+                enrol.setOnClickListener { enrolFlow(urlField) }
+                root.addView(enrol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                root.addView(Ui.gap(this, 8f))
+                val now = Ui.btn(this, "Sync now", false)
+                now.setOnClickListener {
+                    Ui.toast(this, "Syncing...")
+                    com.shopbill.erp.util.Sync.run(this, db) { msg -> Ui.toast(this, msg); recreate() }
+                }
+                root.addView(now, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                root.addView(Ui.gap(this, 6f))
+                root.addView(Ui.tv(this, if (p.lastSyncAt > 0)
+                    "Last synced " + java.text.SimpleDateFormat("dd-MMM-yy HH:mm", java.util.Locale.US).format(java.util.Date(p.lastSyncAt))
+                else "Never synced", 11f, Ui.MUTED))
             }
-            root.addView(now, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            root.addView(Ui.tv(this, if (p.lastSyncAt > 0)
-                "Last synced " + java.text.SimpleDateFormat("dd-MMM-yy HH:mm", java.util.Locale.US).format(java.util.Date(p.lastSyncAt))
-            else "Never synced", 11f, Ui.MUTED))
             root.addView(Ui.gap(this, 16f))
 
             // ---- shop profile
