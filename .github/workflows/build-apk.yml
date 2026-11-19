@@ -28,7 +28,57 @@ jobs:
       - name: Build the demo app
         env:
           KEYSTORE_PROPS: ${{ github.workspace }}/keystore.properties
-        run: gradle assembleDemoRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          mkdir -p logs
+          gradle assembleDemoRelease --no-daemon --stacktrace 2>&1 | tee logs/build-output.txt
+
+      - name: Publish the build error when it fails
+        if: failure()
+        run: |
+          mkdir -p logs
+          tail -n 400 logs/build-output.txt > logs/last-build-error.txt || true
+          git config user.name "build-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add logs/
+          git commit -m "build: compiler error $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
+          git push
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Try the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            mkdir -p builds/screenshots
+            adb install -r app/build/outputs/apk/demo/release/app-demo-release.apk
+            adb logcat -c
+            # build a hardware demo as the owner, straight into the seeding screen
+            adb shell am start -n com.shopbill.erp.demo/com.shopbill.erp.ui.DemoBuildActivity --ei trade 7 --ei role 0
+            sleep 4
+            adb exec-out screencap -p > builds/screenshots/01-building.png
+            sleep 30
+            adb exec-out screencap -p > builds/screenshots/02-home.png
+            adb shell input keyevent 4
+            sleep 2
+            adb exec-out screencap -p > builds/screenshots/03-after-back.png
+            adb logcat -d > builds/logcat.txt
+            echo "--- crashes ---"
+            grep -c "FATAL EXCEPTION" builds/logcat.txt || true
+            if grep -q "FATAL EXCEPTION" builds/logcat.txt; then
+              echo "The app crashed on launch"; exit 1
+            fi
+            echo "no crash"
 
       - name: Upload the demo app
         uses: actions/upload-artifact@v4
@@ -49,6 +99,7 @@ jobs:
         run: |
           mkdir -p builds
           cp app/build/outputs/apk/demo/release/*.apk builds/ShopBill-Demo-latest.apk
+          ls -lh builds builds/screenshots || true
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
           git add builds/
