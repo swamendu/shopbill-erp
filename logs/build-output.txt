@@ -61,7 +61,7 @@ w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shop
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ItemsActivity.kt:60:13 Variable 'brand' is never used
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/MarginActivity.kt:53:13 Variable 'brand' is never used
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/ReturnsActivity.kt:61:40 Parameter 'current' is never used
-w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/SettingsActivity.kt:249:17 Variable 'modes' is never used
+w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/SettingsActivity.kt:267:17 Variable 'modes' is never used
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/SetupActivity.kt:116:13 Variable 'names' is never used
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/SetupActivity.kt:119:13 Variable 'keys' is never used
 w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/StockActivity.kt:40:84 Name shadowed: it
@@ -105,5 +105,5 @@ w: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shop
 > Task :app:createRealReleaseApkListingFileRedirect
 > Task :app:assembleRealRelease
 
-BUILD SUCCESSFUL in 4m 3s
+BUILD SUCCESSFUL in 2m 47s
 42 actionable tasks: 42 executed
