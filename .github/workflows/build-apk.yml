@@ -70,6 +70,11 @@ jobs:
             adb exec-out screencap -p > builds/screenshots/01-launch.png
             sleep 10
             adb exec-out screencap -p > builds/screenshots/02-second.png
+            adb root >/dev/null 2>&1 || true
+            adb wait-for-device
+            adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.SettingsActivity >> builds/emulator.log 2>&1 || true
+            sleep 4
+            adb exec-out screencap -p > builds/screenshots/03-settings.png
             adb logcat -d > builds/logcat.txt 2>&1
             if grep -q "FATAL EXCEPTION" builds/logcat.txt; then
               echo "The app crashed on launch" > builds/CRASH.txt
