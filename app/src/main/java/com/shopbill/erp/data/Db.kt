@@ -2658,11 +2658,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     /** Suppliers, a purchase bill and the company schemes for a demo trade. */
     private fun seedTradeExtras(type: String) {
-        data class Sup(val name: String, val gstin: String, val phone: String, val addr: String)
+        data class Sup(val name: String, val gstin: String, val phone: String, val addr: String, val brand: String = "")
         val sups: List<Sup> = when (type) {
             "mobile" -> listOf(
-                Sup("Sai Communication \u2014 Samsung Distributor", "21DEMO1001A1Z5", "9800000101", "Unit 4, Saheed Nagar, Bhubaneswar"),
-                Sup("Tirupati Mobiles \u2014 Oppo & Vivo", "21DEMO1002B1Z4", "9800000102", "Janpath, Bhubaneswar"),
+                Sup("Sai Communication \u2014 Samsung Distributor", "21DEMO1001A1Z5", "9800000101", "Unit 4, Saheed Nagar, Bhubaneswar", "SAMSUNG"),
+                Sup("Tirupati Mobiles \u2014 Oppo & Vivo", "21DEMO1002B1Z4", "9800000102", "Janpath, Bhubaneswar", "REALME"),
                 Sup("Sunrise Mobile Spares", "21DEMO1003C1Z3", "9800000103", "Ashok Nagar, Bhubaneswar"))
             "electronics" -> listOf(
                 Sup("Utkal Appliances Distributors", "21DEMO2001A1Z5", "9800000201", "Industrial Estate, Bhubaneswar"),
@@ -2699,7 +2699,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             else -> listOf(
                 Sup("Sample Wholesale Supplier", "21DEMO9001A1Z5", "9800000901", "Bhubaneswar"))
         }
-        for (x in sups) saveSupplier(Supplier(name = x.name, gstin = x.gstin, phone = x.phone, address = x.addr))
+        for (x in sups) saveSupplier(Supplier(name = x.name, gstin = x.gstin, phone = x.phone,
+            address = x.addr, brand = x.brand))
 
         // one purchase bill from the first supplier, in that trade's own goods
         val stockable = items("", 0, false, 200).filter { it.itemType != "MADE" }.take(2)

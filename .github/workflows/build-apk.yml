@@ -32,13 +32,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build the main app
+      - name: Build the demo app
         env:
           KEYSTORE_PROPS: ${{ github.workspace }}/keystore.properties
         run: |
           set -o pipefail
           mkdir -p logs
-          gradle assembleRealRelease --no-daemon --stacktrace 2>&1 | tee logs/build-output.txt
+          gradle assembleDemoRelease --no-daemon --stacktrace 2>&1 | tee logs/build-output.txt
 
       - name: Publish the build error when it fails
         if: failure()
@@ -51,25 +51,25 @@ jobs:
           git commit -m "build: compiler error $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
           git push || true
 
-      - name: Upload the main app
+      - name: Upload the demo app
         uses: actions/upload-artifact@v4
         with:
-          name: ShopBill-ERP
-          path: app/build/outputs/apk/real/release/*.apk
+          name: ShopBill-Demo
+          path: app/build/outputs/apk/demo/release/*.apk
 
       - name: Upload the mapping file
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mapping
-          path: app/build/outputs/mapping/realRelease/mapping.txt
+          path: app/build/outputs/mapping/demoRelease/mapping.txt
           if-no-files-found: ignore
 
       - name: Publish the APK back into the repository
         if: success()
         run: |
           mkdir -p builds
-          cp app/build/outputs/apk/real/release/*.apk builds/ShopBill-ERP-latest.apk
+          cp app/build/outputs/apk/demo/release/*.apk builds/ShopBill-Demo-latest.apk
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -f builds/
@@ -96,7 +96,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             mkdir -p builds/screenshots
-            adb install -r app/build/outputs/apk/real/release/app-real-release.apk >> builds/emulator.log 2>&1
+            adb install -r app/build/outputs/apk/demo/release/app-real-release.apk >> builds/emulator.log 2>&1
             adb logcat -c
             adb shell monkey -p com.shopbill.erp -c android.intent.category.LAUNCHER 1 >> builds/emulator.log 2>&1
             sleep 8
@@ -105,7 +105,7 @@ jobs:
             adb exec-out screencap -p > builds/screenshots/02-second.png
             adb root >/dev/null 2>&1 || true
             adb wait-for-device
-            adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.SettingsActivity >> builds/emulator.log 2>&1 || true
+            adb shell am start -n com.shopbill.erp.demo/com.shopbill.erp.ui.SettingsActivity >> builds/emulator.log 2>&1 || true
             sleep 4
             adb exec-out screencap -p > builds/screenshots/03-settings.png
             adb logcat -d > builds/logcat.txt 2>&1
