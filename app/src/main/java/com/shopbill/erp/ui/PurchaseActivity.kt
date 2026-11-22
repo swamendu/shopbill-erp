@@ -126,6 +126,15 @@ class PurchaseActivity : BaseActivity() {
 
     private var scanLauncher: ((String) -> Unit)? = null
 
+    /** A brand has one distributor; pick him without being asked. */
+    private fun fillSupplierFor(item: Item) {
+        if (supplierField.text.toString().isNotBlank()) return
+        val sup = db.supplierForBrand(item.brand) ?: return
+        supplierField.setText(sup.name)
+        if (sup.gstin.isNotBlank()) gstinField.setText(sup.gstin)
+        Ui.toast(this, sup.name + " fills in for " + item.brand)
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val r = com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(resultCode, data)
@@ -164,6 +173,7 @@ class PurchaseActivity : BaseActivity() {
                     askSerials(item, q.toInt())
                 }
                 lines.add(Line(item, q, c))
+                fillSupplierFor(item)
                 renderLines()
             }.setNegativeButton("Cancel", null).show()
     }

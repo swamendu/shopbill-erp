@@ -204,7 +204,8 @@ data class Supplier(
     var name: String = "",
     var gstin: String = "",
     var phone: String = "",
-    var address: String = ""
+    var address: String = "",
+    var brand: String = ""
 )
 
 data class Scheme(

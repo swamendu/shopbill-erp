@@ -38,6 +38,7 @@ class SuppliersActivity : BaseActivity() {
         for (s in list) {
             val card = Ui.card(this)
             card.addView(Ui.tv(this, s.name, 14f, Ui.INK, true))
+            if (s.brand.isNotBlank()) card.addView(Ui.tv(this, "Distributes " + s.brand, 12f, Ui.BRAND, true))
             if (s.gstin.isNotBlank()) card.addView(Ui.tv(this, "GSTIN " + s.gstin, 12f, Ui.MUTED))
             if (s.phone.isNotBlank()) card.addView(Ui.tv(this, s.phone, 12f, Ui.MUTED))
             card.setOnClickListener { editDialog(s) }
@@ -56,9 +57,12 @@ class SuppliersActivity : BaseActivity() {
     private fun editDialog(existing: Supplier?) {
         val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         val name = Ui.field(this, v, "Supplier name", existing?.name ?: "")
+        val brand = Ui.field(this, v, "Brand they distribute (e.g. SAMSUNG)", existing?.brand ?: "")
         val gstin = Ui.field(this, v, "GSTIN", existing?.gstin ?: "")
         val phone = Ui.field(this, v, "Phone", existing?.phone ?: "", numeric = true)
         val address = Ui.field(this, v, "Address", existing?.address ?: "", multiline = true)
+        v.addView(Ui.tv(this, "Saving the brand means this distributor is picked automatically when a " +
+            "purchase of that brand is entered.", 11f, Ui.MUTED))
         AlertDialog.Builder(this).setTitle(if (existing == null) "New supplier" else "Edit supplier").setView(v)
             .setPositiveButton("Save") { _, _ ->
                 val n = name.text.toString().trim()
@@ -67,7 +71,8 @@ class SuppliersActivity : BaseActivity() {
                     name = n,
                     gstin = gstin.text.toString().trim().uppercase(),
                     phone = phone.text.toString().trim(),
-                    address = address.text.toString().trim()
+                    address = address.text.toString().trim(),
+                    brand = brand.text.toString().trim().uppercase()
                 ))
                 render()
             }.setNegativeButton("Cancel", null).show()

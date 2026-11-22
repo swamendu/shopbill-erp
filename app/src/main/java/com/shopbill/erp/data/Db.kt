@@ -132,6 +132,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         ensureColumn(db, "users", "perms", "TEXT")
         ensureColumn(db, "invoices", "dutyFrom", "TEXT")
         ensureColumn(db, "purchases", "invoiceTotal", "REAL")
+        ensureColumn(db, "suppliers", "brand", "TEXT")
         ensureColumn(db, "invoices", "cashDeposit", "TEXT")
         for (t in listOf("stock_moves", "transfers", "invoices", "challans")) ensureColumn(db, t, "syncKey", "TEXT")
         for (c in listOf("syncUrl TEXT", "syncToken TEXT", "lastSyncAt INTEGER")) ensureColumn(db, "shop", c.substringBefore(' '), c.substringAfter(' '))
@@ -361,6 +362,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             while (c.moveToNext()) out.add(User(c.getLong(c.getColumnIndexOrThrow("id")), s(c, "name"), s(c, "role"), s(c, "pinHash"), s(c, "salt"), true))
         }
         return out
+    }
+
+    /** The distributor who supplies a brand, so purchase entry can fill him in. */
+    fun supplierForBrand(brand: String): Supplier? {
+        if (brand.isBlank()) return null
+        return suppliers().firstOrNull { it.brand.equals(brand, true) }
     }
 
     // ---------------- temporary outlet permission ----------------
@@ -1845,6 +1852,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             if (sup.gstin.isNotBlank() || existing == null) put("gstin", sup.gstin.trim().uppercase())
             if (sup.phone.isNotBlank() || existing == null) put("phone", sup.phone.trim())
             if (sup.address.isNotBlank() || existing == null) put("address", sup.address.trim())
+            if (sup.brand.isNotBlank() || existing == null) put("brand", sup.brand.trim().uppercase())
         }
         return if (existing == null) db.insert("suppliers", null, cv)
         else { db.update("suppliers", cv, "id=?", arrayOf(existing.id.toString())); existing.id }
