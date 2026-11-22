@@ -59,6 +59,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
             itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
             taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+        db.execSQL("CREATE TABLE IF NOT EXISTS outlet_loans(id INTEGER PRIMARY KEY AUTOINCREMENT, userId INTEGER, userName TEXT, fromOutletId INTEGER, fromOutletName TEXT, toOutletId INTEGER, toOutletName TEXT, grantedBy TEXT, grantedAt INTEGER, validUntil INTEGER, revokedAt INTEGER)")
         db.execSQL("CREATE TABLE stock_checks(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, ts INTEGER, byUser TEXT, note TEXT, brand TEXT, complete INTEGER, baseline INTEGER, approvedBy TEXT, shortQty INTEGER)")
         db.execSQL("CREATE TABLE draft(id INTEGER PRIMARY KEY, json TEXT, updatedAt INTEGER)")
         db.execSQL("CREATE TABLE pool(outletId INTEGER, itemId INTEGER, qty REAL, updatedAt INTEGER, PRIMARY KEY(outletId,itemId))")
@@ -128,6 +129,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         for (c in listOf("incomplete INTEGER", "completedBy TEXT")) ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
         ensureColumn(db, "users", "outletId", "INTEGER")
         ensureColumn(db, "users", "brand", "TEXT")
+        ensureColumn(db, "users", "perms", "TEXT")
+        ensureColumn(db, "invoices", "dutyFrom", "TEXT")
         ensureColumn(db, "invoices", "cashDeposit", "TEXT")
         for (t in listOf("stock_moves", "transfers", "invoices", "challans")) ensureColumn(db, t, "syncKey", "TEXT")
         for (c in listOf("syncUrl TEXT", "syncToken TEXT", "lastSyncAt INTEGER")) ensureColumn(db, "shop", c.substringBefore(' '), c.substringAfter(' '))
@@ -359,6 +362,48 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return out
     }
 
+    // ---------------- temporary outlet permission ----------------
+
+    /** The loan this person is on right now, if any. */
+    fun activeLoan(userName: String): Array<String>? {
+        val now = System.currentTimeMillis()
+        readableDatabase.rawQuery(
+            "SELECT id, fromOutletId, fromOutletName, toOutletId, toOutletName, validUntil FROM outlet_loans " +
+                "WHERE userName=? AND revokedAt IS NULL AND validUntil>? ORDER BY validUntil DESC LIMIT 1",
+            arrayOf(userName, now.toString())).use { c ->
+            if (c.moveToNext()) return arrayOf(c.getString(0), c.getString(1), c.getString(2),
+                c.getString(3), c.getString(4), c.getString(5))
+        }
+        return null
+    }
+
+    fun grantLoan(userName: String, fromId: Long, fromName: String, toId: Long, toName: String,
+                  grantedBy: String, validUntil: Long): Long {
+        val id = writableDatabase.insert("outlet_loans", null, ContentValues().apply {
+            put("userId", 0); put("userName", userName)
+            put("fromOutletId", fromId); put("fromOutletName", fromName)
+            put("toOutletId", toId); put("toOutletName", toName)
+            put("grantedBy", grantedBy); put("grantedAt", System.currentTimeMillis())
+            put("validUntil", validUntil)
+        })
+        audit("Billing permission granted", userName + " may bill at " + toName + " until " +
+            android.text.format.DateFormat.format("dd-MMM HH:mm", validUntil) + " (by " + grantedBy + ")")
+        return id
+    }
+
+    fun revokeLoans(userName: String) {
+        writableDatabase.execSQL("UPDATE outlet_loans SET revokedAt=? WHERE userName=? AND revokedAt IS NULL",
+            arrayOf<Any>(System.currentTimeMillis(), userName))
+        audit("Billing permission revoked", userName)
+    }
+
+    /** Two outlets may share staff only when they sit under the same GST registration. */
+    fun sameRegistration(a: Long, b: Long): Boolean {
+        val ga = outlets().firstOrNull { it.id == a }?.gstinId ?: return false
+        val gb = outlets().firstOrNull { it.id == b }?.gstinId ?: return false
+        return ga == gb && ga > 0
+    }
+
     /** The opening stock check for this outlet, and whether it is overdue. */
     fun lastStockCheck(outletId: Long): Long {
         readableDatabase.rawQuery("SELECT IFNULL(MAX(ts),0) FROM stock_checks WHERE outletId=?",
@@ -420,6 +465,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             put("name", u.name); put("role", u.role); put("pinHash", u.pinHash)
             put("salt", u.salt); put("active", if (u.active) 1 else 0)
             try { put("brand", u.brand) } catch (e: Exception) { }
+            try { put("perms", u.perms) } catch (e: Exception) { }
         }
         if (u.id > 0) writableDatabase.update("users", cv, "id=?", arrayOf(u.id.toString()))
         else writableDatabase.insert("users", null, cv)
@@ -614,6 +660,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 put("incomplete", if (inv.incomplete) 1 else 0)
                 put("completedBy", inv.completedBy)
                 put("cashDeposit", inv.cashDeposit)
+                try { put("dutyFrom", inv.dutyFrom) } catch (e: Exception) { }
             }
             val id = db.insert("invoices", null, cv)
             for (l in lines) {
@@ -728,7 +775,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         outletId = cl(c, "outletId"),
         incomplete = c.getColumnIndex("incomplete").let { if (it < 0) false else c.getInt(it) == 1 },
         completedBy = s(c, "completedBy"),
-        cashDeposit = s(c, "cashDeposit")
+        cashDeposit = s(c, "cashDeposit"),
+        dutyFrom = s(c, "dutyFrom")
     )
 
     fun voidInvoice(id: Long, reason: String = "", note: String = "", by: String = "") {

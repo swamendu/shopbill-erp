@@ -85,6 +85,16 @@ class BillingActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         p = db.profile()
+        // a granted loan moves this person to the host outlet for the day
+        val loan = db.activeLoan(Session.user)
+        if (loan != null && loan[3].toLongOrNull()?.let { it > 0 } == true) {
+            Session.loanOutletId = loan[3].toLong()
+            Session.loanOutletName = loan[4]
+            Session.loanHomeName = loan[2]
+            if (Session.outletId != Session.loanOutletId) db.loadOutlet(Session.loanOutletId)
+        } else {
+            Session.loanOutletId = 0; Session.loanOutletName = ""; Session.loanHomeName = ""
+        }
         val outlet = db.currentOutlet()
         val lastCheck = if (outlet != null) db.lastStockCheck(outlet.id) else 0L
         val overdue = lastCheck == 0L || (System.currentTimeMillis() - lastCheck) > 7L * 24 * 3600 * 1000
@@ -398,7 +408,7 @@ class BillingActivity : BaseActivity() {
         suggestions.removeAllViews()
         val q = search.text.toString().trim()
         if (q.isEmpty()) return
-        val list = db.items(q, limit = 8)
+        val list = db.items(q, limit = 8).filter { allowed(it) }
         if (list.isEmpty()) {
             suggestions.addView(Ui.tv(this, "No match. Add the item from Items.", 12f, Ui.MUTED))
             return
@@ -420,7 +430,24 @@ class BillingActivity : BaseActivity() {
         }
     }
 
+    /** May this person bill this item? Brand first, then unbranded items. */
+    private fun allowed(item: Item): Boolean {
+        if (Session.can("anyBrand")) return true
+        val b = item.brand.trim()
+        if (b.isBlank()) return Session.can("unbranded")
+        return Session.brand.isNotBlank() && Session.brand.equals(b, true)
+    }
+
+    private fun refuse(item: Item) {
+        val msg = if (item.brand.isBlank())
+            "You cannot bill items with no brand. Ask the manager, or the person who handles them."
+        else
+            "You can only bill " + Session.brand + " items. " + item.brand + " needs the manager."
+        Ui.toast(this, msg)
+    }
+
     private fun addToCart(item: Item) {
+        if (!allowed(item)) { refuse(item); return }
         val existing = cart.firstOrNull { it.item.id == item.id && !item.trackSerial }
         if (existing != null) existing.qty += 1.0
         else cart.add(CartLine(item = item, qty = 1.0, rate = item.rate))
@@ -976,6 +1003,7 @@ class BillingActivity : BaseActivity() {
             saleHead = saleHead,
             gstRegime = pr.gstRegime,
             incomplete = express,
+            dutyFrom = if (Session.loanOutletId > 0) Session.loanHomeName else "",
             cashDeposit = if (this::cashBoxChoice.isInitialized)
                 listOf("Cash box", "Withheld by rep", "With manager")[cashBoxChoice.selectedItemPosition] else "Cash box",
             schemeName = schemeName,
@@ -997,6 +1025,8 @@ class BillingActivity : BaseActivity() {
             uuid = java.util.UUID.randomUUID().toString(),
             deviceId = pr.deviceId
         )
+        val blocked = cart.firstOrNull { !allowed(it.item) }
+        if (blocked != null) { refuse(blocked.item); return }
         val lines = cart.map { l ->
             InvoiceLine(
                 descr = l.item.fullName(), hsn = l.item.hsn, qty = l.qty, unit = l.item.unit,

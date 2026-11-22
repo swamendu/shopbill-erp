@@ -70,6 +70,10 @@ class LockActivity : BaseActivity() {
                     d.dismiss()
                     Session.role = role
                     Session.user = name
+                    Session.brand = u.brand
+                    Session.perms = com.shopbill.erp.util.Perms.parse(u.perms).ifEmpty {
+                        com.shopbill.erp.util.Perms.preset(u.role)
+                    }
                     val next = if (target == "billing") BillingActivity::class.java else HomeActivity::class.java
                     startActivity(Intent(this, next))
                     finish()
@@ -88,6 +92,14 @@ object Session {
     var outletId: Long = 0
     var brand: String = ""
     var outletName: String = ""
+    /** what this person may do, loaded at login */
+    var perms: Set<String> = emptySet()
+    /** set while this person is billing at another outlet on a granted loan */
+    var loanOutletId: Long = 0
+    var loanOutletName: String = ""
+    var loanHomeName: String = ""
+    fun can(key: String): Boolean = role == "OWNER" || perms.contains(key)
+    fun canBillBrand(brand: String): Boolean = can("anyBrand") || brand.isBlank() && can("unbranded") || (this.brand.isNotBlank() && this.brand.equals(brand, true))
     fun isOwner(): Boolean = role == "OWNER"
     fun isArea(): Boolean = role == "AREA"
     fun isStockManager(): Boolean = role == "STOCK" || role == "OWNER" || role == "MANAGER"

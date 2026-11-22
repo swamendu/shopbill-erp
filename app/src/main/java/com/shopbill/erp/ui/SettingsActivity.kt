@@ -383,6 +383,14 @@ class SettingsActivity : BaseActivity() {
                 }
                 root.addView(r)
             }
+            val permsBtn = Ui.btn(this, "What each person can do", true)
+            permsBtn.setOnClickListener { permsPicker() }
+            root.addView(permsBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 6f))
+            val loanBtn = Ui.btn(this, "Let someone bill at another outlet today", false)
+            loanBtn.setOnClickListener { loanPicker() }
+            root.addView(loanBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 8f))
             val logBtn = Ui.btn(this, "Activity log", false)
             logBtn.setOnClickListener { startActivity(Intent(this, AuditActivity::class.java)) }
             root.addView(logBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -586,6 +594,50 @@ class SettingsActivity : BaseActivity() {
                 }
             }
         }.show()
+    }
+
+    private fun permsPicker() {
+        val staff = db.users().filter { it.role != "OWNER" }
+        if (staff.isEmpty()) { Ui.toast(this, "Add a user first"); return }
+        val names = staff.map { it.name + "  \u00B7  " + it.role.lowercase().replaceFirstChar { c -> c.uppercase() } }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle("Whose permissions?").setItems(names) { _, which ->
+            startActivity(Intent(this, UserPermsActivity::class.java).putExtra("id", staff[which].id))
+        }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun loanPicker() {
+        if (!(Session.can("outletLoan") || Session.isOwner())) {
+            Ui.toast(this, "Only a manager or the owner can do this"); return
+        }
+        val staff = db.users().filter { it.role != "OWNER" }
+        if (staff.isEmpty()) { Ui.toast(this, "Add a user first"); return }
+        val here = db.currentOutlet() ?: return
+        val hosts = db.outlets().filter { it.id != here.id && db.sameRegistration(it.id, here.id) }
+        if (hosts.isEmpty()) {
+            Ui.toast(this, "No other outlet under the same GST registration")
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Who is going to another outlet?")
+            .setItems(staff.map { it.name }.toTypedArray()) { _, which ->
+                val person = staff[which]
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Bill at which outlet?")
+                    .setItems(hosts.map { it.name }.toTypedArray()) { _, h ->
+                        val host = hosts[h]
+                        confirm("Allow " + person.name + " to bill at " + host.name + " today?",
+                            "The bill will carry " + host.name + "'s GSTIN and invoice number, and " +
+                                person.name + " will be named on it as coming from " + here.name + ". It expires at midnight.") {
+                            val end = java.util.Calendar.getInstance().apply {
+                                add(java.util.Calendar.DAY_OF_YEAR, 1)
+                                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            db.grantLoan(person.name, here.id, here.name, host.id, host.name, Session.user, end)
+                            Ui.toast(this, person.name + " may bill at " + host.name + " until midnight")
+                        }
+                    }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun addDutyDialog() {

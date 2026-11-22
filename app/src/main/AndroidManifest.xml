@@ -49,6 +49,7 @@
         <activity android:name=".ui.ExceptionsActivity" android:exported="false"/>
         <activity android:name=".ui.DemoActivity" android:exported="false"/>
         <activity android:name=".ui.DemoBuildActivity" android:exported="false"/>
+        <activity android:name=".ui.UserPermsActivity" android:exported="false"/>
         <activity android:name=".ui.ReportsActivity" android:exported="false"/>
         <activity android:name=".ui.InvoicesActivity" android:exported="false"/>
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>

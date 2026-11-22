@@ -59,7 +59,10 @@ class ItemsActivity : BaseActivity() {
     private fun render() {
         val brand = Session.brand
         listBox.removeAllViews()
-        val items = db.items(search.text.toString(), catId)
+        val items = db.items(search.text.toString(), catId).filter { item ->
+            Session.can("anyBrand") || item.brand.isBlank() && Session.can("unbranded") ||
+                (Session.brand.isNotBlank() && Session.brand.equals(item.brand, true))
+        }
         if (items.isEmpty()) {
             listBox.addView(Ui.tv(this, "No items yet. Tap '+ Add item'.", 13f, Ui.MUTED))
             return
