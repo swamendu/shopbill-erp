@@ -2875,8 +2875,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         for ((name, role, brand) in team) {
             val salt = java.util.UUID.randomUUID().toString().replace("-", "")
             saveUser(User(name = name, role = role, salt = salt,
-                pinHash = com.shopbill.erp.util.Sec.hash("0000", salt), brand = brand))
+                pinHash = com.shopbill.erp.util.Sec.hash("0000", salt), brand = brand,
+                perms = com.shopbill.erp.util.Perms.join(com.shopbill.erp.util.Perms.preset(role))))
         }
+        // an accessories person, so the "no brand" tick has someone to belong to
+        val salt2 = java.util.UUID.randomUUID().toString().replace("-", "")
+        saveUser(User(name = "Accessories Desk", role = "CASHIER", salt = salt2,
+            pinHash = com.shopbill.erp.util.Sec.hash("0000", salt2), brand = "",
+            perms = com.shopbill.erp.util.Perms.join(setOf("bill", "express", "unbranded", "stockView"))))
     }
 
     /** Loads the first outlet and copies its stock into the outlet tables, so nothing reads as zero. */
