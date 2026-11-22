@@ -131,6 +131,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         ensureColumn(db, "users", "brand", "TEXT")
         ensureColumn(db, "users", "perms", "TEXT")
         ensureColumn(db, "invoices", "dutyFrom", "TEXT")
+        ensureColumn(db, "purchases", "invoiceTotal", "REAL")
         ensureColumn(db, "invoices", "cashDeposit", "TEXT")
         for (t in listOf("stock_moves", "transfers", "invoices", "challans")) ensureColumn(db, t, "syncKey", "TEXT")
         for (c in listOf("syncUrl TEXT", "syncToken TEXT", "lastSyncAt INTEGER")) ensureColumn(db, "shop", c.substringBefore(' '), c.substringAfter(' '))
@@ -1856,7 +1857,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     // ---------------- purchases ----------------
 
     fun savePurchase(supplier: String, billNo: String, lines: List<Pair<Item, Pair<Double, Double>>>,
-                     supplierGstin: String = "", invoiceDate: Long = 0L): Long {
+                     supplierGstin: String = "", invoiceDate: Long = 0L, declaredTotal: Double = 0.0): Long {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -1884,6 +1885,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 put("taxable", Money.r2(taxable)); put("cgst", Money.r2(tax / 2))
                 put("sgst", Money.r2(tax / 2)); put("igst", 0.0)
                 put("itc", if (prof.taxMode == "GST" && prof.gstRegime == "REGULAR") 1 else 0)
+                try { put("invoiceTotal", declaredTotal) } catch (e: Exception) { }
             }
             val pid = db.insert("purchases", null, cv)
             for ((it, qc) in lines) {

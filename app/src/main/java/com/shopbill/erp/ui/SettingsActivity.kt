@@ -369,19 +369,24 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.tv(this, "Add a profile for each staff member. Their name is stamped on every bill they make.", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 6f))
             for (u in db.users()) {
-                val r = Ui.row(this)
-                r.setOnLongClickListener {
-                if (!Session.isOwner()) Ui.toast(this, "Only the owner can change a user")
-                else userMenu(u)
-                true
-            }
-            r.addView(Ui.tv(this, u.name + "  ·  " + when (u.role) { "OWNER" -> "Owner"; "MANAGER" -> "Manager"; else -> "Cashier" }, 13f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                if (u.role != "OWNER") {
-                    val del = Ui.tv(this, "remove", 12f, Ui.DANGER)
-                    del.setOnClickListener { confirm("Remove user", "Remove ${u.name}?") { db.deleteUser(u.id); recreate() } }
-                    r.addView(del)
+                val card = Ui.card(this)
+                val roleText = when (u.role) {
+                    "OWNER" -> "Owner"; "AREA" -> "Area manager"; "MANAGER" -> "Outlet manager"
+                    "DUTY" -> "Duty manager"; "STOCK" -> "Stock manager"; else -> "Sales user"
                 }
-                root.addView(r)
+                card.addView(Ui.tv(this, u.name, 15f, Ui.INK, true))
+                card.addView(Ui.tv(this, roleText + (if (u.brand.isNotBlank()) "  \u00B7  " + u.brand else ""), 12f, Ui.MUTED))
+                val row = Ui.row(this)
+                val edit = Ui.btn(this, "Edit", true)
+                edit.setOnClickListener { openUser(u.id) }
+                row.addView(edit, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(Ui.gap(this, 0f).also { it.layoutParams = LinearLayout.LayoutParams(dp(8f), 1) })
+                val perm = Ui.btn(this, "Permissions", false)
+                perm.setOnClickListener { startActivity(Intent(this, UserPermsActivity::class.java).putExtra("id", u.id)) }
+                row.addView(perm, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                card.addView(row)
+                root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                root.addView(Ui.gap(this, 8f))
             }
             val permsBtn = Ui.btn(this, "What each person can do", true)
             permsBtn.setOnClickListener { permsPicker() }
@@ -594,6 +599,10 @@ class SettingsActivity : BaseActivity() {
                 }
             }
         }.show()
+    }
+
+    private fun openUser(id: Long) {
+        startActivity(Intent(this, UserEditActivity::class.java).putExtra("id", id))
     }
 
     private fun permsPicker() {
