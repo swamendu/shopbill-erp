@@ -112,7 +112,7 @@ class ItemEditActivity : BaseActivity() {
             }
             root.addView(Ui.tv(this, "Raw material is used up through a stock count, not by selling. Made in-house items have no stock \u2014 you count the ingredients instead.", 11f, Ui.MUTED))
             }
-            fStock = Ui.field(this, root, "Opening / current stock", item.stock.toString(), decimal = true)
+            root.addView(Ui.tv(this, "Stock is not set here. It comes in when you record the distributor's invoice in Stock \u2192 Purchase entry, so the goods are always tied to who supplied them.", 11f, Ui.MUTED))
             fLow = Ui.field(this, root, "Low stock alert at", item.lowStock.toString(), decimal = true)
 
             val cb = CheckBox(this).apply {
@@ -121,9 +121,7 @@ class ItemEditActivity : BaseActivity() {
                 setOnCheckedChangeListener { _, v -> trackSerial = v }
             }
             root.addView(cb)
-            fSerials = Ui.field(this, root, "IMEIs / serials \u2014 one per line (10 units = 10 lines)",
-                item.serials.joinToString("\n"), multiline = true)
-            root.addView(Ui.tv(this, "Paste or scan every IMEI you hold of this model and colour. The number of lines sets the opening stock, and the audit checks the shelf against this list.", 11f, Ui.MUTED))
+            root.addView(Ui.tv(this, "IMEIs are captured against the distributor's invoice when the stock arrives, not here.", 11f, Ui.MUTED))
             val cbFav = CheckBox(this).apply {
                 text = "Mark as favourite (shown first while billing)"
                 isChecked = favourite
@@ -149,13 +147,12 @@ class ItemEditActivity : BaseActivity() {
                 item.cost = Ui.num(fCost.text.toString())
                 item.mop = Ui.num(fMop.text.toString())
                 item.landing = Ui.num(fLanding.text.toString())
-                item.stock = Ui.num(fStock.text.toString())
+                // stock is never edited here; it arrives through a purchase
                 item.lowStock = Ui.num(fLow.text.toString())
                 item.trackSerial = trackSerial
                 item.favourite = favourite
                 item.itemType = itemType
-                val lines = fSerials.text.toString().split("\n").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                item.serials = lines
+
                 val newId = db.saveItem(item)
                 db.audit(if (id > 0) "Item changed" else "Item added",
                     item.fullName() + " at \u20B9" + com.shopbill.erp.util.Money.fmt(item.rate))

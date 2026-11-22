@@ -11,7 +11,7 @@ import com.shopbill.erp.util.Money
  */
 class PurchaseActivity : BaseActivity() {
 
-    private data class Line(val item: Item, val qty: Double, val cost: Double) {
+    private data class Line(val item: Item, val qty: Double, val cost: Double, val serials: List<String> = emptyList()) {
         val amount: Double get() = Money.r2(qty * cost)
     }
 
@@ -88,6 +88,51 @@ class PurchaseActivity : BaseActivity() {
             .setNegativeButton("Cancel", null).show()
     }
 
+    private var scannedSerials = ArrayList<String>()
+
+    private fun askSerials(item: Item, qty: Int) {
+        scannedSerials = ArrayList()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        box.addView(Ui.tv(this, "Scan or type the " + qty + " IMEIs that came in this delivery.", 12f, Ui.MUTED))
+        val counter = Ui.tv(this, "0 of " + qty + " scanned", 13f, Ui.BRAND, true)
+        box.addView(counter)
+        val scan = Ui.btn(this, "Scan an IMEI", true)
+        box.addView(scan)
+        val manual = Ui.field(this, box, "Or type one IMEI and press Add", "")
+        val add = Ui.btn(this, "+ Add this IMEI", false)
+        box.addView(add)
+        val listView = Ui.tv(this, "", 11f, Ui.MUTED)
+        box.addView(listView)
+        val refresh = {
+            counter.text = scannedSerials.size.toString() + " of " + qty + " scanned"
+            listView.text = scannedSerials.joinToString("\n")
+        }
+        add.setOnClickListener {
+            val v = manual.text.toString().trim()
+            if (v.isNotBlank() && !scannedSerials.contains(v)) { scannedSerials.add(v); manual.setText(""); refresh() }
+        }
+        scan.setOnClickListener {
+            val integ = com.google.zxing.integration.android.IntentIntegrator(this)
+            integ.setPrompt("Scan the IMEI")
+            integ.initiateScan()
+        }
+        scanLauncher = { code ->
+            if (code.isNotBlank() && !scannedSerials.contains(code)) { scannedSerials.add(code); refresh() }
+        }
+        android.app.AlertDialog.Builder(this).setTitle(item.fullName()).setView(box)
+            .setPositiveButton("Done") { _, _ -> }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private var scanLauncher: ((String) -> Unit)? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val r = com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(resultCode, data)
+        val code = r?.contents?.trim()
+        if (!code.isNullOrBlank()) scanLauncher?.invoke(code)
+    }
+
     private fun askLine(item: Item) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         box.addView(Ui.tv(this, item.fullName(), 14f, Ui.INK, true))
@@ -115,6 +160,9 @@ class PurchaseActivity : BaseActivity() {
             .setPositiveButton("Add") { _, _ ->
                 val q = Ui.num(qty.text.toString()); val c = Ui.num(cost.text.toString())
                 if (q <= 0) { Ui.toast(this, "Units must be more than zero"); return@setPositiveButton }
+                if (item.trackSerial && q == Math.floor(q)) {
+                    askSerials(item, q.toInt())
+                }
                 lines.add(Line(item, q, c))
                 renderLines()
             }.setNegativeButton("Cancel", null).show()
@@ -179,6 +227,8 @@ class PurchaseActivity : BaseActivity() {
         db.saveSupplier(com.shopbill.erp.data.Supplier(name = supplier, gstin = gstin))
         db.savePurchase(supplier, billNo, lines.map { it.item to (it.qty to it.cost) }, gstin,
             System.currentTimeMillis(), billTotal)
+        // IMEIs belong to the distributor's invoice, so they are stored against these units
+        for (l in lines) for (sn in l.serials) db.addSerial(l.item.id, sn)
         Ui.toast(this, "Purchase saved \u2014 stock updated")
         finish()
     }
