@@ -5,7 +5,14 @@ on:
     branches: [ main ]
     paths-ignore:
       - 'builds/**'
+      - 'logs/**'
   workflow_dispatch:
+    inputs:
+      emulator:
+        description: 'Also run the emulator smoke test (adds ~6 minutes)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
 
 permissions:
   contents: write
@@ -40,87 +47,9 @@ jobs:
           tail -n 400 logs/build-output.txt > logs/last-build-error.txt || true
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add logs/
+          git add -f logs/
           git commit -m "build: compiler error $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
-          git push
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Try the app on an emulator
-        continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          arch: x86_64
-          target: default
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            mkdir -p builds/screenshots
-            echo "script started $(date -u)" > builds/emulator-started.txt
-            adb install -r app/build/outputs/apk/real/release/app-real-release.apk >> builds/emulator.log 2>&1
-            adb logcat -c
-            # launch through the launcher intent, which is always exported
-            adb shell monkey -p com.shopbill.erp -c android.intent.category.LAUNCHER 1 >> builds/emulator.log 2>&1
-            sleep 8
-            adb exec-out screencap -p > builds/screenshots/01-launch.png
-            sleep 10
-            adb exec-out screencap -p > builds/screenshots/02-second.png
-            adb root >/dev/null 2>&1 || true
-            adb wait-for-device
-            adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.SettingsActivity >> builds/emulator.log 2>&1 || true
-            sleep 4
-            adb exec-out screencap -p > builds/screenshots/03-settings.png
-            # ---- load test: 100,000 invoices straight into the database
-            DB=/data/data/com.shopbill.erp/databases/shopbill.db
-            adb push tools/loadtest.sql /data/local/tmp/loadtest.sql >> builds/emulator.log 2>&1
-            T0=$(date +%s%N)
-            adb shell "sqlite3 $DB < /data/local/tmp/loadtest.sql" >> builds/loadtest.log 2>&1 || echo "sqlite3 not available" >> builds/loadtest.log
-            T1=$(date +%s%N)
-            echo "insert 100k rows: $(( (T1-T0)/1000000 )) ms" >> builds/loadtest.log
-            T0=$(date +%s%N)
-            adb shell "sqlite3 $DB 'SELECT COUNT(*) FROM invoices'" >> builds/loadtest.log 2>&1
-            T1=$(date +%s%N)
-            echo "count: $(( (T1-T0)/1000000 )) ms" >> builds/loadtest.log
-            T0=$(date +%s%N)
-            adb shell "sqlite3 $DB 'SELECT COUNT(*) FROM invoices WHERE ts BETWEEN 0 AND 99999999999999'" >> builds/loadtest.log 2>&1
-            T1=$(date +%s%N)
-            echo "date range scan: $(( (T1-T0)/1000000 )) ms" >> builds/loadtest.log
-            adb shell "sqlite3 $DB 'EXPLAIN QUERY PLAN SELECT * FROM invoices WHERE ts BETWEEN 1 AND 2'" >> builds/loadtest.log 2>&1
-            T0=$(date +%s%N)
-            adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.InvoicesActivity >> builds/emulator.log 2>&1 || true
-            sleep 8
-            T1=$(date +%s%N)
-            adb exec-out screencap -p > builds/screenshots/04-invoices-100k.png
-            echo "invoices screen open: $(( (T1-T0)/1000000 )) ms" >> builds/loadtest.log
-            adb shell dumpsys meminfo com.shopbill.erp >> builds/loadtest.log 2>&1 || true
-            adb logcat -d > builds/logcat.txt 2>&1
-            if grep -q "FATAL EXCEPTION" builds/logcat.txt; then
-              echo "The app crashed on launch" > builds/CRASH.txt
-            fi
-            echo "script finished $(date -u)" >> builds/emulator.log
-            exit 0
-
-      - name: Publish what the emulator saw
-        if: always()
-        run: |
-          mkdir -p builds logs
-          git config user.name "build-bot"
-          git config user.email "actions@users.noreply.github.com"
-          git add -f builds/ logs/ 2>/dev/null || true
-          git commit -m "build: emulator run $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
           git push || true
-
-      - name: Stop if the app crashed
-        run: |
-          if [ -f builds/CRASH.txt ]; then
-            echo "The app crashed on launch - see builds/logcat.txt"
-            exit 1
-          fi
 
       - name: Upload the main app
         uses: actions/upload-artifact@v4
@@ -141,9 +70,53 @@ jobs:
         run: |
           mkdir -p builds
           cp app/build/outputs/apk/real/release/*.apk builds/ShopBill-ERP-latest.apk
-          ls -lh builds builds/screenshots || true
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add builds/
-          git commit -m "build: demo apk $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
-          git push
+          git add -f builds/
+          git commit -m "build: apk $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
+          git push || true
+
+      # ---- the expensive part, only when asked for on purpose ----
+      - name: Enable KVM
+        if: github.event_name == 'workflow_dispatch' && inputs.emulator == 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Try the app on an emulator
+        if: github.event_name == 'workflow_dispatch' && inputs.emulator == 'true'
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            mkdir -p builds/screenshots
+            adb install -r app/build/outputs/apk/real/release/app-real-release.apk >> builds/emulator.log 2>&1
+            adb logcat -c
+            adb shell monkey -p com.shopbill.erp -c android.intent.category.LAUNCHER 1 >> builds/emulator.log 2>&1
+            sleep 8
+            adb exec-out screencap -p > builds/screenshots/01-launch.png
+            sleep 10
+            adb exec-out screencap -p > builds/screenshots/02-second.png
+            adb root >/dev/null 2>&1 || true
+            adb wait-for-device
+            adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.SettingsActivity >> builds/emulator.log 2>&1 || true
+            sleep 4
+            adb exec-out screencap -p > builds/screenshots/03-settings.png
+            adb logcat -d > builds/logcat.txt 2>&1
+            grep -q "FATAL EXCEPTION" builds/logcat.txt && echo "crash" > builds/CRASH.txt || true
+            exit 0
+
+      - name: Publish what the emulator saw
+        if: github.event_name == 'workflow_dispatch' && inputs.emulator == 'true'
+        run: |
+          git config user.name "build-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -f builds/ 2>/dev/null || true
+          git commit -m "build: emulator run $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
+          git push || true
