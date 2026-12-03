@@ -388,10 +388,18 @@ class BillingActivity : BaseActivity() {
         catch (e: Exception) { Ui.toast(this, "Camera not available") }
     }
 
+    private var imeiTarget: EditText? = null
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         val res = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
         if (res != null) {
             val code = res.contents
+            val target = imeiTarget
+            if (target != null) {
+                imeiTarget = null
+                if (!code.isNullOrBlank()) target.setText(code)
+                return
+            }
             if (!code.isNullOrBlank()) {
                 val it = db.itemByBarcode(code)
                 if (it != null) addToCart(it) else {
@@ -788,11 +796,43 @@ class BillingActivity : BaseActivity() {
         box.addView(Ui.label(this, "Unit"))
         val unitSp = Ui.spinner(this, units)
         box.addView(unitSp)
-        val rate = Ui.field(this, box, "Rate per unit", "0", decimal = true)
+        val rate = Ui.field(this, box, "Rate per unit \u2014 the price the customer pays", "0", decimal = true)
         box.addView(Ui.label(this, "GST rate"))
         val taxes = Catalog.TAX_RATES.map { if (it == 0.0) "0% (exempt)" else it.toInt().toString() + "%" }
         val taxSp = Ui.spinner(this, taxes, "18%")
         box.addView(taxSp)
+        val split = Ui.tv(this, "", 11f, Ui.MUTED)
+        box.addView(split)
+        val recompute = {
+            val r = Ui.num(rate.text.toString())
+            val t = Catalog.TAX_RATES[taxSp.selectedItemPosition]
+            if (r <= 0) split.text = "GST is inside this price, not added on top."
+            else {
+                val base = r / (1 + t / 100.0)
+                split.text = "Customer pays \u20B9" + Money.fmt(r) + " \u00B7 taxable \u20B9" + Money.fmt(base) +
+                    " \u00B7 GST \u20B9" + Money.fmt(r - base)
+            }
+        }
+        rate.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) = recompute()
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        taxSp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) = recompute()
+            override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+        }
+        recompute()
+
+        val needsImei = db.items("", 0, false, 500).any { it.trackSerial }
+        val imei = Ui.field(this, box, if (needsImei) "IMEI / serial of the unit *" else "IMEI / serial (if any)", "")
+        if (needsImei) box.addView(Ui.tv(this, "This shop tracks handsets, so the IMEI is required \u2014 it is what a warranty or DOA claim turns on.", 11f, Ui.MUTED))
+        val scanImei = Ui.btn(this, "Scan the IMEI", false)
+        scanImei.setOnClickListener {
+            imeiTarget = imei
+            com.google.zxing.integration.android.IntentIntegrator(this).setPrompt("Scan the IMEI").initiateScan()
+        }
+        box.addView(scanImei)
         val d = AlertDialog.Builder(this).setTitle("Manual entry").setView(box)
             .setPositiveButton("Add to bill", null)
             .setNegativeButton("Cancel", null).create()
@@ -811,7 +851,12 @@ class BillingActivity : BaseActivity() {
                     taxRate = Catalog.TAX_RATES[taxSp.selectedItemPosition],
                     stock = 0.0, cost = 0.0, lowStock = 0.0, trackSerial = false, active = true
                 )
-                cart.add(CartLine(item = item, qty = q, rate = r))
+                val imeiText = imei.text.toString().trim()
+                if (needsImei && imeiText.isEmpty()) {
+                    imei.error = "Scan or type the IMEI \u2014 a handset cannot be billed without it"
+                    return@setOnClickListener
+                }
+                cart.add(CartLine(item = item, qty = q, rate = r, serial = imeiText))
                 d.dismiss()
                 renderCart()
             }
@@ -867,7 +912,9 @@ class BillingActivity : BaseActivity() {
             val amt = l.amount()
             gross += amt
             if (p?.taxMode != "GST") { taxable += amt; continue }
-            if (incl) { val base = amt / (1 + l.item.taxRate / 100.0); taxable += base; tax += amt - base }
+            // a manual line is always what the customer pays: the tax sits inside the typed price
+            val inclusive = incl || l.item.id == 0L
+            if (inclusive) { val base = amt / (1 + l.item.taxRate / 100.0); taxable += base; tax += amt - base }
             else { taxable += amt; tax += amt * l.item.taxRate / 100.0 }
         }
         return Triple(taxable, tax, gross)
