@@ -52,6 +52,14 @@ class SchemaTest {
         assertEquals("B2411", batches[0].batchNo)
         assertEquals("2027-08-31", batches[0].expiry)
 
+        // P1S16: the dated rate table and the threshold rule
+        val rates = db.taxRates()
+        assertTrue("no tax rate rows seeded", rates.size >= 6)
+        assertEquals(1800, db.rateFor("", 100000L))            // no row for this HSN: standard rate
+        assertEquals(500, db.rateFor("61,62,64", 200000L))     // 2,000 a piece: merit rate
+        assertEquals(1800, db.rateFor("61,62,64", 300000L))    // 3,000 a piece: above the threshold
+        assertEquals(300, db.rateFor("7113", 500000L))         // jewellery stays at 3 percent
+
         // a file that only exists if every assertion above passed: the build carries
         // the proof instead of asking anyone to read a log they cannot see
         val out = java.io.File("build/schema-check.txt")
@@ -60,7 +68,9 @@ class SchemaTest {
             "schema check: PASSED\n" +
             "item_packs: row $packId, factor ${packs[0].factor}\n" +
             "item_variants: row $variantId, ${variants[0].size}/${variants[0].colour}\n" +
-            "item_batches: row $batchId, ${batches[0].batchNo} exp ${batches[0].expiry}\n"
+            "item_batches: row $batchId, ${batches[0].batchNo} exp ${batches[0].expiry}\n" +
+            "tax_rates: ${rates.size} rows, apparel 2000 -> ${db.rateFor("61,62,64", 200000L)} bps, " +
+            "3000 -> ${db.rateFor("61,62,64", 300000L)} bps\n"
         )
     }
 }

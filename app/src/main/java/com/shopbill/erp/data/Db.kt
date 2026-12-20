@@ -145,6 +145,29 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "itemId INTEGER, size TEXT, colour TEXT, barcode TEXT, rate REAL, mrp REAL, stock REAL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS item_batches(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "outletId INTEGER, itemId INTEGER, batchNo TEXT, expiry TEXT, qty REAL, cost REAL)")
+        // P1S16: rates with a date on them, so a change in the law is a row, not a code edit
+        db.execSQL("CREATE TABLE IF NOT EXISTS tax_rates(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "hsn TEXT, gstBps INTEGER, thresholdPaise INTEGER, aboveBps INTEGER, effectiveFrom TEXT, note TEXT)")
+        val seeded = db.rawQuery("SELECT COUNT(*) FROM tax_rates", null).use { c ->
+            if (c.moveToFirst()) c.getInt(0) else 0
+        }
+        if (seeded == 0) {
+            // the slabs in force from 22 September 2025, and the apparel rule with its threshold
+            val rows = listOf(
+                arrayOf("", 0, 0, 0, "2025-09-22", "Nil"),
+                arrayOf("7113", 300, 0, 0, "2025-09-22", "Gold, silver and jewellery"),
+                arrayOf("", 500, 0, 0, "2025-09-22", "Merit rate"),
+                arrayOf("", 1800, 0, 0, "2025-09-22", "Standard rate"),
+                arrayOf("", 4000, 0, 0, "2025-09-22", "De-merit rate"),
+                arrayOf("61,62,64", 500, 250000, 1800, "2025-09-22", "Apparel and footwear above 2500 a piece")
+            )
+            for (r in rows) {
+                val cv = android.content.ContentValues()
+                cv.put("hsn", r[0]); cv.put("gstBps", r[1]); cv.put("thresholdPaise", r[2])
+                cv.put("aboveBps", r[3]); cv.put("effectiveFrom", r[4]); cv.put("note", r[5])
+                db.insert("tax_rates", null, cv)
+            }
+        }
     }
 
     override fun onOpen(db: SQLiteDatabase) {
@@ -1885,6 +1908,39 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         cv.put("outletId", b.outletId); cv.put("itemId", b.itemId); cv.put("batchNo", b.batchNo)
         cv.put("expiry", b.expiry); cv.put("qty", b.qty); cv.put("cost", b.cost)
         return writableDatabase.insert("item_batches", null, cv)
+    }
+
+    /** Every rate row, newest law first. Read-only: a rate change is a row, not an edit. */
+    fun taxRates(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT hsn, gstBps, thresholdPaise, aboveBps, effectiveFrom, note FROM tax_rates ORDER BY effectiveFrom DESC, gstBps",
+            null).use { c ->
+            while (c.moveToNext()) out.add(arrayOf(
+                c.getString(0) ?: "", c.getInt(1).toString(), c.getInt(2).toString(),
+                c.getInt(3).toString(), c.getString(4) ?: "", c.getString(5) ?: ""))
+        }
+        return out
+    }
+
+    /**
+     * The rate that applies to a line: the dated row for this HSN, and where a row
+     * carries a threshold, the higher rate once the billed value per piece passes it.
+     * Money is not changed by this call; it answers a question.
+     */
+    fun rateFor(hsn: String, valuePaise: Long): Int {
+        val key = hsn.trim()
+        readableDatabase.rawQuery(
+            "SELECT gstBps, thresholdPaise, aboveBps FROM tax_rates WHERE hsn=? ORDER BY effectiveFrom DESC LIMIT 1",
+            arrayOf(key)).use { c ->
+            if (c.moveToFirst()) {
+                val base = c.getInt(0)
+                val threshold = c.getLong(1)
+                val above = c.getInt(2)
+                return if (threshold > 0 && valuePaise > threshold) above else base
+            }
+        }
+        return 1800
     }
 
     fun suppliers(): List<Supplier> {
