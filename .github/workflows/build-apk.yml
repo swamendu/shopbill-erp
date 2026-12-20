@@ -15,7 +15,7 @@ on:
         default: 'false'
 
 env:
-  STAGE: P1S9
+  STAGE: P1S10
 
 permissions:
   contents: write
@@ -70,6 +70,7 @@ jobs:
           gradle testRealReleaseUnitTest --no-daemon 2>&1 | tail -60 || true
           cp app/build/screenshots/*.png $SHOT/ 2>/dev/null || echo "no PNGs produced"
           cp app/build/screenshots/RENDERED.txt $SHOT/ 2>/dev/null || true
+          cp app/build/schema-check.txt $SHOT/ 2>/dev/null || echo "schema check produced no file"
           ls -l $SHOT
 
       - name: Upload the mapping file

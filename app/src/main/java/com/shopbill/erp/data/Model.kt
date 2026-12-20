@@ -310,3 +310,38 @@ data class Transfer(
     var issuedBy: String = "",
     var acceptedBy: String = ""
 )
+
+/** A selling or purchase pack: 1 bag = 50 kg, 1 dozen = 12 pcs. */
+data class Pack(
+    var id: Long = 0,
+    var itemId: Long = 0,
+    var name: String = "",
+    var unit: String = "pcs",
+    var factor: Double = 1.0,
+    var rate: Double = 0.0,
+    var mrp: Double = 0.0,
+    var barcode: String = ""
+)
+
+/** One size and colour of a parent style. */
+data class Variant(
+    var id: Long = 0,
+    var itemId: Long = 0,
+    var size: String = "",
+    var colour: String = "",
+    var barcode: String = "",
+    var rate: Double = 0.0,
+    var mrp: Double = 0.0,
+    var stock: Double = 0.0
+)
+
+/** One expiry-dated batch of a stocked item. */
+data class Batch(
+    var id: Long = 0,
+    var outletId: Long = 0,
+    var itemId: Long = 0,
+    var batchNo: String = "",
+    var expiry: String = "",
+    var qty: Double = 0.0,
+    var cost: Double = 0.0
+)

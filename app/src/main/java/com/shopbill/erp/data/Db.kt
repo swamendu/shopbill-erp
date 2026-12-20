@@ -136,6 +136,15 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         ensureColumn(db, "invoices", "cashDeposit", "TEXT")
         for (t in listOf("stock_moves", "transfers", "invoices", "challans")) ensureColumn(db, t, "syncKey", "TEXT")
         for (c in listOf("syncUrl TEXT", "syncToken TEXT", "lastSyncAt INTEGER")) ensureColumn(db, "shop", c.substringBefore(' '), c.substringAfter(' '))
+        // P1S10: packs, variants and batches. Created here rather than in a version
+        // migration on purpose: this runs on every open, is idempotent, and cannot
+        // leave a shop half-upgraded if the app is killed mid-way.
+        db.execSQL("CREATE TABLE IF NOT EXISTS item_packs(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "itemId INTEGER, name TEXT, unit TEXT, factor REAL, rate REAL, mrp REAL, barcode TEXT)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS item_variants(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "itemId INTEGER, size TEXT, colour TEXT, barcode TEXT, rate REAL, mrp REAL, stock REAL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS item_batches(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "outletId INTEGER, itemId INTEGER, batchNo TEXT, expiry TEXT, qty REAL, cost REAL)")
     }
 
     override fun onOpen(db: SQLiteDatabase) {
@@ -1822,6 +1831,61 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     }
 
     // ---------------- suppliers ----------------
+
+    // ---------------------------------------------------------------- packs, variants, batches
+    fun packs(itemId: Long): List<Pack> {
+        val out = ArrayList<Pack>()
+        readableDatabase.rawQuery(
+            "SELECT id, itemId, name, unit, factor, rate, mrp, barcode FROM item_packs WHERE itemId=? ORDER BY factor",
+            arrayOf(itemId.toString())).use { c ->
+            while (c.moveToNext()) out.add(Pack(c.getLong(0), c.getLong(1), c.getString(2) ?: "",
+                c.getString(3) ?: "", c.getDouble(4), c.getDouble(5), c.getDouble(6), c.getString(7) ?: ""))
+        }
+        return out
+    }
+
+    fun addPack(p: Pack): Long {
+        val cv = android.content.ContentValues()
+        cv.put("itemId", p.itemId); cv.put("name", p.name); cv.put("unit", p.unit)
+        cv.put("factor", p.factor); cv.put("rate", p.rate); cv.put("mrp", p.mrp); cv.put("barcode", p.barcode)
+        return writableDatabase.insert("item_packs", null, cv)
+    }
+
+    fun variants(itemId: Long): List<Variant> {
+        val out = ArrayList<Variant>()
+        readableDatabase.rawQuery(
+            "SELECT id, itemId, size, colour, barcode, rate, mrp, stock FROM item_variants WHERE itemId=? ORDER BY size, colour",
+            arrayOf(itemId.toString())).use { c ->
+            while (c.moveToNext()) out.add(Variant(c.getLong(0), c.getLong(1), c.getString(2) ?: "",
+                c.getString(3) ?: "", c.getString(4) ?: "", c.getDouble(5), c.getDouble(6), c.getDouble(7)))
+        }
+        return out
+    }
+
+    fun addVariant(v: Variant): Long {
+        val cv = android.content.ContentValues()
+        cv.put("itemId", v.itemId); cv.put("size", v.size); cv.put("colour", v.colour)
+        cv.put("barcode", v.barcode); cv.put("rate", v.rate); cv.put("mrp", v.mrp); cv.put("stock", v.stock)
+        return writableDatabase.insert("item_variants", null, cv)
+    }
+
+    fun batches(itemId: Long): List<Batch> {
+        val out = ArrayList<Batch>()
+        readableDatabase.rawQuery(
+            "SELECT id, outletId, itemId, batchNo, expiry, qty, cost FROM item_batches WHERE itemId=? ORDER BY expiry",
+            arrayOf(itemId.toString())).use { c ->
+            while (c.moveToNext()) out.add(Batch(c.getLong(0), c.getLong(1), c.getLong(2),
+                c.getString(3) ?: "", c.getString(4) ?: "", c.getDouble(5), c.getDouble(6)))
+        }
+        return out
+    }
+
+    fun addBatch(b: Batch): Long {
+        val cv = android.content.ContentValues()
+        cv.put("outletId", b.outletId); cv.put("itemId", b.itemId); cv.put("batchNo", b.batchNo)
+        cv.put("expiry", b.expiry); cv.put("qty", b.qty); cv.put("cost", b.cost)
+        return writableDatabase.insert("item_batches", null, cv)
+    }
 
     fun suppliers(): List<Supplier> {
         val out = ArrayList<Supplier>()
