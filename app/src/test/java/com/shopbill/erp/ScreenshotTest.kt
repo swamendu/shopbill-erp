@@ -96,6 +96,14 @@ class ScreenshotTest {
         launch("04-items", ItemsActivity::class.java)
         launch("05-settings", SettingsActivity::class.java)
 
+        // a food counter: proves the F2 screen, which the grocery shop above cannot show
+        try {
+            Db.get(ctx).seedDemo("chaat")
+        } catch (e: Throwable) {
+            failed.append("seed chaat: ").append(e.message ?: e.toString()).append('\n')
+        }
+        launch("06-billing-f2", BillingActivity::class.java)
+
         File(outDir, "RENDERED.txt").writeText(
             "rendered: " + (rendered.toString().ifBlank { "(none)" }) + "\n" +
             "failed:\n" + (failed.toString().ifBlank { "  (none)" })

@@ -185,13 +185,29 @@ class BillingActivity : BaseActivity() {
 
             val favs = db.favourites(6)
             val recents = db.recentItems(8).filter { r -> favs.none { it.id == r.id } }
+            // F1 (loose and weight) and F2 (food counter) get tiles: both are a queue at a
+            // counter. The other three families keep the list they have always had.
+            val fam = com.shopbill.erp.ui.design.Tokens.familyFor(profile.businessType)
+            val tiled = fam.code == "F1" || fam.code == "F2"
+            if (fam.code == "F2") {
+                // today's token, counted from the bills already saved today: no new table,
+                // no counter that can drift, and it resets by itself at midnight
+                val dayStart = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                val token = db.billCountBetween(dayStart, System.currentTimeMillis()) + 1
+                root.addView(
+                    com.shopbill.erp.ui.design.Components.tokenBadge(this, token, fam),
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                )
+                root.addView(Ui.gap(this, 10f))
+            }
             if (favs.isNotEmpty() || recents.isNotEmpty()) {
-                // F1 (loose and weight) gets tiles, because a kirana counter is a queue:
-                // everything else keeps the list it has always had.
-                val f1 = com.shopbill.erp.ui.design.Tokens.familyFor(profile.businessType).code == "F1"
-                root.addView(Ui.tv(this, if (f1) "Quick keys" else "Quick pick", 12f, Ui.MUTED, true))
+                root.addView(Ui.tv(this, if (tiled) "Quick keys" else "Quick pick", 12f, Ui.MUTED, true))
                 root.addView(Ui.gap(this, 4f))
-                if (f1) {
+                if (tiled) {
                     val all = favs + recents
                     var i = 0
                     while (i < all.size) {
