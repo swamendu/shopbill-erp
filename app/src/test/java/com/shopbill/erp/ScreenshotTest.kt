@@ -1,0 +1,106 @@
+package com.shopbill.erp
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import androidx.test.core.app.ApplicationProvider
+import com.shopbill.erp.data.Db
+import com.shopbill.erp.ui.BillingActivity
+import com.shopbill.erp.ui.HomeActivity
+import com.shopbill.erp.ui.ItemsActivity
+import com.shopbill.erp.ui.SettingsActivity
+import com.shopbill.erp.ui.SetupActivity
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Renders the real screens on the build machine and writes PNGs, so every build
+ * can carry screenshots without an emulator.
+ *
+ * The emulator route failed repeatedly and opaquely on the runner; this needs no
+ * KVM, no AVD and no device. Each screen is attempted on its own, so one screen
+ * that needs state we have not seeded cannot cost us the rest.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30], qualifiers = "w360dp-h800dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenshotTest {
+
+    private val width = 720
+    private val height = 1600
+    private val outDir = File("build/screenshots").apply { mkdirs() }
+    private val rendered = StringBuilder()
+    private val failed = StringBuilder()
+
+    private fun shoot(name: String, activity: Activity) {
+        try {
+            val root: View = activity.window.decorView
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, width, height)
+            val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(bmp))
+            FileOutputStream(File(outDir, "$name.png")).use {
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            rendered.append(name).append(' ')
+        } catch (e: Throwable) {
+            failed.append(name).append(": ").append(e.message ?: e.toString()).append('\n')
+        }
+    }
+
+    private fun launch(name: String, cls: Class<out Activity>) {
+        try {
+            val activity = Robolectric.buildActivity(cls).setup().get()
+            idle()
+            shoot(name, activity)
+        } catch (e: Throwable) {
+            failed.append(name).append(": launch failed: ")
+                .append(e.message ?: e.toString()).append('\n')
+        }
+    }
+
+    private fun idle() {
+        repeat(3) { if (Looper.myLooper() == null) Looper.prepare() ; Looper.getMainLooper().let { } }
+        android.os.SystemClock.sleep(50)
+    }
+
+    @Test
+    fun captureScreens() {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+
+        // a fresh install: the setup wizard, before any shop exists
+        launch("01-setup", SetupActivity::class.java)
+
+        // seed a sample grocery shop, then capture the working screens
+        try {
+            val db = Db.get(ctx)
+            db.seedDemo("grocery")
+        } catch (e: Throwable) {
+            failed.append("seed: ").append(e.message ?: e.toString()).append('\n')
+        }
+
+        launch("02-home", HomeActivity::class.java)
+        launch("03-billing", BillingActivity::class.java)
+        launch("04-items", ItemsActivity::class.java)
+        launch("05-settings", SettingsActivity::class.java)
+
+        File(outDir, "RENDERED.txt").writeText(
+            "rendered: " + (rendered.toString().ifBlank { "(none)" }) + "\n" +
+            "failed:\n" + (failed.toString().ifBlank { "  (none)" })
+        )
+        println("[screenshots] rendered: " + rendered)
+        if (failed.isNotBlank()) println("[screenshots] failed:\n" + failed)
+    }
+}
