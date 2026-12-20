@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import com.google.zxing.integration.android.IntentIntegrator
 import com.shopbill.erp.data.Item
 import com.shopbill.erp.data.Pack
+import com.shopbill.erp.data.Variant
 import com.shopbill.erp.util.Catalog
 import com.shopbill.erp.util.Money
 
@@ -171,6 +172,56 @@ class ItemEditActivity : BaseActivity() {
                 root.addView(addPackBtn)
                 root.addView(Ui.gap(this, 10f))
                 renderPacks()
+            }
+
+            // P1S12: one size and colour per row, so a shirt is five sizes by four
+            // colours without becoming twenty items in the list
+            if (item.id > 0) {
+                root.addView(Ui.label(this, "Sizes and colours"))
+                val varBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                root.addView(varBox)
+                fun renderVariants() {
+                    varBox.removeAllViews()
+                    val list = db.variants(item.id)
+                    if (list.isEmpty()) {
+                        varBox.addView(Ui.tv(this, "No sizes yet. Add S, M, L in Navy, White.", 11f, Ui.MUTED))
+                    }
+                    for (v in list) {
+                        varBox.addView(Ui.tv(this,
+                            (if (v.size.isBlank()) "-" else v.size) + " / " +
+                                (if (v.colour.isBlank()) "-" else v.colour) +
+                                (if (v.rate > 0) "  \u00b7  \u20B9" + Money.fmt(v.rate) else "") +
+                                (if (v.stock != 0.0) "  \u00b7  " + Money.qty(v.stock) + " in stock" else ""),
+                            12f, Ui.INK))
+                    }
+                }
+                val addVarBtn = Ui.btn(this, "Add a size / colour", false)
+                addVarBtn.setOnClickListener {
+                    val box = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(18f), dp(6f), dp(18f), 0)
+                    }
+                    val vSize = Ui.field(this, box, "Size (S, M, L, XL, UK-8)", "")
+                    val vColour = Ui.field(this, box, "Colour (Navy, White)", "")
+                    val vBarcode = Ui.field(this, box, "Barcode for this piece (optional)", "")
+                    val vRate = Ui.field(this, box, "Rate for this size (optional)", "", decimal = true)
+                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Add a size / colour").setView(box)
+                        .setPositiveButton("Add") { _, _ ->
+                            val sz = vSize.text.toString().trim()
+                            val co = vColour.text.toString().trim()
+                            if (sz.isEmpty() && co.isEmpty()) {
+                                Ui.toast(this, "A size or a colour is needed")
+                                return@setPositiveButton
+                            }
+                            db.addVariant(Variant(itemId = item.id, size = sz, colour = co,
+                                barcode = vBarcode.text.toString().trim(),
+                                rate = Ui.num(vRate.text.toString())))
+                            renderVariants()
+                        }.setNegativeButton("Cancel", null).show()
+                }
+                root.addView(addVarBtn)
+                root.addView(Ui.gap(this, 10f))
+                renderVariants()
             }
 
             val save = Ui.btn(this, "Save item", true)
