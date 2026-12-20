@@ -77,8 +77,19 @@ class SchemaTest {
             "3000 -> ${db.rateFor("61,62,64", 300000L)} bps\n"
         )
 
-        out.appendText(paiseMigration())
-        out.appendText(ledgerBalances())
+        // A section that throws used to leave the file shorter and the build green, which is
+        // how P1S22 shipped evidence with no ledger block in it. Each section now writes its
+        // own verdict either way, and the test still fails at the end.
+        val failures = ArrayList<String>()
+        fun section(title: String, body: () -> String): String = try {
+            body()
+        } catch (t: Throwable) {
+            failures.add(title + ": " + (t.message ?: t.toString()))
+            "\n" + title + ": FAILED \u2014 " + (t.message ?: t.toString()) + "\n"
+        }
+        out.appendText(section("paise migration") { paiseMigration() })
+        out.appendText(section("ledger") { ledgerBalances() })
+        if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
     /**
@@ -125,13 +136,15 @@ class SchemaTest {
             set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
             set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
         }.timeInMillis
-        val period = db.ledgerRangeTotals(dayFrom, ts)
+        // the close posted after the bill, so the period has to run to now, not to the bill
+        val now = System.currentTimeMillis()
+        val period = db.ledgerRangeTotals(dayFrom, now)
         assertEquals("the day book balances for the period", period[0], period[1])
-        val book = db.cashBook(dayFrom, ts)
+        val book = db.cashBook(dayFrom, now)
         assertTrue("the cash book has no opening line", book.size >= 2)
         assertEquals("cash book closing after the close", "390.00", book.last()[5])
-        assertEquals("the day book lists the bill's postings", true, db.ledgerRange(dayFrom, ts).size >= 3)
-        val wb = db.ledgerWorkbook(dayFrom, ts, "test")
+        assertTrue("the day book lists the bill's postings", db.ledgerRange(dayFrom, now).size >= 3)
+        val wb = db.ledgerWorkbook(dayFrom, now, "test")
         assertEquals("the CA workbook carries four sheets", 4, wb.size)
         assertEquals("trial balance sheet", "Trial balance", wb[1].name)
         assertTrue("the day book sheet totals as balanced",
