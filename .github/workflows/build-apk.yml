@@ -49,6 +49,8 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add -f logs/
           git commit -m "build: compiler error $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
+          git fetch origin main || true
+          git -c pull.rebase=false merge -X ours origin/main -m "build: merge" || true
           git push || true
 
       - name: Upload the main app
@@ -74,18 +76,20 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add -f builds/
           git commit -m "build: apk $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
+          git fetch origin main || true
+          git -c pull.rebase=false merge -X ours origin/main -m "build: merge" || true
           git push || true
 
       # ---- the expensive part, only when asked for on purpose ----
       - name: Enable KVM
-        if: github.event_name == 'workflow_dispatch' && inputs.emulator == 'true'
+        if: (github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(github.event.head_commit.message, '[shots]')
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Try the app on an emulator
-        if: github.event_name == 'workflow_dispatch' && inputs.emulator == 'true'
+        if: (github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(github.event.head_commit.message, '[shots]')
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -130,10 +134,12 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publish what the emulator saw
-        if: github.event_name == 'workflow_dispatch' && inputs.emulator == 'true'
+        if: always() && ((github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(github.event.head_commit.message, '[shots]'))
         run: |
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -f builds/ 2>/dev/null || true
           git commit -m "build: emulator run $(date -u +%Y%m%d-%H%M)" || echo "nothing to commit"
+          git fetch origin main || true
+          git -c pull.rebase=false merge -X ours origin/main -m "build: merge" || true
           git push || true
