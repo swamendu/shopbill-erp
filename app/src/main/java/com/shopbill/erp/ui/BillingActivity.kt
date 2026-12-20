@@ -68,7 +68,6 @@ class BillingActivity : BaseActivity() {
     private lateinit var fUpi: EditText
     private lateinit var fCard: EditText
     private lateinit var fCredit: EditText
-    private lateinit var fFinance: EditText
     private lateinit var upgradeCodeField: EditText
     private var express = false
     private lateinit var expressBox: android.widget.CheckBox
@@ -251,23 +250,9 @@ class BillingActivity : BaseActivity() {
             fCard = tenderField(payCard, "Card")
             upgradeCodeField = Ui.field(this, payCard, "Upgrade code from the company rep (if the scheme needs one)", "")
             fCredit = tenderField(payCard, "Credit (customer pays later)")
-            fFinance = tenderField(payCard, "Finance (company pays later)")
-            if (p?.useFinance != true) {
-                val fi = payCard.indexOfChild(fFinance)
-                if (fi > 0) payCard.getChildAt(fi - 1).visibility = android.view.View.GONE
-                fFinance.visibility = android.view.View.GONE
-            }
             remainView = Ui.tv(this, "", 13f, Ui.INK, true)
             remainView.setPadding(0, dp(10f), 0, dp(4f))
             payCard.addView(remainView)
-            val finBtn = Ui.btn(this, "Finance details (company, EMI)", false)
-            finBtn.setOnClickListener {
-                if (Ui.num(fFinance.text.toString()) <= 0.0) {
-                    Ui.toast(this, "Enter the amount the finance company will pay first"); return@setOnClickListener
-                }
-                financeDialog()
-            }
-            if (p?.useFinance == true) payCard.addView(finBtn)
             if (p?.taxMode == "GST") {
                 payCard.addView(Ui.tv(this, if (p?.rateIncludesTax == true)
                     "Prices include GST \u2014 the tax is inside the rate." else "GST is added on top of the rate.", 11f, Ui.MUTED))
@@ -348,8 +333,7 @@ class BillingActivity : BaseActivity() {
 
     private fun tendered(): Double =
         Ui.num(fCash.text.toString()) + Ui.num(fUpi.text.toString()) +
-            Ui.num(fCard.text.toString()) + Ui.num(fCredit.text.toString()) +
-            Ui.num(fFinance.text.toString())
+            Ui.num(fCard.text.toString()) + Ui.num(fCredit.text.toString())
 
     private fun updateRemaining() {
         if (!this::remainView.isInitialized) return
@@ -496,7 +480,6 @@ class BillingActivity : BaseActivity() {
             o.put("upi", if (this::fUpi.isInitialized) fUpi.text.toString() else "")
             o.put("card", if (this::fCard.isInitialized) fCard.text.toString() else "")
             o.put("credit", if (this::fCredit.isInitialized) fCredit.text.toString() else "")
-            o.put("fin", if (this::fFinance.isInitialized) fFinance.text.toString() else "")
             db.saveDraft(o.toString())
         } catch (e: Exception) { }
     }
@@ -529,7 +512,6 @@ class BillingActivity : BaseActivity() {
             fUpi.setText(o.optString("upi"))
             fCard.setText(o.optString("card"))
             fCredit.setText(o.optString("credit"))
-            fFinance.setText(o.optString("fin"))
             if (custName.text.toString().isNotBlank() || custPhone.text.toString().isNotBlank()) {
                 customerOpen = true
                 renderCustomer()
@@ -644,7 +626,6 @@ class BillingActivity : BaseActivity() {
         val upiRef = Ui.field(this, box, "UPI reference (optional)", splitUpiRef)
         val card = Ui.field(this, box, "Card", if (splitCard > 0) Money.qty(splitCard) else "0", decimal = true)
         val credit = Ui.field(this, box, "Credit (pay later)", if (splitCredit > 0) Money.qty(splitCredit) else "0", decimal = true)
-        val finance = Ui.field(this, box, "Finance (company pays later)", if (splitFinance > 0) Money.qty(splitFinance) else "0", decimal = true)
         val d = AlertDialog.Builder(this).setTitle("Split payment").setView(box)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         d.setOnShowListener {
@@ -653,64 +634,16 @@ class BillingActivity : BaseActivity() {
                 val u = Ui.num(upi.text.toString())
                 val cd = Ui.num(card.text.toString())
                 val cr = Ui.num(credit.text.toString())
-                val fi = Ui.num(finance.text.toString())
-                val sum = Money.r2(c + u + cd + cr + fi)
+                val sum = Money.r2(c + u + cd + cr)
                 if (sum <= 0.0) { Ui.toast(this, "Enter at least one amount"); return@setOnClickListener }
                 if (Math.abs(sum - rounded) > 0.5) {
                     Ui.toast(this, "Adds up to \u20B9" + Money.fmt(sum) + " \u2014 bill is \u20B9" + Money.fmt(rounded))
                     return@setOnClickListener
                 }
-                splitCash = c; splitUpi = u; splitCard = cd; splitCredit = cr; splitFinance = fi
+                splitCash = c; splitUpi = u; splitCard = cd; splitCredit = cr; splitFinance = 0.0
                 splitUpiRef = upiRef.text.toString().trim()
                 d.dismiss()
-                if (fi > 0) financeDialog()
                 Ui.toast(this, "Split saved")
-            }
-        }
-        d.show()
-    }
-
-    private fun financeDialog() {
-        val companies = listOf("Bajaj Finserv", "HDB Financial", "IDFC First", "TVS Credit", "Home Credit", "Other")
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
-        box.addView(Ui.label(this, "Finance company"))
-        val compSp = Ui.spinner(this, companies, companies.firstOrNull { it == finCompany } ?: companies[0])
-        box.addView(compSp)
-        val compOther = Ui.field(this, box, "Company name (only if Other)", if (companies.contains(finCompany)) "" else finCompany)
-        val ref = Ui.field(this, box, "Loan / reference number", finRef)
-        box.addView(Ui.tv(this, "The cash, UPI and card amounts above are what the customer paid now. This is the part the finance company pays later.", 11f, Ui.MUTED))
-        val months = Ui.field(this, box, "EMI months (e.g. 10)", if (finMonths > 0) finMonths.toString() else "", numeric = true)
-        val emi = Ui.field(this, box, "EMI per month", if (finEmi > 0) Money.qty(finEmi) else "", decimal = true)
-        var startTs = if (finStart > 0) finStart else System.currentTimeMillis() + 30L * 86400000L
-        val startTv = Ui.tv(this, "First EMI: " + db.tsDate(startTs), 13f, Ui.INK)
-        startTv.setPadding(0, dp(8f), 0, dp(4f))
-        box.addView(startTv)
-        val pickBtn = Ui.btn(this, "Pick first EMI date", false)
-        box.addView(pickBtn)
-        val d = AlertDialog.Builder(this).setTitle("Finance details").setView(box)
-            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
-        pickBtn.setOnClickListener {
-            val cal = Calendar.getInstance()
-            cal.timeInMillis = startTs
-            android.app.DatePickerDialog(this, { _, y, m, day ->
-                val c2 = Calendar.getInstance()
-                c2.set(y, m, day, 0, 0, 0); c2.set(Calendar.MILLISECOND, 0)
-                startTs = c2.timeInMillis
-                startTv.text = "First EMI: " + db.tsDate(startTs)
-            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-        }
-        d.setOnShowListener {
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                var company = companies[compSp.selectedItemPosition]
-                if (company == "Other") company = compOther.text.toString().trim()
-                if (company.isBlank()) { compOther.error = "Company is required"; return@setOnClickListener }
-                finCompany = company
-                finRef = ref.text.toString().trim()
-                finMonths = Ui.num(months.text.toString()).toInt()
-                finEmi = Ui.num(emi.text.toString())
-                finStart = startTs
-                d.dismiss()
-                Ui.toast(this, "Finance saved: " + company)
             }
         }
         d.show()
@@ -884,7 +817,7 @@ class BillingActivity : BaseActivity() {
         val upi = Ui.num(fUpi.text.toString())
         val card = Ui.num(fCard.text.toString())
         val credit = Ui.num(fCredit.text.toString())
-        val fin = Ui.num(fFinance.text.toString())
+        val fin = 0.0   // finance removed in P1S3; kept at zero so the payment path is unchanged
         val paid = Money.r2(cash + upi + card + credit + fin)
         if (paid <= 0.0) { Ui.toast(this, "Enter what the customer paid"); return }
         if (Math.abs(paid - rounded) > 0.5) {
@@ -898,18 +831,11 @@ class BillingActivity : BaseActivity() {
             Ui.toast(this, "Composition dealers cannot make inter-state supplies. This GSTIN is from " + stateName(otherState) + ".")
             return
         }
-        if (express && fin > 0) {
-            Ui.toast(this, "A finance sale cannot be an express bill \u2014 finance needs the full details")
-            return
-        }
         if (express && !Session.isManager() && rounded > 25000.0) {
             Ui.toast(this, "Express bills over \u20B925,000 need a manager PIN")
             return
         }
         if (express && !Session.isManager() && rounded > 25000.0) return
-        if (fin > 0 && finCompany.isBlank()) {
-            Ui.toast(this, "Tap Finance details and add the company and EMI"); return
-        }
         val used = listOf("Cash" to cash, "UPI" to upi, "Card" to card, "Credit" to credit, "Finance" to fin)
             .filter { it.second > 0.0 }
         val mode = if (used.size == 1) used[0].first else "Split"

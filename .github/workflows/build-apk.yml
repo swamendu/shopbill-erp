@@ -15,7 +15,7 @@ on:
         default: 'false'
 
 env:
-  STAGE: P1S2.1
+  STAGE: P1S3
 
 permissions:
   contents: write
@@ -102,33 +102,34 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            mkdir -p builds/screenshots
-            rm -f builds/screenshots/*.png
+            SHOT=builds/screenshots/${{ env.STAGE }}
+            mkdir -p $SHOT
+            rm -f $SHOT/*.png
             adb install -r app/build/outputs/apk/real/release/ShopBill-${{ env.STAGE }}-real-release.apk >> builds/emulator.log 2>&1 || true
             if ! adb shell pm path com.shopbill.erp >> builds/emulator.log 2>&1; then
-              echo "install failed, no screenshots this run" > builds/screenshots/INSTALL-FAILED.txt
+              echo "install failed, no screenshots this run" > $SHOT/INSTALL-FAILED.txt
               exit 0
             fi
             adb logcat -c
             adb shell monkey -p com.shopbill.erp -c android.intent.category.LAUNCHER 1 >> builds/emulator.log 2>&1
             sleep 8
-            adb exec-out screencap -p > builds/screenshots/01-launch.png
+            adb exec-out screencap -p > $SHOT/01-launch.png
             sleep 10
-            adb exec-out screencap -p > builds/screenshots/02-second.png
+            adb exec-out screencap -p > $SHOT/02-second.png
             adb root >/dev/null 2>&1 || true
             adb wait-for-device
             adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.SettingsActivity >> builds/emulator.log 2>&1 || true
             sleep 4
-            adb exec-out screencap -p > builds/screenshots/03-settings.png
+            adb exec-out screencap -p > $SHOT/03-settings.png
             adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.DemoBuildActivity --ei trade 2 --ei role 0 >> builds/emulator.log 2>&1 || true
             sleep 18
-            adb exec-out screencap -p > builds/screenshots/04-demo-home.png
+            adb exec-out screencap -p > $SHOT/04-demo-home.png
             adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.BillingActivity >> builds/emulator.log 2>&1 || true
             sleep 6
-            adb exec-out screencap -p > builds/screenshots/05-billing.png
+            adb exec-out screencap -p > $SHOT/05-billing.png
             adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.ItemsActivity >> builds/emulator.log 2>&1 || true
             sleep 5
-            adb exec-out screencap -p > builds/screenshots/06-items.png
+            adb exec-out screencap -p > $SHOT/06-items.png
             adb logcat -d > builds/logcat.txt 2>&1
             grep -q "FATAL EXCEPTION" builds/logcat.txt && echo "crash" > builds/CRASH.txt || true
             exit 0
@@ -144,7 +145,7 @@ jobs:
       - name: Publish what the emulator saw
         if: always() && ((github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(github.event.head_commit.message, '[shots]'))
         run: |
-          if [ -f builds/screenshots/INSTALL-FAILED.txt ]; then echo "install failed, nothing to publish"; exit 0; fi
+          if ls builds/screenshots/*/INSTALL-FAILED.txt >/dev/null 2>&1; then echo "install failed, nothing to publish"; exit 0; fi
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -f builds/ 2>/dev/null || true

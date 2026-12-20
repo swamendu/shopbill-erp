@@ -186,7 +186,6 @@ class SetupActivity : BaseActivity() {
     private fun pickType(name: String) {
         val p = Catalog.PRESETS.firstOrNull { it.name == name } ?: return
         draft.businessType = p.name
-        draft.useFinance = p.finance
         selectedUnits.clear()
         selectedUnits.addAll(p.units)
         render()
@@ -200,7 +199,6 @@ class SetupActivity : BaseActivity() {
         c.addView(Ui.tv(this, "Units: " + p.units.joinToString(", "), 11f, Ui.MUTED))
         c.setOnClickListener {
             draft.businessType = p.name
-            draft.useFinance = p.finance
             selectedUnits.clear()
             selectedUnits.addAll(p.units)
             render()
@@ -259,7 +257,6 @@ class SetupActivity : BaseActivity() {
         other.addView(Ui.tv(this, "Type your own trade name, then tick the units you sell in.", 11f, Ui.MUTED))
         other.setOnClickListener {
             draft.businessType = "Other"
-            draft.useFinance = false
             selectedUnits.clear()
             render()
         }
