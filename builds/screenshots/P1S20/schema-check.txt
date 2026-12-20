@@ -1,0 +1,13 @@
+schema check: PASSED
+item_packs: row 1, factor 50.0
+item_variants: row 1, L/Navy
+item_batches: row 1, B2411 exp 2027-08-31
+tax_rates: 6 rows, apparel 2000 -> 500 bps, 3000 -> 1800 bps
+
+paise migration (P1S20), run on a rupee-era database:
+  paise migration: PASSED
+  money columns: 22
+  totals before, in paise: 8237049
+  totals after, in paise: 8237049
+  rows: 6 -> 6
+  checked: 22 money columns, 13 values, 6 rows, every total unchanged
