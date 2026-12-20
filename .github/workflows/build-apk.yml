@@ -95,6 +95,9 @@ jobs:
         run: |
           mkdir -p builds
           cp app/build/outputs/apk/real/release/*.apk "builds/${{ steps.apk.outputs.apk }}"
+          # keep the "latest" pointer honest: it was left stale by an older pipeline and
+          # a shopkeeper who picked it up would have installed a build from weeks ago
+          cp app/build/outputs/apk/real/release/*.apk builds/ShopBill-ERP-latest.apk
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -f builds/
