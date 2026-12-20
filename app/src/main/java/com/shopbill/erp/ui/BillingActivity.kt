@@ -47,17 +47,17 @@ class BillingActivity : BaseActivity() {
     private var custHint: TextView? = null
     private var finCompany = ""
     private var finRef = ""
-    private var finDown = 0.0
+    private var finDown = 0L
     private var finDownMode = "Cash"
-    private var finEmi = 0.0
+    private var finEmi = 0L
     private var finMonths = 0
     private var finStart = 0L
-    private var splitCash = 0.0
-    private var splitUpi = 0.0
+    private var splitCash = 0L
+    private var splitUpi = 0L
     private var splitUpiRef = ""
-    private var splitCard = 0.0
-    private var splitCredit = 0.0
-    private var splitFinance = 0.0
+    private var splitCard = 0L
+    private var splitCredit = 0L
+    private var splitFinance = 0L
     private var paymentMode = "Cash"
     private var upiRef = ""
     private var upiRefField: EditText? = null
@@ -113,7 +113,7 @@ class BillingActivity : BaseActivity() {
             return
         }
         screen("New bill", back = true, footer = { bar ->
-            footerTotal = Ui.tv(this, "\u20B9" + Money.fmt(0.0), 18f, Ui.INK, true)
+            footerTotal = Ui.tv(this, "\u20B9" + Money.fmt(0L), 18f, Ui.INK, true)
             val r = Ui.row(this)
             r.addView(footerTotal, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             bar.addView(r)
@@ -372,25 +372,25 @@ class BillingActivity : BaseActivity() {
         return e
     }
 
-    private fun tendered(): Double =
-        Ui.num(fCash.text.toString()) + Ui.num(fUpi.text.toString()) +
-            Ui.num(fCard.text.toString()) + Ui.num(fCredit.text.toString())
+    private fun tendered(): Long =
+        Money.p(fCash.text.toString()) + Money.p(fUpi.text.toString()) +
+            Money.p(fCard.text.toString()) + Money.p(fCredit.text.toString())
 
     private fun updateRemaining() {
         if (!this::remainView.isInitialized) return
         val (t, tx, _) = totals()
         val total = Money.roundRupee(t + tx)
-        val paid = Money.r2(tendered())
-        val diff = Money.r2(total - paid)
+        val paid = tendered()
+        val diff = total - paid
         remainView.text = when {
-            total <= 0.0 -> "Add items to see the balance"
-            diff > 0.5 -> "\u20B9" + Money.fmt(diff) + " still unpaid"
-            diff < -0.5 -> "\u20B9" + Money.fmt(-diff) + " more than the bill"
+            total <= 0L -> "Add items to see the balance"
+            diff > 50L -> "\u20B9" + Money.fmt(diff) + " still unpaid"
+            diff < -50L -> "\u20B9" + Money.fmt(-diff) + " more than the bill"
             else -> "Paid in full"
         }
         remainView.setTextColor(when {
-            total <= 0.0 -> Ui.MUTED
-            Math.abs(diff) <= 0.5 -> Ui.BRAND
+            total <= 0L -> Ui.MUTED
+            Math.abs(diff) <= 50L -> Ui.BRAND
             else -> Ui.DANGER
         })
     }
@@ -513,9 +513,9 @@ class BillingActivity : BaseActivity() {
                     looseTap(item)
                 } else {
                     val pk = packs[which - 1]
-                    val rate = if (pk.rate > 0) pk.rate else item.rate * pk.factor
-                    val costFloor = item.landing * pk.factor
-                    if (costFloor > 0 && rate < costFloor) {
+                    val rate = if (pk.rate > 0) pk.rate else Money.mul(item.rate, pk.factor)
+                    val costFloor = Money.mul(item.landing, pk.factor)
+                    if (costFloor > 0L && rate < costFloor) {
                         Ui.toast(this, "That pack rate is below cost \u2014 add it and a manager must authorise it")
                         addToCartWithQty(item, pk.factor)
                     } else {
@@ -528,9 +528,9 @@ class BillingActivity : BaseActivity() {
     }
 
     /** A line at a stated rate: the pack price path, kept separate from addToCart. */
-    private fun addLineWithRate(item: Item, qty: Double, rate: Double) {
+    private fun addLineWithRate(item: Item, qty: Double, rate: Long) {
         if (!allowed(item)) { refuse(item); return }
-        if (qty <= 0.0 || rate <= 0.0) return
+        if (qty <= 0.0 || rate <= 0L) return
         cart.add(CartLine(item = item, qty = qty, rate = rate))
         renderCart()
     }
@@ -569,6 +569,7 @@ class BillingActivity : BaseActivity() {
                     .put("serial", l.serial).put("overriddenBy", l.overriddenBy))
             }
             val o = org.json.JSONObject()
+            o.put("unit", "paise")
             o.put("lines", arr)
             o.put("head", saleHead)
             o.put("phone", if (this::custPhone.isInitialized) custPhone.text.toString() else "")
@@ -589,17 +590,23 @@ class BillingActivity : BaseActivity() {
             val o = org.json.JSONObject(json)
             val arr = o.optJSONArray("lines") ?: return
             if (arr.length() == 0) return
+            // a draft written before P1S20 holds rupees; it becomes paise on the way in
+            val old = o.optString("unit", "") != "paise"
             for (i in 0 until arr.length()) {
                 val l = arr.getJSONObject(i)
                 val item = Item(
                     id = l.optLong("itemId"), name = l.optString("name"), brand = l.optString("brand"),
                     variant = l.optString("variant"), hsn = l.optString("hsn"), unit = l.optString("unit"),
-                    taxRate = l.optDouble("taxRate", 18.0), mrp = l.optDouble("mrp", 0.0),
-                    mop = l.optDouble("mop", 0.0), landing = l.optDouble("landing", 0.0),
-                    rate = l.optDouble("listRate", 0.0), active = true
+                    taxRate = l.optDouble("taxRate", 18.0),
+                    mrp = if (old) Money.p(l.optDouble("mrp", 0.0)) else l.optLong("mrp"),
+                    mop = if (old) Money.p(l.optDouble("mop", 0.0)) else l.optLong("mop"),
+                    landing = if (old) Money.p(l.optDouble("landing", 0.0)) else l.optLong("landing"),
+                    rate = if (old) Money.p(l.optDouble("listRate", 0.0)) else l.optLong("listRate"),
+                    active = true
                 )
                 cart.add(CartLine(item = item, qty = l.optDouble("qty", 1.0),
-                    rate = l.optDouble("rate", 0.0), discount = l.optDouble("discount", 0.0),
+                    rate = if (old) Money.p(l.optDouble("rate", 0.0)) else l.optLong("rate"),
+                    discount = if (old) Money.p(l.optDouble("discount", 0.0)) else l.optLong("discount"),
                     serial = l.optString("serial"), overriddenBy = l.optString("overriddenBy")))
             }
             saleHead = o.optString("head", "GOODS")
@@ -663,19 +670,19 @@ class BillingActivity : BaseActivity() {
         val desc = if (isManual) Ui.field(this, box, "Description", line.item.name) else null
         val hsn = if (isManual) Ui.field(this, box, "HSN / SAC (optional)", line.item.hsn) else null
         val qty = Ui.field(this, box, "Quantity (" + line.item.unit + ")", Money.qty(line.qty), decimal = true)
-        val rate = Ui.field(this, box, "Selling rate", line.rate.toString(), decimal = true)
-        val disc = Ui.field(this, box, "Discount (₹)", line.discount.toString(), decimal = true)
+        val rate = Ui.field(this, box, "Selling rate", Money.rupees(line.rate).toString(), decimal = true)
+        val disc = Ui.field(this, box, "Discount (₹)", Money.rupees(line.discount).toString(), decimal = true)
         if (isManual) box.addView(Ui.tv(this, "Manual entry: change anything you like, no PIN needed.", 11f, Ui.MUTED))
         else box.addView(Ui.tv(this, "Changing the selling rate needs a PIN and records who authorised it.", 11f, Ui.MUTED))
         AlertDialog.Builder(this).setTitle(line.item.fullName()).setView(box)
             .setPositiveButton("Save") { _, _ ->
                 val newQty = Ui.num(qty.text.toString()).let { if (it <= 0) 1.0 else it }
-                val newRate = Ui.num(rate.text.toString())
-                val newDisc = Ui.num(disc.text.toString())
+                val newRate = Money.p(rate.text.toString())
+                val newDisc = Money.p(disc.text.toString())
                 val apply = {
                     line.qty = newQty; line.rate = newRate; line.discount = newDisc; renderCart()
                 }
-                if (!isManual && line.item.mrp > 0 && newRate > line.item.mrp + 0.005) {
+                if (!isManual && line.item.mrp > 0L && newRate > line.item.mrp) {
                     Ui.toast(this, "Cannot sell above MRP \u20B9" + Money.fmt(line.item.mrp) +
                         " \u2014 that is an offence under the Legal Metrology Rules")
                     return@setPositiveButton
@@ -685,7 +692,7 @@ class BillingActivity : BaseActivity() {
                     hsn?.let { line.item.hsn = it.text.toString().trim() }
                     line.overriddenBy = ""
                     apply()
-                } else if (Math.abs(newRate - line.item.rate) > 0.005) {
+                } else if (newRate != line.item.rate) {
                     authorizeOverride(line.item, newRate) { who ->
                         line.overriddenBy = who
                         apply()
@@ -719,26 +726,26 @@ class BillingActivity : BaseActivity() {
         val rounded = Money.roundRupee(t.first + t.second)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         box.addView(Ui.tv(this, "Bill total \u20B9" + Money.fmt(rounded) + ". The parts must add up to this.", 12f, Ui.MUTED))
-        val cash = Ui.field(this, box, "Cash", if (splitCash > 0) Money.qty(splitCash) else "0", decimal = true)
-        val upi = Ui.field(this, box, "UPI", if (splitUpi > 0) Money.qty(splitUpi) else "0", decimal = true)
+        val cash = Ui.field(this, box, "Cash", if (splitCash > 0) Money.fmt(splitCash) else "0", decimal = true)
+        val upi = Ui.field(this, box, "UPI", if (splitUpi > 0) Money.fmt(splitUpi) else "0", decimal = true)
         val upiRef = Ui.field(this, box, "UPI reference (optional)", splitUpiRef)
-        val card = Ui.field(this, box, "Card", if (splitCard > 0) Money.qty(splitCard) else "0", decimal = true)
-        val credit = Ui.field(this, box, "Credit (pay later)", if (splitCredit > 0) Money.qty(splitCredit) else "0", decimal = true)
+        val card = Ui.field(this, box, "Card", if (splitCard > 0) Money.fmt(splitCard) else "0", decimal = true)
+        val credit = Ui.field(this, box, "Credit (pay later)", if (splitCredit > 0) Money.fmt(splitCredit) else "0", decimal = true)
         val d = AlertDialog.Builder(this).setTitle("Split payment").setView(box)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         d.setOnShowListener {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val c = Ui.num(cash.text.toString())
-                val u = Ui.num(upi.text.toString())
-                val cd = Ui.num(card.text.toString())
-                val cr = Ui.num(credit.text.toString())
-                val sum = Money.r2(c + u + cd + cr)
-                if (sum <= 0.0) { Ui.toast(this, "Enter at least one amount"); return@setOnClickListener }
-                if (Math.abs(sum - rounded) > 0.5) {
+                val c = Money.p(cash.text.toString())
+                val u = Money.p(upi.text.toString())
+                val cd = Money.p(card.text.toString())
+                val cr = Money.p(credit.text.toString())
+                val sum = c + u + cd + cr
+                if (sum <= 0L) { Ui.toast(this, "Enter at least one amount"); return@setOnClickListener }
+                if (Math.abs(sum - rounded) > 50L) {
                     Ui.toast(this, "Adds up to \u20B9" + Money.fmt(sum) + " \u2014 bill is \u20B9" + Money.fmt(rounded))
                     return@setOnClickListener
                 }
-                splitCash = c; splitUpi = u; splitCard = cd; splitCredit = cr; splitFinance = 0.0
+                splitCash = c; splitUpi = u; splitCard = cd; splitCredit = cr; splitFinance = 0L
                 splitUpiRef = upiRef.text.toString().trim()
                 d.dismiss()
                 Ui.toast(this, "Split saved")
@@ -767,11 +774,11 @@ class BillingActivity : BaseActivity() {
         val split = Ui.tv(this, "", 11f, Ui.MUTED)
         box.addView(split)
         val recompute = {
-            val r = Ui.num(rate.text.toString())
+            val r = Money.p(rate.text.toString())
             val t = Catalog.TAX_RATES[taxSp.selectedItemPosition]
-            if (r <= 0) split.text = "GST is inside this price, not added on top."
+            if (r <= 0L) split.text = "GST is inside this price, not added on top."
             else {
-                val base = r / (1 + t / 100.0)
+                val base = if (t > 0) r - Money.pct(r, t * 100.0 / (100.0 + t)) else r
                 split.text = "Customer pays \u20B9" + Money.fmt(r) + " \u00B7 taxable \u20B9" + Money.fmt(base) +
                     " \u00B7 GST \u20B9" + Money.fmt(r - base)
             }
@@ -795,7 +802,7 @@ class BillingActivity : BaseActivity() {
                 val name = desc.text.toString().trim()
                 if (name.isEmpty()) { desc.error = "Description is required"; return@setOnClickListener }
                 val q = Ui.num(qty.text.toString()).let { if (it <= 0) 1.0 else it }
-                val r = Ui.num(rate.text.toString())
+                val r = Money.p(rate.text.toString())
                 val item = Item(
                     id = 0L,
                     name = name,
@@ -803,7 +810,7 @@ class BillingActivity : BaseActivity() {
                     unit = units[unitSp.selectedItemPosition],
                     rate = r,
                     taxRate = Catalog.TAX_RATES[taxSp.selectedItemPosition],
-                    stock = 0.0, cost = 0.0, lowStock = 0.0, trackSerial = false, active = true
+                    stock = 0.0, cost = 0L, lowStock = 0.0, trackSerial = false, active = true
                 )
                 cart.add(CartLine(item = item, qty = q, rate = r))
                 d.dismiss()
@@ -813,29 +820,29 @@ class BillingActivity : BaseActivity() {
         d.show()
     }
 
-    private fun authorizeOverride(item: Item, newRate: Double, onOk: (String) -> Unit) {
+    private fun authorizeOverride(item: Item, newRate: Long, onOk: (String) -> Unit) {
         val users = db.users()
         if (users.isEmpty()) { Ui.toast(this, "No users set up"); return }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         box.addView(Ui.tv(this, "Rate ₹" + Money.fmt(item.rate) + "  →  ₹" + Money.fmt(newRate), 14f, Ui.INK, true))
         val sc = db.activeScheme(item.id)
-        if (item.mop > 0) {
+        if (item.mop > 0L) {
             val offMop = item.mop - newRate
-            val brand = sc?.cashBrand ?: 0.0
+            val brand = sc?.cashBrand ?: 0L
             box.addView(Ui.tv(this, "MOP \u20B9" + Money.fmt(item.mop) +
                 (if (sc != null) "  \u00B7  " + sc.name + ": company \u20B9" + Money.fmt(brand) else "  \u00B7  no scheme running"),
                 11f, Ui.MUTED))
-            if (offMop > 0) {
-                val dealerShare = (offMop - brand).coerceAtLeast(0.0)
+            if (offMop > 0L) {
+                val dealerShare = (offMop - brand).coerceAtLeast(0L)
                 box.addView(Ui.tv(this, "Discount \u20B9" + Money.fmt(offMop) + " \u2014 company pays \u20B9" +
                     Money.fmt(minOf(brand, offMop)) + ", your money \u20B9" + Money.fmt(dealerShare), 12f,
-                    if (dealerShare > 0) Ui.DANGER else Ui.BRAND))
+                    if (dealerShare > 0L) Ui.DANGER else Ui.BRAND))
             }
         }
-        if (item.landing > 0 && newRate < item.landing) {
+        if (item.landing > 0L && newRate < item.landing) {
             box.addView(Ui.tv(this, "Below the landing price of \u20B9" + Money.fmt(item.landing) +
                 " \u2014 this sale loses \u20B9" + Money.fmt(item.landing - newRate), 12f, Ui.DANGER))
-        } else if (item.cost > 0 && newRate < item.cost) {
+        } else if (item.cost > 0L && newRate < item.cost) {
             box.addView(Ui.tv(this, "Warning: this is below the purchase cost of \u20B9" + Money.fmt(item.cost), 12f, Ui.DANGER))
         }
         box.addView(Ui.label(this, "Who is authorising this?"))
@@ -854,17 +861,23 @@ class BillingActivity : BaseActivity() {
         d.show()
     }
 
-    private fun totals(): Triple<Double, Double, Double> {
+    /** taxable, tax and gross, all in paise. Tax is split out of an inclusive price once, to the paisa. */
+    private fun totals(): Triple<Long, Long, Long> {
         val incl = p?.rateIncludesTax == true && p?.taxMode == "GST"
-        var taxable = 0.0; var tax = 0.0; var gross = 0.0
+        var taxable = 0L; var tax = 0L; var gross = 0L
         for (l in cart) {
             val amt = l.amount()
             gross += amt
             if (p?.taxMode != "GST") { taxable += amt; continue }
             // a manual line is always what the customer pays: the tax sits inside the typed price
             val inclusive = incl || l.item.id == 0L
-            if (inclusive) { val base = amt / (1 + l.item.taxRate / 100.0); taxable += base; tax += amt - base }
-            else { taxable += amt; tax += amt * l.item.taxRate / 100.0 }
+            if (inclusive) {
+                val t = Money.pct(amt, l.item.taxRate * 100.0 / (100.0 + l.item.taxRate))
+                taxable += amt - t; tax += t
+            } else {
+                val t = Money.pct(amt, l.item.taxRate)
+                taxable += amt; tax += t
+            }
         }
         return Triple(taxable, tax, gross)
     }
@@ -879,8 +892,9 @@ class BillingActivity : BaseActivity() {
         if (p?.taxMode == "GST") {
             val intra = true
             if (intra) {
-                card.addView(Ui.kv(this, "SGST", "\u20B9" + Money.fmt(tax / 2)))
-                card.addView(Ui.kv(this, "CGST", "\u20B9" + Money.fmt(tax / 2)))
+                val half = Money.half(tax)
+                card.addView(Ui.kv(this, "SGST", "\u20B9" + Money.fmt(half)))
+                card.addView(Ui.kv(this, "CGST", "\u20B9" + Money.fmt(tax - half)))
             }
         }
         card.addView(Ui.rule(this))
@@ -897,14 +911,14 @@ class BillingActivity : BaseActivity() {
         val exact = taxable + tax
         val rounded = Money.roundRupee(exact)
 
-        val cash = Ui.num(fCash.text.toString())
-        val upi = Ui.num(fUpi.text.toString())
-        val card = Ui.num(fCard.text.toString())
-        val credit = Ui.num(fCredit.text.toString())
-        val fin = 0.0   // finance removed in P1S3; kept at zero so the payment path is unchanged
-        val paid = Money.r2(cash + upi + card + credit + fin)
-        if (paid <= 0.0) { Ui.toast(this, "Enter what the customer paid"); return }
-        if (Math.abs(paid - rounded) > 0.5) {
+        val cash = Money.p(fCash.text.toString())
+        val upi = Money.p(fUpi.text.toString())
+        val card = Money.p(fCard.text.toString())
+        val credit = Money.p(fCredit.text.toString())
+        val fin = 0L   // finance removed in P1S3; kept at zero so the payment path is unchanged
+        val paid = cash + upi + card + credit + fin
+        if (paid <= 0L) { Ui.toast(this, "Enter what the customer paid"); return }
+        if (Math.abs(paid - rounded) > 50L) {
             Ui.toast(this, if (paid < rounded)
                 "\u20B9" + Money.fmt(rounded - paid) + " still unpaid"
             else "\u20B9" + Money.fmt(paid - rounded) + " more than the bill total")
@@ -915,13 +929,12 @@ class BillingActivity : BaseActivity() {
             Ui.toast(this, "Composition dealers cannot make inter-state supplies. This GSTIN is from " + stateName(otherState) + ".")
             return
         }
-        if (express && !Session.isManager() && rounded > 25000.0) {
+        if (express && !Session.isManager() && rounded > Money.p(25000.0)) {
             Ui.toast(this, "Express bills over \u20B925,000 need a manager PIN")
             return
         }
-        if (express && !Session.isManager() && rounded > 25000.0) return
         val used = listOf("Cash" to cash, "UPI" to upi, "Card" to card, "Credit" to credit, "Finance" to fin)
-            .filter { it.second > 0.0 }
+            .filter { it.second > 0L }
         val mode = if (used.size == 1) used[0].first else "Split"
         val pays = used.map {
             com.shopbill.erp.data.Payment(
@@ -935,17 +948,17 @@ class BillingActivity : BaseActivity() {
         var schemeName = ""
         var schemeCompany = ""
         var needsCode = false
-        var brandDisc = 0.0
-        var dealerDisc = 0.0
+        var brandDisc = 0L
+        var dealerDisc = 0L
         for (l in cart) {
             if (l.item.id == 0L) continue
             val sc = db.activeScheme(l.item.id) ?: continue
             if (schemeName.isBlank()) { schemeName = sc.name; schemeCompany = sc.company }
             if (sc.needsCode) needsCode = true
             val brand = if (mode == "Finance") sc.finBrand else sc.cashBrand
-            val off = (l.item.mop - l.rate) * l.qty
-            if (off > 0) {
-                val b = minOf(brand * l.qty, off)
+            val off = Money.mul(l.item.mop - l.rate, l.qty)
+            if (off > 0L) {
+                val b = minOf(Money.mul(brand, l.qty), off)
                 brandDisc += b
                 dealerDisc += (off - b)
             }
@@ -975,14 +988,14 @@ class BillingActivity : BaseActivity() {
             customerAddress = cAddr,
             customerPhoto = "",
             upiRef = upiRefField?.text?.toString()?.trim() ?: "",
-            financeCompany = if (fin > 0) finCompany else "",
-            financeRef = if (fin > 0) finRef else "",
-            downPayment = Money.r2(cash + upi + card),
+            financeCompany = if (fin > 0L) finCompany else "",
+            financeRef = if (fin > 0L) finRef else "",
+            downPayment = cash + upi + card,
             downPaymentMode = if (used.size > 1) "Split" else if (used.isNotEmpty()) used[0].first else "",
             financeAmount = fin,
-            emiAmount = if (fin > 0) finEmi else 0.0,
-            emiMonths = if (fin > 0) finMonths else 0,
-            emiStart = if (fin > 0) finStart else 0L,
+            emiAmount = if (fin > 0L) finEmi else 0L,
+            emiMonths = if (fin > 0L) finMonths else 0,
+            emiStart = if (fin > 0L) finStart else 0L,
             paymentMode = mode,
             saleHead = saleHead,
             gstRegime = pr.gstRegime,
@@ -993,18 +1006,18 @@ class BillingActivity : BaseActivity() {
             schemeName = schemeName,
             schemeCompany = schemeCompany,
             upgradeCode = if (this::upgradeCodeField.isInitialized) upgradeCodeField.text.toString().trim() else "",
-            brandDiscount = Money.r2(brandDisc),
-            dealerDiscount = Money.r2(dealerDisc),
+            brandDiscount = brandDisc,
+            dealerDiscount = dealerDisc,
             subtotal = gross,
             discount = cart.sumOf { it.discount },
-            taxable = Money.r2(taxable),
-            cgst = if (pr.taxMode == "GST") Money.r2(tax / 2) else 0.0,
-            sgst = if (pr.taxMode == "GST") Money.r2(tax / 2) else 0.0,
-            igst = 0.0,
-            roundOff = Money.r2(rounded - exact),
+            taxable = taxable,
+            cgst = if (pr.taxMode == "GST") Money.half(tax) else 0L,
+            sgst = if (pr.taxMode == "GST") tax - Money.half(tax) else 0L,
+            igst = 0L,
+            roundOff = rounded - exact,
             grandTotal = rounded,
             payments = pays,
-            status = if (credit > 0) "CREDIT" else "PAID",
+            status = if (credit > 0L) "CREDIT" else "PAID",
             createdBy = Session.user,
             uuid = java.util.UUID.randomUUID().toString(),
             deviceId = pr.deviceId
@@ -1014,9 +1027,9 @@ class BillingActivity : BaseActivity() {
         val lines = cart.map { l ->
             InvoiceLine(
                 descr = l.item.fullName(), hsn = l.item.hsn, qty = l.qty, unit = l.item.unit,
-                rate = l.rate, amount = Money.r2(l.amount()),
+                rate = l.rate, amount = l.amount(),
                 taxRate = if (pr.taxMode == "GST") l.item.taxRate else 0.0,
-                taxAmount = if (pr.taxMode == "GST") Money.r2(l.amount() * l.item.taxRate / 100.0) else 0.0,
+                taxAmount = if (pr.taxMode == "GST") Money.pct(l.amount(), l.item.taxRate) else 0L,
                 serial = l.serial, itemId = l.item.id, overriddenBy = l.overriddenBy
             )
         }
@@ -1032,11 +1045,11 @@ class BillingActivity : BaseActivity() {
     private fun buildPayments(): List<com.shopbill.erp.data.Payment> {
         if (paymentMode != "Split") return emptyList()
         val out = ArrayList<com.shopbill.erp.data.Payment>()
-        if (splitCash > 0) out.add(com.shopbill.erp.data.Payment("Cash", splitCash, ""))
-        if (splitUpi > 0) out.add(com.shopbill.erp.data.Payment("UPI", splitUpi, splitUpiRef))
-        if (splitCard > 0) out.add(com.shopbill.erp.data.Payment("Card", splitCard, ""))
-        if (splitCredit > 0) out.add(com.shopbill.erp.data.Payment("Credit", splitCredit, ""))
-        if (splitFinance > 0) out.add(com.shopbill.erp.data.Payment("Finance", splitFinance, finRef))
+        if (splitCash > 0L) out.add(com.shopbill.erp.data.Payment("Cash", splitCash, ""))
+        if (splitUpi > 0L) out.add(com.shopbill.erp.data.Payment("UPI", splitUpi, splitUpiRef))
+        if (splitCard > 0L) out.add(com.shopbill.erp.data.Payment("Card", splitCard, ""))
+        if (splitCredit > 0L) out.add(com.shopbill.erp.data.Payment("Credit", splitCredit, ""))
+        if (splitFinance > 0L) out.add(com.shopbill.erp.data.Payment("Finance", splitFinance, finRef))
         return out
     }
 

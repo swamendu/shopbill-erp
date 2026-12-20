@@ -120,12 +120,12 @@ class ItemEditActivity : BaseActivity() {
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             })
 
-            fRate = Ui.field(this, root, "Selling rate (per unit)", item.rate.toString(), decimal = true)
-            fMrp = Ui.field(this, root, "MRP", item.mrp.toString(), decimal = true)
+            fRate = Ui.field(this, root, "Selling rate (per unit)", Money.rupees(item.rate).toString(), decimal = true)
+            fMrp = Ui.field(this, root, "MRP", Money.rupees(item.mrp).toString(), decimal = true)
             fCost = Ui.field(this, root, "Approximate cost (optional \u2014 the distributor's invoice sets the real cost)",
-                if (item.cost > 0) item.cost.toString() else "", decimal = true)
-            fMop = Ui.field(this, root, "MOP \u2014 the price the company wants you to sell at", if (item.mop > 0) Money.qty(item.mop) else "", decimal = true)
-            fLanding = Ui.field(this, root, "Landing price \u2014 what the stock actually cost you", if (item.landing > 0) Money.qty(item.landing) else "", decimal = true)
+                if (item.cost > 0L) Money.rupees(item.cost).toString() else "", decimal = true)
+            fMop = Ui.field(this, root, "MOP \u2014 the price the company wants you to sell at", if (item.mop > 0L) Money.fmt(item.mop) else "", decimal = true)
+            fLanding = Ui.field(this, root, "Landing price \u2014 what the stock actually cost you", if (item.landing > 0L) Money.fmt(item.landing) else "", decimal = true)
             root.addView(Ui.tv(this, "Landing price is your floor: a salesperson may discount down to it. Below it, the bill needs the owner\u2019s PIN. Selling above MRP is refused, because that is an offence under the Legal Metrology Rules.", 11f, Ui.MUTED))
             val foodShop = listOf("chaat", "sweet", "bakery", "grocery", "kirana", "variety", "restaurant", "tea", "food")
                 .any { (profile.businessType ?: "").lowercase().contains(it) }
@@ -190,7 +190,7 @@ class ItemEditActivity : BaseActivity() {
                                 return@setPositiveButton
                             }
                             db.addPack(Pack(itemId = item.id, name = n, unit = item.unit,
-                                factor = f, rate = Ui.num(pRate.text.toString())))
+                                factor = f, rate = Money.p(pRate.text.toString())))
                             renderPacks()
                         }.setNegativeButton("Cancel", null).show()
                 }
@@ -240,7 +240,7 @@ class ItemEditActivity : BaseActivity() {
                             }
                             db.addVariant(Variant(itemId = item.id, size = sz, colour = co,
                                 barcode = vBarcode.text.toString().trim(),
-                                rate = Ui.num(vRate.text.toString())))
+                                rate = Money.p(vRate.text.toString())))
                             renderVariants()
                         }.setNegativeButton("Cancel", null).show()
                 }
@@ -261,11 +261,11 @@ class ItemEditActivity : BaseActivity() {
                 item.barcode = fBarcode.text.toString().trim()
                 item.unit = unit
                 item.taxRate = taxRate
-                item.rate = Ui.num(fRate.text.toString())
-                item.mrp = Ui.num(fMrp.text.toString())
-                item.cost = Ui.num(fCost.text.toString())
-                item.mop = Ui.num(fMop.text.toString())
-                item.landing = Ui.num(fLanding.text.toString())
+                item.rate = Money.p(fRate.text.toString())
+                item.mrp = Money.p(fMrp.text.toString())
+                item.cost = Money.p(fCost.text.toString())
+                item.mop = Money.p(fMop.text.toString())
+                item.landing = Money.p(fLanding.text.toString())
                 // stock is never edited here; it arrives through a purchase
                 item.lowStock = Ui.num(fLow.text.toString())
                 item.trackSerial = trackSerial

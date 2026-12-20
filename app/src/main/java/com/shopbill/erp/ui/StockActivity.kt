@@ -108,7 +108,7 @@ class StockActivity : BaseActivity() {
         val boxv = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         boxv.addView(Ui.tv(this, "You have " + Money.qty(item.stock) + " " + item.unit + " now.", 12f, Ui.MUTED))
         val qty = Ui.field(this, boxv, "How many arrived? (" + item.unit + ")", "1", decimal = true)
-        val cost = Ui.field(this, boxv, "Cost per " + item.unit + " (updates your profit)", item.cost.toString(), decimal = true)
+        val cost = Ui.field(this, boxv, "Cost per " + item.unit + " (updates your profit)", Money.rupees(item.cost).toString(), decimal = true)
         boxv.addView(Ui.label(this, "Supplier"))
         val supplier = android.widget.AutoCompleteTextView(this).apply {
             hint = "Type or pick a saved supplier"
@@ -133,7 +133,7 @@ class StockActivity : BaseActivity() {
         AlertDialog.Builder(this).setTitle(item.fullName()).setView(boxv)
             .setPositiveButton("Add to stock") { _, _ ->
                 val q = Ui.num(qty.text.toString())
-                val c = Ui.num(cost.text.toString())
+                val c = Money.p(cost.text.toString())
                 if (q <= 0) { Ui.toast(this, "Quantity must be more than zero"); return@setPositiveButton }
                 val supName = supplier.text.toString().trim()
                 val supGst = supplierGstin.text.toString().trim().uppercase()

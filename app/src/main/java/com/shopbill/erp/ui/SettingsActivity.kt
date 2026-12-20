@@ -10,6 +10,7 @@ import android.widget.CheckBox
 import android.widget.HorizontalScrollView
 import android.widget.EditText
 import android.widget.LinearLayout
+import com.shopbill.erp.util.Money
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import com.shopbill.erp.data.User
@@ -530,12 +531,14 @@ class SettingsActivity : BaseActivity() {
             val name = r.getOrNull(iName)?.trim() ?: ""
             if (name.isBlank()) continue
             fun num(i: Int): Double = if (i >= 0) Ui.num(r.getOrNull(i)) else 0.0
+            // a sheet holds rupees; money crosses into paise here, at the door
+            fun cash(i: Int): Long = if (i >= 0) Money.p(r.getOrNull(i)) else 0L
             db.saveItem(com.shopbill.erp.data.Item(
                 name = name,
                 barcode = if (iBarcode >= 0) r.getOrNull(iBarcode)?.trim() ?: "" else "",
                 hsn = if (iHsn >= 0) r.getOrNull(iHsn)?.trim() ?: "" else "",
                 unit = (if (iUnit >= 0) r.getOrNull(iUnit)?.trim() ?: "" else "").ifBlank { "pcs" },
-                rate = num(iRate), mrp = num(iMrp), cost = num(iCost),
+                rate = cash(iRate), mrp = cash(iMrp), cost = cash(iCost),
                 stock = num(iStock),
                 taxRate = if (iTax >= 0) num(iTax) else 0.0,
                 categoryId = 0, active = true

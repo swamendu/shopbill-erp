@@ -13,11 +13,48 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, 30) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "shopbill.db", null, DB_VERSION) {
 
     private var DB_SEQ = 1
 
     companion object {
+        /** P1S20: every money column is whole paise, so the schema changed shape. */
+        const val DB_VERSION = 31
+
+        /**
+         * Every column that holds money, by table. From P1S20 on each one is an
+         * INTEGER count of paise; before that each was a REAL count of rupees.
+         * This list is the whole truth about what the migration converts and what
+         * the checksum adds up, so it is the one thing to keep complete.
+         */
+        val MONEY_COLUMNS: Map<String, List<String>> = linkedMapOf(
+            "items" to listOf("rate", "mrp", "cost", "mop", "landing"),
+            "invoices" to listOf("subtotal", "discount", "taxable", "cgst", "sgst", "igst",
+                "roundOff", "grandTotal", "downPayment", "financeAmount", "emiAmount",
+                "brandDiscount", "dealerDiscount"),
+            "invoice_items" to listOf("rate", "amount", "taxAmount"),
+            "payments" to listOf("amount"),
+            "purchases" to listOf("total", "taxable", "cgst", "sgst", "igst", "invoiceTotal"),
+            "purchase_items" to listOf("cost", "amount"),
+            "challans" to listOf("declaredValue"),
+            "challan_items" to listOf("value"),
+            "incentives" to listOf("perUnit"),
+            "claims" to listOf("amount"),
+            "credit_notes" to listOf("amount"),
+            "schemes" to listOf("cashBrand", "cashDealer", "finBrand", "finDealer"),
+            "khata_payments" to listOf("amount"),
+            "outlet_price" to listOf("rate"),
+            "item_packs" to listOf("rate", "mrp"),
+            "item_variants" to listOf("rate", "mrp"),
+            "item_batches" to listOf("cost")
+        )
+
+        /** Every money column name, for reading an older rupee-denominated file. */
+        val MONEY_NAMES: Set<String> = MONEY_COLUMNS.values.flatten().toSet()
+
+        /** Set by the migration: what it converted and whether the checksum held. */
+        @Volatile var lastMoneyMigration: String = ""
+
         var lastSeedError: String = ""
         /** called by the demo seeder so a loading screen can say what it is doing */
         var seedStep: ((String) -> Unit)? = null
@@ -42,23 +79,23 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             pinHash TEXT, salt TEXT, active INTEGER)""")
         db.execSQL("CREATE TABLE categories(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")
         db.execSQL("""CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, brand TEXT, variant TEXT,
-            categoryId INTEGER, hsn TEXT, barcode TEXT, unit TEXT, rate REAL, mrp REAL, cost REAL, taxRate REAL,
+            categoryId INTEGER, hsn TEXT, barcode TEXT, unit TEXT, rate INTEGER, mrp INTEGER, cost INTEGER, taxRate REAL,
             stock REAL, lowStock REAL, trackSerial INTEGER, active INTEGER, favourite INTEGER, defective REAL,
-            itemType TEXT, mop REAL, landing REAL)""")
+            itemType TEXT, mop INTEGER, landing INTEGER)""")
         db.execSQL("CREATE TABLE serials(id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER, serial TEXT, status TEXT, invoiceId INTEGER)")
         db.execSQL("""CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT, ts INTEGER,
-            customerName TEXT, customerPhone TEXT, customerGstin TEXT, paymentMode TEXT, subtotal REAL,
-            discount REAL, taxable REAL, cgst REAL, sgst REAL, igst REAL, roundOff REAL, grandTotal REAL,
+            customerName TEXT, customerPhone TEXT, customerGstin TEXT, paymentMode TEXT, subtotal INTEGER,
+            discount INTEGER, taxable INTEGER, cgst INTEGER, sgst INTEGER, igst INTEGER, roundOff INTEGER, grandTotal INTEGER,
             notes TEXT, createdBy TEXT, status TEXT, uuid TEXT, deviceId TEXT,
             customerId INTEGER, customerAddress TEXT, customerPhoto TEXT, upiRef TEXT,
-            financeCompany TEXT, financeRef TEXT, downPayment REAL, downPaymentMode TEXT,
-            financeAmount REAL, emiAmount REAL, emiMonths INTEGER, emiStart INTEGER,
+            financeCompany TEXT, financeRef TEXT, downPayment INTEGER, downPaymentMode TEXT,
+            financeAmount INTEGER, emiAmount INTEGER, emiMonths INTEGER, emiStart INTEGER,
             voidReason TEXT, voidNote TEXT, voidAt INTEGER, voidBy TEXT, saleHead TEXT, gstRegime TEXT,
-            schemeName TEXT, brandDiscount REAL, dealerDiscount REAL, schemeCompany TEXT, upgradeCode TEXT,
+            schemeName TEXT, brandDiscount INTEGER, dealerDiscount INTEGER, schemeCompany TEXT, upgradeCode TEXT,
             outletId INTEGER, incomplete INTEGER, completedBy TEXT)""")
         db.execSQL("""CREATE TABLE invoice_items(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
-            itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate REAL, amount REAL, taxRate REAL,
-            taxAmount REAL, serial TEXT, overriddenBy TEXT)""")
+            itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, rate INTEGER, amount INTEGER, taxRate REAL,
+            taxAmount INTEGER, serial TEXT, overriddenBy TEXT)""")
         db.execSQL("CREATE TABLE IF NOT EXISTS outlet_loans(id INTEGER PRIMARY KEY AUTOINCREMENT, userId INTEGER, userName TEXT, fromOutletId INTEGER, fromOutletName TEXT, toOutletId INTEGER, toOutletName TEXT, grantedBy TEXT, grantedAt INTEGER, validUntil INTEGER, revokedAt INTEGER)")
         db.execSQL("CREATE TABLE stock_checks(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, ts INTEGER, byUser TEXT, note TEXT, brand TEXT, complete INTEGER, baseline INTEGER, approvedBy TEXT, shortQty INTEGER)")
         db.execSQL("CREATE TABLE draft(id INTEGER PRIMARY KEY, json TEXT, updatedAt INTEGER)")
@@ -66,20 +103,20 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("CREATE TABLE transfers(id INTEGER PRIMARY KEY AUTOINCREMENT, seq INTEGER, fromOutletId INTEGER, toOutletId INTEGER, itemId INTEGER, itemName TEXT, qty REAL, serial TEXT, carriedBy TEXT, note TEXT, code TEXT, bucket INTEGER, ts INTEGER, status TEXT, issuedBy TEXT, acceptedBy TEXT)")
         db.execSQL("CREATE TABLE group_keys(gstinId INTEGER PRIMARY KEY, blob TEXT, createdAt INTEGER)")
         db.execSQL("CREATE TABLE outlet_stock(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, itemId INTEGER, qty REAL)")
-        db.execSQL("CREATE TABLE outlet_price(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, itemId INTEGER, rate REAL)")
+        db.execSQL("CREATE TABLE outlet_price(id INTEGER PRIMARY KEY AUTOINCREMENT, outletId INTEGER, itemId INTEGER, rate INTEGER)")
         db.execSQL("CREATE TABLE gstins(id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, number TEXT, state TEXT, address TEXT, active INTEGER)")
         db.execSQL("CREATE TABLE outlets(id INTEGER PRIMARY KEY AUTOINCREMENT, gstinId INTEGER, name TEXT, code TEXT, dmsCode TEXT, dmsParent TEXT, brand TEXT, address TEXT, active INTEGER)")
-        db.execSQL("CREATE TABLE challans(id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT, ts INTEGER, consigneeName TEXT, consigneeGstin TEXT, consigneeAddress TEXT, reason TEXT, transporter TEXT, vehicle TEXT, ewayBill TEXT, declaredValue REAL, notes TEXT, status TEXT, createdBy TEXT)")
-        db.execSQL("CREATE TABLE challan_items(id INTEGER PRIMARY KEY AUTOINCREMENT, challanId INTEGER, itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, serial TEXT, value REAL)")
-        db.execSQL("CREATE TABLE incentives(id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT, itemId INTEGER, modelName TEXT, name TEXT, startTs INTEGER, endTs INTEGER, perUnit REAL, slabFrom INTEGER, slabTo INTEGER, notes TEXT)")
-        db.execSQL("CREATE TABLE claims(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER, company TEXT, modelName TEXT, ts INTEGER, amount REAL, code TEXT, status TEXT, noteId INTEGER)")
-        db.execSQL("CREATE TABLE credit_notes(id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT, noteNo TEXT, ts INTEGER, amount REAL, note TEXT)")
-        db.execSQL("CREATE TABLE schemes(id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT, itemId INTEGER, modelName TEXT, name TEXT, startTs INTEGER, endTs INTEGER, cashBrand REAL, cashDealer REAL, finBrand REAL, finDealer REAL, notes TEXT)")
-        db.execSQL("CREATE TABLE khata_payments(id INTEGER PRIMARY KEY AUTOINCREMENT, customerKey TEXT, customerName TEXT, ts INTEGER, amount REAL, mode TEXT, note TEXT, byUser TEXT)")
+        db.execSQL("CREATE TABLE challans(id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT, ts INTEGER, consigneeName TEXT, consigneeGstin TEXT, consigneeAddress TEXT, reason TEXT, transporter TEXT, vehicle TEXT, ewayBill TEXT, declaredValue INTEGER, notes TEXT, status TEXT, createdBy TEXT)")
+        db.execSQL("CREATE TABLE challan_items(id INTEGER PRIMARY KEY AUTOINCREMENT, challanId INTEGER, itemId INTEGER, descr TEXT, hsn TEXT, qty REAL, unit TEXT, serial TEXT, value INTEGER)")
+        db.execSQL("CREATE TABLE incentives(id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT, itemId INTEGER, modelName TEXT, name TEXT, startTs INTEGER, endTs INTEGER, perUnit INTEGER, slabFrom INTEGER, slabTo INTEGER, notes TEXT)")
+        db.execSQL("CREATE TABLE claims(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER, company TEXT, modelName TEXT, ts INTEGER, amount INTEGER, code TEXT, status TEXT, noteId INTEGER)")
+        db.execSQL("CREATE TABLE credit_notes(id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT, noteNo TEXT, ts INTEGER, amount INTEGER, note TEXT)")
+        db.execSQL("CREATE TABLE schemes(id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT, itemId INTEGER, modelName TEXT, name TEXT, startTs INTEGER, endTs INTEGER, cashBrand INTEGER, cashDealer INTEGER, finBrand INTEGER, finDealer INTEGER, notes TEXT)")
+        db.execSQL("CREATE TABLE khata_payments(id INTEGER PRIMARY KEY AUTOINCREMENT, customerKey TEXT, customerName TEXT, ts INTEGER, amount INTEGER, mode TEXT, note TEXT, byUser TEXT)")
         db.execSQL("CREATE TABLE audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, user TEXT, action TEXT, detail TEXT)")
         db.execSQL("CREATE TABLE suppliers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, gstin TEXT, phone TEXT, address TEXT)")
-        db.execSQL("CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, supplier TEXT, billNo TEXT, total REAL, createdBy TEXT, supplierGstin TEXT, invoiceDate INTEGER, taxable REAL, cgst REAL, sgst REAL, igst REAL, itc INTEGER)")
-        db.execSQL("CREATE TABLE purchase_items(id INTEGER PRIMARY KEY AUTOINCREMENT, purchaseId INTEGER, itemId INTEGER, qty REAL, cost REAL, amount REAL)")
+        db.execSQL("CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, supplier TEXT, billNo TEXT, total INTEGER, createdBy TEXT, supplierGstin TEXT, invoiceDate INTEGER, taxable INTEGER, cgst INTEGER, sgst INTEGER, igst INTEGER, itc INTEGER)")
+        db.execSQL("CREATE TABLE purchase_items(id INTEGER PRIMARY KEY AUTOINCREMENT, purchaseId INTEGER, itemId INTEGER, qty REAL, cost INTEGER, amount INTEGER)")
         db.execSQL("CREATE TABLE stock_moves(id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER, ts INTEGER, qty REAL, type TEXT, ref TEXT, note TEXT)")
         db.execSQL("""CREATE TABLE customers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT,
             address TEXT, gstin TEXT, photoPath TEXT, createdAt INTEGER)""")
@@ -87,12 +124,22 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             invoiceNumber TEXT, itemId INTEGER, descr TEXT, serial TEXT, qty REAL, reason TEXT,
             brand TEXT, claimStatus TEXT, note TEXT, ts INTEGER, createdBy TEXT)""")
         db.execSQL("""CREATE TABLE payments(id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER,
-            mode TEXT, amount REAL, ref TEXT)""")
-        db.execSQL("CREATE INDEX idx_pay_inv ON payments(invoiceId)")
-        db.execSQL("CREATE INDEX idx_cust_phone ON customers(phone)")
-        db.execSQL("CREATE INDEX idx_items_barcode ON items(barcode)")
-        db.execSQL("CREATE INDEX idx_inv_ts ON invoices(ts)")
-        db.execSQL("CREATE INDEX idx_ii_inv ON invoice_items(invoiceId)")
+            mode TEXT, amount INTEGER, ref TEXT)""")
+        ensureIndexes(db)
+    }
+
+    /** Idempotent, so a table rebuilt by the P1S20 migration gets its indexes back. */
+    private fun ensureIndexes(db: SQLiteDatabase) {
+        val sql = listOf(
+            "CREATE INDEX IF NOT EXISTS idx_pay_inv ON payments(invoiceId)",
+            "CREATE INDEX IF NOT EXISTS idx_cust_phone ON customers(phone)",
+            "CREATE INDEX IF NOT EXISTS idx_items_barcode ON items(barcode)",
+            "CREATE INDEX IF NOT EXISTS idx_inv_ts ON invoices(ts)",
+            "CREATE INDEX IF NOT EXISTS idx_ii_inv ON invoice_items(invoiceId)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_uuid ON invoices(uuid)"
+        )
+        // a table this database does not carry yet must not stop the rest
+        for (q in sql) try { db.execSQL(q) } catch (e: Exception) { }
     }
 
     private fun ensureColumn(db: SQLiteDatabase, table: String, column: String, type: String) {
@@ -107,20 +154,20 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     /** Repairs a database that missed a column somewhere along the way. */
     private fun repairSchema(db: SQLiteDatabase) {
-        for (c in listOf("favourite INTEGER", "defective REAL", "itemType TEXT", "mop REAL", "landing REAL"))
+        for (c in listOf("favourite INTEGER", "defective REAL", "itemType TEXT", "mop INTEGER", "landing INTEGER"))
             ensureColumn(db, "items", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("customerAddress TEXT", "customerPhoto TEXT", "upiRef TEXT", "financeCompany TEXT",
-                         "financeRef TEXT", "downPayment REAL", "downPaymentMode TEXT", "financeAmount REAL",
-                         "emiAmount REAL", "emiMonths INTEGER", "emiStart INTEGER", "voidReason TEXT",
+                         "financeRef TEXT", "downPayment INTEGER", "downPaymentMode TEXT", "financeAmount INTEGER",
+                         "emiAmount INTEGER", "emiMonths INTEGER", "emiStart INTEGER", "voidReason TEXT",
                          "voidNote TEXT", "voidAt INTEGER", "voidBy TEXT", "saleHead TEXT", "gstRegime TEXT",
-                         "schemeName TEXT", "brandDiscount REAL", "dealerDiscount REAL",
+                         "schemeName TEXT", "brandDiscount INTEGER", "dealerDiscount INTEGER",
                          "schemeCompany TEXT", "upgradeCode TEXT"))
             ensureColumn(db, "invoices", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("theme TEXT", "night INTEGER", "useFinance INTEGER", "useKycPhoto INTEGER",
                          "gstRegime TEXT", "invoiceCumChallan INTEGER"))
             ensureColumn(db, "shop", c.substringBefore(' '), c.substringAfter(' '))
-        for (c in listOf("supplierGstin TEXT", "invoiceDate INTEGER", "taxable REAL", "cgst REAL",
-                         "sgst REAL", "igst REAL", "itc INTEGER"))
+        for (c in listOf("supplierGstin TEXT", "invoiceDate INTEGER", "taxable INTEGER", "cgst INTEGER",
+                         "sgst INTEGER", "igst INTEGER", "itc INTEGER"))
             ensureColumn(db, "purchases", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("needsCode INTEGER")) ensureColumn(db, "schemes", c.substringBefore(' '), c.substringAfter(' '))
         ensureColumn(db, "schemes", "outletId", "INTEGER")
@@ -131,7 +178,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         ensureColumn(db, "users", "brand", "TEXT")
         ensureColumn(db, "users", "perms", "TEXT")
         ensureColumn(db, "invoices", "dutyFrom", "TEXT")
-        ensureColumn(db, "purchases", "invoiceTotal", "REAL")
+        ensureColumn(db, "purchases", "invoiceTotal", "INTEGER")
         ensureColumn(db, "suppliers", "brand", "TEXT")
         ensureColumn(db, "invoices", "cashDeposit", "TEXT")
         for (t in listOf("stock_moves", "transfers", "invoices", "challans")) ensureColumn(db, t, "syncKey", "TEXT")
@@ -140,11 +187,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         // migration on purpose: this runs on every open, is idempotent, and cannot
         // leave a shop half-upgraded if the app is killed mid-way.
         db.execSQL("CREATE TABLE IF NOT EXISTS item_packs(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-            "itemId INTEGER, name TEXT, unit TEXT, factor REAL, rate REAL, mrp REAL, barcode TEXT)")
+            "itemId INTEGER, name TEXT, unit TEXT, factor REAL, rate INTEGER, mrp INTEGER, barcode TEXT)")
         db.execSQL("CREATE TABLE IF NOT EXISTS item_variants(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-            "itemId INTEGER, size TEXT, colour TEXT, barcode TEXT, rate REAL, mrp REAL, stock REAL)")
+            "itemId INTEGER, size TEXT, colour TEXT, barcode TEXT, rate INTEGER, mrp INTEGER, stock REAL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS item_batches(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-            "outletId INTEGER, itemId INTEGER, batchNo TEXT, expiry TEXT, qty REAL, cost REAL)")
+            "outletId INTEGER, itemId INTEGER, batchNo TEXT, expiry TEXT, qty REAL, cost INTEGER)")
         // P1S16: rates with a date on them, so a change in the law is a row, not a code edit
         db.execSQL("CREATE TABLE IF NOT EXISTS tax_rates(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "hsn TEXT, gstBps INTEGER, thresholdPaise INTEGER, aboveBps INTEGER, effectiveFrom TEXT, note TEXT)")
@@ -170,6 +217,177 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             seedRate("", 4000, 0, 0, "De-merit rate")
             seedRate("61,62,64", 500, 250000, 1800, "Apparel and footwear above 2500 a piece")
         }
+    }
+
+
+    // ---------------- P1S20: rupees to paise ----------------
+
+    /**
+     * The one-time move of every money column from decimal rupees to whole paise.
+     *
+     * SQLite cannot change a column's type, so each affected table is rebuilt: the
+     * table is recreated with its money columns as INTEGER, every other column,
+     * every primary key and every row id copied across, and each money value
+     * written as CAST(ROUND(col * 100) AS INTEGER). The whole rebuild runs in one
+     * transaction, so a phone that dies halfway comes back with the old tables
+     * untouched and the migration simply runs again.
+     *
+     * Totals are checked before and after. For every money column the sum of the
+     * old rupee values, expressed in paise, must equal the sum of the new integers
+     * exactly; every table's row count must be unchanged too. A lost row or a
+     * column converted twice shows up here as a mismatch, not as a bill that is
+     * a hundred times wrong.
+     */
+    private fun migrateMoneyToPaise(db: SQLiteDatabase) {
+        val before = moneyChecksum(db, inRupees = true)
+        val rowsBefore = moneyRowCounts(db)
+        db.beginTransaction()
+        try {
+            for ((table, cols) in MONEY_COLUMNS) rebuildMoneyTable(db, table, cols.toSet())
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        ensureIndexes(db)
+        val after = moneyChecksum(db, inRupees = false)
+        val rowsAfter = moneyRowCounts(db)
+
+        val bad = StringBuilder()
+        var checked = 0
+        for ((key, was) in before) {
+            val now = after[key] ?: -1L
+            checked++
+            if (now != was) bad.append("  MISMATCH ").append(key)
+                .append(": rupees*100=").append(was).append(" paise=").append(now).append('\n')
+        }
+        for ((table, n) in rowsBefore) {
+            val now = rowsAfter[table] ?: -1L
+            if (now != n) bad.append("  ROWS ").append(table).append(": ").append(n)
+                .append(" -> ").append(now).append('\n')
+        }
+        val ok = bad.isEmpty()
+        val total = before.values.sum()
+        val text = StringBuilder()
+        text.append("paise migration: ").append(if (ok) "PASSED" else "FAILED").append('\n')
+        text.append("money columns: ").append(checked).append('\n')
+        text.append("totals before, in paise: ").append(total).append('\n')
+        text.append("totals after, in paise: ").append(after.values.sum()).append('\n')
+        text.append("rows: ").append(rowsBefore.values.sum()).append(" -> ").append(rowsAfter.values.sum()).append('\n')
+        if (!ok) text.append(bad)
+        lastMoneyMigration = text.toString()
+        android.util.Log.i("ShopBill", text.toString().replace('\n', ' '))
+        try {
+            val cv = ContentValues()
+            cv.put("ts", System.currentTimeMillis()); cv.put("user", "SYSTEM")
+            cv.put("action", "Money in paise")
+            cv.put("detail", if (ok) "migration passed: " + checked + " money columns, " + total + " paise"
+                                else "migration FAILED: " + bad.toString().replace('\n', ' '))
+            db.insert("audit", null, cv)
+        } catch (e: Exception) { }
+    }
+
+    /** Sum of every money column, read either as rupee values or as stored paise. */
+    private fun moneyChecksum(db: SQLiteDatabase, inRupees: Boolean): LinkedHashMap<String, Long> {
+        val out = LinkedHashMap<String, Long>()
+        for ((table, cols) in MONEY_COLUMNS) {
+            for (col in cols) {
+                if (!tableHasColumn(db, table, col)) continue
+                // before: each rupee value becomes the paise it will be stored as
+                // after: the stored integer, read as it lies (a leftover REAL shows up short)
+                val expr = if (inRupees) "CAST(ROUND($col * 100) AS INTEGER)" else "CAST($col AS INTEGER)"
+                try {
+                    db.rawQuery("SELECT IFNULL(SUM($expr),0) FROM $table", null).use { c ->
+                        if (c.moveToNext()) out["$table.$col"] = c.getLong(0)
+                    }
+                } catch (e: Exception) { out["$table.$col"] = -1L }
+            }
+        }
+        return out
+    }
+
+    private fun moneyRowCounts(db: SQLiteDatabase): LinkedHashMap<String, Long> {
+        val out = LinkedHashMap<String, Long>()
+        for (table in MONEY_COLUMNS.keys) {
+            if (!tableExists(db, table)) continue
+            try {
+                db.rawQuery("SELECT COUNT(*) FROM $table", null).use { c ->
+                    if (c.moveToNext()) out[table] = c.getLong(0)
+                }
+            } catch (e: Exception) { }
+        }
+        return out
+    }
+
+    private fun tableExists(db: SQLiteDatabase, table: String): Boolean {
+        var found = false
+        db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table)).use { c ->
+            if (c.moveToNext()) found = true
+        }
+        return found
+    }
+
+    private fun tableHasColumn(db: SQLiteDatabase, table: String, column: String): Boolean {
+        var found = false
+        try {
+            db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                while (c.moveToNext()) if ((c.getString(1) ?: "").equals(column, true)) found = true
+            }
+        } catch (e: Exception) { return false }
+        return found
+    }
+
+    /**
+     * Rebuilds one table with its money columns as INTEGER, copying everything else
+     * as it is. The column list comes from PRAGMA, not from a hard-coded list, so a
+     * column added by an older repair step cannot be dropped on the way through.
+     */
+    private fun rebuildMoneyTable(db: SQLiteDatabase, table: String, money: Set<String>) {
+        if (!tableExists(db, table)) return
+        val names = ArrayList<String>()
+        val types = HashMap<String, String>()
+        val notNull = HashMap<String, Int>()
+        val pk = ArrayList<String>()
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            while (c.moveToNext()) {
+                val n = c.getString(1) ?: continue
+                names.add(n)
+                types[n] = (c.getString(2) ?: "").uppercase()
+                notNull[n] = c.getInt(3)
+                if (c.getInt(5) > 0) pk.add(n)
+            }
+        }
+        if (names.isEmpty() || names.none { it in money }) return
+        var autoInc = false
+        db.rawQuery("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table)).use { c ->
+            if (c.moveToNext()) autoInc = (c.getString(0) ?: "").contains("AUTOINCREMENT", ignoreCase = true)
+        }
+        val defs = StringBuilder()
+        for (n in names) {
+            if (defs.isNotEmpty()) defs.append(", ")
+            val singleIntPk = pk.size == 1 && pk[0] == n && types[n] == "INTEGER"
+            defs.append(n).append(' ')
+            when {
+                singleIntPk -> defs.append("INTEGER PRIMARY KEY").append(if (autoInc) " AUTOINCREMENT" else "")
+                n in money -> defs.append("INTEGER")
+                else -> defs.append(types[n].orEmpty().ifBlank { "TEXT" })
+            }
+            if (!singleIntPk && (notNull[n] ?: 0) == 1) defs.append(" NOT NULL")
+        }
+        if (pk.size > 1) defs.append(", PRIMARY KEY(").append(pk.joinToString(", ")).append(')')
+
+        val tmp = table + "__paise"
+        db.execSQL("DROP TABLE IF EXISTS $tmp")
+        db.execSQL("CREATE TABLE $tmp ($defs)")
+        val copy = names.joinToString(", ") { n ->
+            if (n in money) "CAST(ROUND($n * 100) AS INTEGER)" else n
+        }
+        db.execSQL("INSERT INTO $tmp (" + names.joinToString(", ") + ") SELECT " + copy + " FROM " + table)
+        db.execSQL("DROP TABLE $table")
+        db.execSQL("ALTER TABLE $tmp RENAME TO $table")
+    }
+
+    /** Called by the build's schema check: runs the real migration and returns its report. */
+    fun runMoneyMigration(db: SQLiteDatabase): String {
+        migrateMoneyToPaise(db)
+        return lastMoneyMigration
     }
 
     override fun onOpen(db: SQLiteDatabase) {
@@ -266,6 +484,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 invoiceId INTEGER, mode TEXT, amount REAL, ref TEXT)""")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_pay_inv ON payments(invoiceId)")
         }
+        if (old < 31) migrateMoneyToPaise(db)
         repairSchema(db)
     }
 
@@ -563,9 +782,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         name = s(c, "name"), brand = s(c, "brand"), variant = s(c, "variant"),
         categoryId = c.getLong(c.getColumnIndexOrThrow("categoryId")),
         hsn = s(c, "hsn"), barcode = s(c, "barcode"), unit = s(c, "unit"),
-        rate = c.getDouble(c.getColumnIndexOrThrow("rate")),
-        mrp = c.getDouble(c.getColumnIndexOrThrow("mrp")),
-        cost = c.getDouble(c.getColumnIndexOrThrow("cost")),
+        rate = c.getLong(c.getColumnIndexOrThrow("rate")),
+        mrp = c.getLong(c.getColumnIndexOrThrow("mrp")),
+        cost = c.getLong(c.getColumnIndexOrThrow("cost")),
         taxRate = c.getDouble(c.getColumnIndexOrThrow("taxRate")),
         stock = c.getDouble(c.getColumnIndexOrThrow("stock")),
         lowStock = c.getDouble(c.getColumnIndexOrThrow("lowStock")),
@@ -574,7 +793,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         favourite = c.getColumnIndex("favourite").let { if (it < 0) false else c.getInt(it) == 1 },
         defective = c.getColumnIndex("defective").let { if (it < 0) 0.0 else c.getDouble(it) },
         itemType = s(c, "itemType").ifBlank { "RESALE" },
-        mop = cd(c, "mop"), landing = cd(c, "landing")
+        mop = cp(c, "mop"), landing = cp(c, "landing")
     )
 
     fun items(query: String = "", categoryId: Long = 0, lowOnly: Boolean = false, limit: Int = 500): List<Item> {
@@ -664,9 +883,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return out
     }
 
-    fun stockValue(): Double {
+    fun stockValue(): Long {
         readableDatabase.rawQuery("SELECT SUM(stock*cost) FROM items WHERE active=1", null).use { c ->
-            return if (c.moveToFirst()) c.getDouble(0) else 0.0
+            return if (c.moveToFirst()) Math.round(c.getDouble(0)) else 0L
         }
     }
 
@@ -734,7 +953,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 }
             }
             for (pm in inv.payments) {
-                if (pm.amount <= 0.0) continue
+                if (pm.amount <= 0L) continue
                 val pcv = ContentValues().apply {
                     put("invoiceId", id); put("mode", pm.mode); put("amount", pm.amount); put("ref", pm.ref)
                 }
@@ -768,10 +987,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                         descr = s(lc, "descr"), hsn = s(lc, "hsn"),
                         qty = lc.getDouble(lc.getColumnIndexOrThrow("qty")),
                         unit = s(lc, "unit"),
-                        rate = lc.getDouble(lc.getColumnIndexOrThrow("rate")),
-                        amount = lc.getDouble(lc.getColumnIndexOrThrow("amount")),
+                        rate = lc.getLong(lc.getColumnIndexOrThrow("rate")),
+                        amount = lc.getLong(lc.getColumnIndexOrThrow("amount")),
                         taxRate = lc.getDouble(lc.getColumnIndexOrThrow("taxRate")),
-                        taxAmount = lc.getDouble(lc.getColumnIndexOrThrow("taxAmount")),
+                        taxAmount = lc.getLong(lc.getColumnIndexOrThrow("taxAmount")),
                         serial = s(lc, "serial"), itemId = lc.getLong(lc.getColumnIndexOrThrow("itemId")),
                         overriddenBy = s(lc, "overriddenBy")
                     )
@@ -781,7 +1000,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             val pays = ArrayList<Payment>()
             readableDatabase.rawQuery("SELECT mode, amount, ref FROM payments WHERE invoiceId=? ORDER BY id",
                 arrayOf(id.toString())).use { pc ->
-                while (pc.moveToNext()) pays.add(Payment(pc.getString(0) ?: "", pc.getDouble(1), pc.getString(2) ?: ""))
+                while (pc.moveToNext()) pays.add(Payment(pc.getString(0) ?: "", pc.getLong(1), pc.getString(2) ?: ""))
             }
             inv.payments = pays
             return inv
@@ -793,26 +1012,26 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         ts = c.getLong(c.getColumnIndexOrThrow("ts")), customerName = s(c, "customerName"),
         customerPhone = s(c, "customerPhone"), customerGstin = s(c, "customerGstin"),
         paymentMode = s(c, "paymentMode"),
-        subtotal = c.getDouble(c.getColumnIndexOrThrow("subtotal")),
-        discount = c.getDouble(c.getColumnIndexOrThrow("discount")),
-        taxable = c.getDouble(c.getColumnIndexOrThrow("taxable")),
-        cgst = c.getDouble(c.getColumnIndexOrThrow("cgst")),
-        sgst = c.getDouble(c.getColumnIndexOrThrow("sgst")),
-        igst = c.getDouble(c.getColumnIndexOrThrow("igst")),
-        roundOff = c.getDouble(c.getColumnIndexOrThrow("roundOff")),
-        grandTotal = c.getDouble(c.getColumnIndexOrThrow("grandTotal")),
+        subtotal = c.getLong(c.getColumnIndexOrThrow("subtotal")),
+        discount = c.getLong(c.getColumnIndexOrThrow("discount")),
+        taxable = c.getLong(c.getColumnIndexOrThrow("taxable")),
+        cgst = c.getLong(c.getColumnIndexOrThrow("cgst")),
+        sgst = c.getLong(c.getColumnIndexOrThrow("sgst")),
+        igst = c.getLong(c.getColumnIndexOrThrow("igst")),
+        roundOff = c.getLong(c.getColumnIndexOrThrow("roundOff")),
+        grandTotal = c.getLong(c.getColumnIndexOrThrow("grandTotal")),
         notes = s(c, "notes"), createdBy = s(c, "createdBy"), status = s(c, "status"),
         uuid = s(c, "uuid"), deviceId = s(c, "deviceId"),
         customerId = cl(c, "customerId"), customerAddress = s(c, "customerAddress"),
         customerPhoto = s(c, "customerPhoto"), upiRef = s(c, "upiRef"),
         financeCompany = s(c, "financeCompany"), financeRef = s(c, "financeRef"),
-        downPayment = cd(c, "downPayment"), downPaymentMode = s(c, "downPaymentMode"),
-        financeAmount = cd(c, "financeAmount"), emiAmount = cd(c, "emiAmount"),
+        downPayment = cp(c, "downPayment"), downPaymentMode = s(c, "downPaymentMode"),
+        financeAmount = cp(c, "financeAmount"), emiAmount = cp(c, "emiAmount"),
         emiMonths = cl(c, "emiMonths").toInt(), emiStart = cl(c, "emiStart"),
         voidReason = s(c, "voidReason"), voidNote = s(c, "voidNote"),
         voidAt = cl(c, "voidAt"), voidBy = s(c, "voidBy"),
         saleHead = s(c, "saleHead").ifBlank { "GOODS" }, gstRegime = s(c, "gstRegime"),
-        schemeName = s(c, "schemeName"), brandDiscount = cd(c, "brandDiscount"), dealerDiscount = cd(c, "dealerDiscount"),
+        schemeName = s(c, "schemeName"), brandDiscount = cp(c, "brandDiscount"), dealerDiscount = cp(c, "dealerDiscount"),
         schemeCompany = s(c, "schemeCompany"), upgradeCode = s(c, "upgradeCode"),
         outletId = cl(c, "outletId"),
         incomplete = c.getColumnIndex("incomplete").let { if (it < 0) false else c.getInt(it) == 1 },
@@ -912,7 +1131,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         try {
             readableDatabase.rawQuery("SELECT id, stock, rate FROM items", null).use { c ->
                 while (c.moveToNext()) {
-                    val itemId = c.getLong(0); val qty = c.getDouble(1); val rate = c.getDouble(2)
+                    val itemId = c.getLong(0); val qty = c.getDouble(1); val rate = c.getLong(2)
                     db.execSQL("DELETE FROM outlet_stock WHERE outletId=? AND itemId=?", arrayOf<Any>(o.id, itemId))
                     db.insert("outlet_stock", null, ContentValues().apply {
                         put("outletId", o.id); put("itemId", itemId); put("qty", qty)
@@ -994,11 +1213,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
         }
         // express bills going stale
-        var staleCount = 0; var staleAmt = 0.0; var oldest = 0L
+        var staleCount = 0; var staleAmt = 0L; var oldest = 0L
         readableDatabase.rawQuery(
             "SELECT COUNT(*), IFNULL(SUM(grandTotal),0), IFNULL(MIN(ts),0) FROM invoices " +
                 "WHERE IFNULL(incomplete,0)=1 AND status<>'VOID'", null).use { c ->
-            if (c.moveToNext()) { staleCount = c.getInt(0); staleAmt = c.getDouble(1); oldest = c.getLong(2) }
+            if (c.moveToNext()) { staleCount = c.getInt(0); staleAmt = c.getLong(1); oldest = c.getLong(2) }
         }
         if (staleCount > 0) {
             val hrs = if (oldest > 0) ((now - oldest) / 3600000).toInt() else 0
@@ -1023,9 +1242,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         readableDatabase.rawQuery(
             "SELECT IFNULL(SUM(dealerDiscount),0), COUNT(*) FROM invoices WHERE ts>=? AND status<>'VOID' AND IFNULL(dealerDiscount,0)>0",
             arrayOf(monthStart.toString())).use { c ->
-            if (c.moveToNext() && c.getDouble(0) > 0) {
+            if (c.moveToNext() && c.getLong(0) > 0L) {
                 out.add(arrayOf("Your money given as discount",
-                    "\u20B9" + Money.fmt(c.getDouble(0)) + " across " + c.getInt(1) + " bill(s) this month", "margin", "2"))
+                    "\u20B9" + Money.fmt(c.getLong(0)) + " across " + c.getInt(1) + " bill(s) this month", "margin", "2"))
             }
         }
         // sync age
@@ -1055,7 +1274,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                FROM invoices WHERE status<>'VOID' AND IFNULL(incomplete,0)=1 GROUP BY u ORDER BY 2 DESC""",
             null).use { c ->
             while (c.moveToNext()) out.add(arrayOf(c.getString(0) ?: "Owner", c.getInt(1).toString(),
-                Money.fmt(c.getDouble(2)), c.getLong(3).toString()))
+                Money.fmt(c.getLong(2)), c.getLong(3).toString()))
         }
         return out
     }
@@ -1117,6 +1336,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val root = JSONObject()
         root.put("deviceId", profile().deviceId)
         root.put("since", sinceTs)
+        root.put("_moneyUnit", "paise")
         for (t in listOf("invoices", "stock_moves", "transfers")) {
             val arr = JSONArray()
             readableDatabase.rawQuery("SELECT * FROM $t WHERE ts > ? ORDER BY ts LIMIT 2000",
@@ -1193,10 +1413,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         var applied = 0
         try {
             val root = JSONObject(json)
+            val inPaise = fileInPaise(root)
             for (t in listOf("invoices", "stock_moves", "transfers")) {
                 val arr = root.optJSONArray(t) ?: continue
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    if (!inPaise) rupeesRowToPaise(o)
                     val cv = ContentValues()
                     val keys = o.keys()
                     while (keys.hasNext()) {
@@ -1379,7 +1601,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 out.add(arrayOf(names[id] ?: "Unassigned", c.getInt(1).toString(),
-                    Money.fmt(c.getDouble(2)), Money.fmt(c.getDouble(3)), id.toString()))
+                    Money.fmt(c.getLong(2)), Money.fmt(c.getLong(3)), id.toString()))
             }
         }
         return out
@@ -1453,7 +1675,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                         qty = lc.getDouble(lc.getColumnIndexOrThrow("qty")),
                         unit = lc.getString(lc.getColumnIndexOrThrow("unit")) ?: "pcs",
                         serial = lc.getString(lc.getColumnIndexOrThrow("serial")) ?: "",
-                        value = lc.getDouble(lc.getColumnIndexOrThrow("value"))))
+                        value = lc.getLong(lc.getColumnIndexOrThrow("value"))))
                 }
                 ch.lines = lines
                 return ch
@@ -1467,7 +1689,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         ts = cl(c, "ts"), consigneeName = s(c, "consigneeName"), consigneeGstin = s(c, "consigneeGstin"),
         consigneeAddress = s(c, "consigneeAddress"), reason = s(c, "reason"),
         transporter = s(c, "transporter"), vehicle = s(c, "vehicle"), ewayBill = s(c, "ewayBill"),
-        declaredValue = cd(c, "declaredValue"), notes = s(c, "notes"), status = s(c, "status"),
+        declaredValue = cp(c, "declaredValue"), notes = s(c, "notes"), status = s(c, "status"),
         createdBy = s(c, "createdBy")
     )
 
@@ -1512,40 +1734,40 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             while (c.moveToNext()) {
                 val u = c.getString(0) ?: "Owner"
                 val margin = marginFor(from, to, u)
-                out.add(arrayOf(u, c.getInt(1).toString(), Money.fmt(c.getDouble(2)),
-                    Money.fmt(c.getDouble(3)), Money.fmt(c.getDouble(4)), Money.fmt(margin)))
+                out.add(arrayOf(u, c.getInt(1).toString(), Money.fmt(c.getLong(2)),
+                    Money.fmt(c.getLong(3)), Money.fmt(c.getLong(4)), Money.fmt(margin)))
             }
         }
         return out
     }
 
-    private fun marginFor(from: Long, to: Long, staff: String): Double {
-        var m = 0.0
+    private fun marginFor(from: Long, to: Long, staff: String): Long {
+        var m = 0L
         readableDatabase.rawQuery(
             """SELECT IFNULL(SUM((ii.rate * ii.qty) - (IFNULL(it.landing,0) * ii.qty)),0)
                FROM invoice_items ii JOIN invoices i ON i.id = ii.invoiceId
                LEFT JOIN items it ON it.id = ii.itemId
                WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID' AND IFNULL(NULLIF(i.createdBy,''),'Owner')=?""",
-            arrayOf(from.toString(), to.toString(), staff)).use { c -> if (c.moveToNext()) m = c.getDouble(0) }
+            arrayOf(from.toString(), to.toString(), staff)).use { c -> if (c.moveToNext()) m = Math.round(c.getDouble(0)) }
         return m
     }
 
     /** sales, brand discount, dealer discount, margin, for the whole period */
     fun marginTotals(from: Long, to: Long): Array<String> {
-        var sales = 0.0; var brand = 0.0; var dealer = 0.0
+        var sales = 0L; var brand = 0L; var dealer = 0L
         readableDatabase.rawQuery(
             """SELECT IFNULL(SUM(grandTotal),0), IFNULL(SUM(brandDiscount),0), IFNULL(SUM(dealerDiscount),0)
                FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID'""",
             arrayOf(from.toString(), to.toString())).use { c ->
-            if (c.moveToNext()) { sales = c.getDouble(0); brand = c.getDouble(1); dealer = c.getDouble(2) }
+            if (c.moveToNext()) { sales = c.getLong(0); brand = c.getLong(1); dealer = c.getLong(2) }
         }
-        var margin = 0.0
+        var margin = 0L
         readableDatabase.rawQuery(
             """SELECT IFNULL(SUM((ii.rate * ii.qty) - (IFNULL(it.landing,0) * ii.qty)),0)
                FROM invoice_items ii JOIN invoices i ON i.id = ii.invoiceId
                LEFT JOIN items it ON it.id = ii.itemId
                WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID'""",
-            arrayOf(from.toString(), to.toString())).use { c -> if (c.moveToNext()) margin = c.getDouble(0) }
+            arrayOf(from.toString(), to.toString())).use { c -> if (c.moveToNext()) margin = Math.round(c.getDouble(0)) }
         return arrayOf(Money.fmt(sales), Money.fmt(brand), Money.fmt(dealer), Money.fmt(margin))
     }
 
@@ -1571,7 +1793,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 id = c.getLong(c.getColumnIndexOrThrow("id")), company = s(c, "company"),
                 itemId = cl(c, "itemId"), modelName = s(c, "modelName"), name = s(c, "name"),
                 startTs = cl(c, "startTs"), endTs = cl(c, "endTs"),
-                perUnit = cd(c, "perUnit"), slabFrom = cl(c, "slabFrom").toInt(),
+                perUnit = cp(c, "perUnit"), slabFrom = cl(c, "slabFrom").toInt(),
                 slabTo = cl(c, "slabTo").toInt(), notes = s(c, "notes")))
         }
         return out
@@ -1608,7 +1830,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         for (x in incentives()) {
             val units = unitsSold(x.itemId, x.startTs, x.endTs)
             val hit = units >= x.slabFrom && (x.slabTo <= 0 || units <= x.slabTo)
-            val amount = if (hit) units * x.perUnit else 0.0
+            val amount = if (hit) units.toLong() * x.perUnit else 0L
             out.add(arrayOf(x.company, x.modelName + (if (x.name.isNotBlank()) " \u00B7 " + x.name else ""),
                 units.toString(), x.slabFrom.toString() + "\u2013" + (if (x.slabTo > 0) x.slabTo.toString() else "any"),
                 Money.fmt(amount), if (hit) "EARNED" else "NOT YET"))
@@ -1624,7 +1846,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         readableDatabase.rawQuery(
             "SELECT IFNULL(NULLIF(company,''),'Unassigned'), SUM(amount), COUNT(*) FROM claims WHERE status='OPEN' GROUP BY 1 ORDER BY 2 DESC",
             null).use { c ->
-            while (c.moveToNext()) out.add(arrayOf(c.getString(0), Money.fmt(c.getDouble(1)), c.getInt(2).toString()))
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), Money.fmt(c.getLong(1)), c.getInt(2).toString()))
         }
         return out
     }
@@ -1634,31 +1856,31 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         readableDatabase.rawQuery(
             "SELECT ts, modelName, amount, code, status FROM claims WHERE IFNULL(NULLIF(company,''),'Unassigned')=? ORDER BY ts DESC",
             arrayOf(company)).use { c ->
-            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getString(1) ?: "", Money.fmt(c.getDouble(2)),
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getString(1) ?: "", Money.fmt(c.getLong(2)),
                 c.getString(3) ?: "", c.getString(4) ?: ""))
         }
         return out
     }
 
     /** Records a credit note from a company and settles its oldest open claims. */
-    fun recordCreditNote(company: String, noteNo: String, amount: Double, note: String) {
-        if (amount <= 0) return
+    fun recordCreditNote(company: String, noteNo: String, amount: Long, note: String) {
+        if (amount <= 0L) return
         val db = writableDatabase
         db.beginTransaction()
         try {
             val cv = ContentValues().apply {
                 put("company", company); put("noteNo", noteNo); put("ts", System.currentTimeMillis())
-                put("amount", Money.r2(amount)); put("note", note)
+                put("amount", amount); put("note", note)
             }
             val noteId = db.insert("credit_notes", null, cv)
             var left = amount
             readableDatabase.rawQuery(
                 "SELECT id, amount FROM claims WHERE IFNULL(NULLIF(company,''),'Unassigned')=? AND status='OPEN' ORDER BY ts",
                 arrayOf(company)).use { c ->
-                val rows = ArrayList<Pair<Long, Double>>()
-                while (c.moveToNext()) rows.add(c.getLong(0) to c.getDouble(1))
+                val rows = ArrayList<Pair<Long, Long>>()
+                while (c.moveToNext()) rows.add(c.getLong(0) to c.getLong(1))
                 for ((id, amt) in rows) {
-                    if (left + 0.5 < amt) break
+                    if (left < amt) break
                     db.execSQL("UPDATE claims SET status='CREDITED', noteId=? WHERE id=?", arrayOf<Any>(noteId, id))
                     left -= amt
                 }
@@ -1670,7 +1892,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun creditNotes(): List<Array<String>> {
         val out = ArrayList<Array<String>>()
         readableDatabase.rawQuery("SELECT ts, company, noteNo, amount FROM credit_notes ORDER BY ts DESC", null).use { c ->
-            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getString(1) ?: "", c.getString(2) ?: "", Money.fmt(c.getDouble(3))))
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getString(1) ?: "", c.getString(2) ?: "", Money.fmt(c.getLong(3))))
         }
         return out
     }
@@ -1689,8 +1911,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         id = c.getLong(c.getColumnIndexOrThrow("id")),
         company = s(c, "company"), itemId = cl(c, "itemId"), modelName = s(c, "modelName"),
         name = s(c, "name"), startTs = cl(c, "startTs"), endTs = cl(c, "endTs"),
-        cashBrand = cd(c, "cashBrand"), cashDealer = cd(c, "cashDealer"),
-        finBrand = cd(c, "finBrand"), finDealer = cd(c, "finDealer"), notes = s(c, "notes"),
+        cashBrand = cp(c, "cashBrand"), cashDealer = cp(c, "cashDealer"),
+        finBrand = cp(c, "finBrand"), finDealer = cp(c, "finDealer"), notes = s(c, "notes"),
         needsCode = c.getColumnIndex("needsCode").let { if (it < 0) false else c.getInt(it) == 1 },
         outletId = c.getColumnIndex("outletId").let { if (it < 0) 0L else c.getLong(it) }
     )
@@ -1735,16 +1957,16 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                       IFNULL(NULLIF(customerName,''), 'Walk-in') n,
                       SUM(grandTotal), COUNT(*), MIN(ts)
                FROM invoices WHERE status='CREDIT' GROUP BY k""", null).use { c ->
-            while (c.moveToNext()) owed[c.getString(0)] = arrayOf(c.getString(1) ?: "", c.getDouble(2), c.getInt(3), c.getLong(4))
+            while (c.moveToNext()) owed[c.getString(0)] = arrayOf(c.getString(1) ?: "", c.getLong(2), c.getInt(3), c.getLong(4))
         }
-        val paid = HashMap<String, Double>()
+        val paid = HashMap<String, Long>()
         readableDatabase.rawQuery("SELECT customerKey, SUM(amount) FROM khata_payments GROUP BY customerKey", null).use { c ->
-            while (c.moveToNext()) paid[c.getString(0)] = c.getDouble(1)
+            while (c.moveToNext()) paid[c.getString(0)] = c.getLong(1)
         }
         for ((k, v) in owed) {
-            val bal = (v[1] as Double) - (paid[k] ?: 0.0)
-            if (bal <= 0.5) continue
-            out.add(arrayOf(k, v[0] as String, Money.fmt(v[1] as Double), Money.fmt(paid[k] ?: 0.0),
+            val bal = (v[1] as Long) - (paid[k] ?: 0L)
+            if (bal <= 0L) continue
+            out.add(arrayOf(k, v[0] as String, Money.fmt(v[1] as Long), Money.fmt(paid[k] ?: 0L),
                 Money.fmt(bal), (v[3] as Long).toString(), (v[2] as Int).toString()))
         }
         return out
@@ -1755,24 +1977,24 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         readableDatabase.rawQuery(
             "SELECT number, ts, grandTotal, status FROM invoices WHERE IFNULL(NULLIF(customerPhone,''), IFNULL(NULLIF(customerName,''), 'Walk-in'))=? ORDER BY ts",
             arrayOf(key)).use { c ->
-            while (c.moveToNext()) out.add(arrayOf("BILL", c.getString(0) ?: "", c.getString(1), Money.fmt(c.getDouble(2)), c.getString(3) ?: ""))
+            while (c.moveToNext()) out.add(arrayOf("BILL", c.getString(0) ?: "", c.getString(1), Money.fmt(c.getLong(2)), c.getString(3) ?: ""))
         }
         readableDatabase.rawQuery("SELECT ts, amount, mode, note FROM khata_payments WHERE customerKey=? ORDER BY ts", arrayOf(key)).use { c ->
-            while (c.moveToNext()) out.add(arrayOf("PAID", "", c.getString(0), Money.fmt(c.getDouble(1)), (c.getString(2) ?: "") + (if ((c.getString(3) ?: "").isNotBlank()) " · " + c.getString(3) else "")))
+            while (c.moveToNext()) out.add(arrayOf("PAID", "", c.getString(0), Money.fmt(c.getLong(1)), (c.getString(2) ?: "") + (if ((c.getString(3) ?: "").isNotBlank()) " · " + c.getString(3) else "")))
         }
         out.sortBy { it[2].toLongOrNull() ?: 0L }
         return out
     }
 
     /** Records money received against a khata and settles the oldest bills first. */
-    fun payKhata(key: String, name: String, amount: Double, mode: String, note: String) {
-        if (amount <= 0) return
+    fun payKhata(key: String, name: String, amount: Long, mode: String, note: String) {
+        if (amount <= 0L) return
         val db = writableDatabase
         db.beginTransaction()
         try {
             val cv = ContentValues().apply {
                 put("customerKey", key); put("customerName", name); put("ts", System.currentTimeMillis())
-                put("amount", Money.r2(amount)); put("mode", mode); put("note", note)
+                put("amount", amount); put("mode", mode); put("note", note)
                 put("byUser", com.shopbill.erp.ui.Session.user)
             }
             db.insert("khata_payments", null, cv)
@@ -1780,10 +2002,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             readableDatabase.rawQuery(
                 "SELECT id, grandTotal FROM invoices WHERE IFNULL(NULLIF(customerPhone,''), IFNULL(NULLIF(customerName,''), 'Walk-in'))=? AND status='CREDIT' ORDER BY ts",
                 arrayOf(key)).use { c ->
-                val ids = ArrayList<Pair<Long, Double>>()
-                while (c.moveToNext()) ids.add(c.getLong(0) to c.getDouble(1))
+                val ids = ArrayList<Pair<Long, Long>>()
+                while (c.moveToNext()) ids.add(c.getLong(0) to c.getLong(1))
                 for ((id, total) in ids) {
-                    if (left + 0.5 < total) break
+                    if (left < total) break
                     db.execSQL("UPDATE invoices SET status='PAID' WHERE id=?", arrayOf<Any>(id))
                     left -= total
                 }
@@ -1848,8 +2070,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                WHERE sm.type='CONSUMPTION' AND sm.ts BETWEEN ? AND ? GROUP BY it.id ORDER BY it.name""",
             arrayOf(from.toString(), to.toString())).use { c ->
             while (c.moveToNext()) {
-                val qty = c.getDouble(2); val cost = c.getDouble(3)
-                out.add(arrayOf(c.getString(0), c.getString(1) ?: "", Money.fmt(qty), Money.fmt(qty * cost)))
+                val qty = c.getDouble(2); val cost = c.getLong(3)
+                out.add(arrayOf(c.getString(0), c.getString(1) ?: "", Money.qty(qty), Money.fmt(Money.mul(cost, qty))))
             }
         }
         return out
@@ -1864,7 +2086,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "SELECT id, itemId, name, unit, factor, rate, mrp, barcode FROM item_packs WHERE itemId=? ORDER BY factor",
             arrayOf(itemId.toString())).use { c ->
             while (c.moveToNext()) out.add(Pack(c.getLong(0), c.getLong(1), c.getString(2) ?: "",
-                c.getString(3) ?: "", c.getDouble(4), c.getDouble(5), c.getDouble(6), c.getString(7) ?: ""))
+                c.getString(3) ?: "", c.getDouble(4), c.getLong(5), c.getLong(6), c.getString(7) ?: ""))
         }
         return out
     }
@@ -1882,7 +2104,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "SELECT id, itemId, size, colour, barcode, rate, mrp, stock FROM item_variants WHERE itemId=? ORDER BY size, colour",
             arrayOf(itemId.toString())).use { c ->
             while (c.moveToNext()) out.add(Variant(c.getLong(0), c.getLong(1), c.getString(2) ?: "",
-                c.getString(3) ?: "", c.getString(4) ?: "", c.getDouble(5), c.getDouble(6), c.getDouble(7)))
+                c.getString(3) ?: "", c.getString(4) ?: "", c.getLong(5), c.getLong(6), c.getDouble(7)))
         }
         return out
     }
@@ -1900,7 +2122,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "SELECT id, outletId, itemId, batchNo, expiry, qty, cost FROM item_batches WHERE itemId=? ORDER BY expiry",
             arrayOf(itemId.toString())).use { c ->
             while (c.moveToNext()) out.add(Batch(c.getLong(0), c.getLong(1), c.getLong(2),
-                c.getString(3) ?: "", c.getString(4) ?: "", c.getDouble(5), c.getDouble(6)))
+                c.getString(3) ?: "", c.getString(4) ?: "", c.getDouble(5), c.getLong(6)))
         }
         return out
     }
@@ -1986,34 +2208,37 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     // ---------------- purchases ----------------
 
-    fun savePurchase(supplier: String, billNo: String, lines: List<Pair<Item, Pair<Double, Double>>>,
-                     supplierGstin: String = "", invoiceDate: Long = 0L, declaredTotal: Double = 0.0): Long {
+    fun savePurchase(supplier: String, billNo: String, lines: List<Pair<Item, Pair<Double, Long>>>,
+                     supplierGstin: String = "", invoiceDate: Long = 0L, declaredTotal: Long = 0L): Long {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            var total = 0.0
-            for ((_, qc) in lines) total += qc.first * qc.second
+            var total = 0L
+            for ((_, qc) in lines) total += Money.mul(qc.second, qc.first)
             // split the GST out of what the supplier charged, using each item's own rate
             val prof = profile()
             val incl = prof.rateIncludesTax
-            var taxable = 0.0; var tax = 0.0
+            var taxable = 0L; var tax = 0L
             if (prof.taxMode == "GST") {
                 for ((it, qc) in lines) {
-                    val amt = qc.first * qc.second
+                    val amt = Money.mul(qc.second, qc.first)
                     if (it.taxRate > 0) {
-                        val t = if (incl) amt * it.taxRate / (100 + it.taxRate) else amt * it.taxRate / 100
-                        taxable += amt - (if (incl) t else 0.0)
+                        // the supplier's rate already includes GST: split it back out
+                        val t = if (incl) Money.pct(amt, it.taxRate * 100.0 / (100.0 + it.taxRate))
+                                else Money.pct(amt, it.taxRate)
+                        taxable += amt - (if (incl) t else 0L)
                         tax += t
                     } else taxable += amt
                 }
             } else { taxable = total }
+            val cgst = Money.half(tax)
             val cv = ContentValues().apply {
                 put("ts", System.currentTimeMillis()); put("supplier", supplier)
                 put("billNo", billNo); put("total", total); put("createdBy", "OWNER")
                 put("supplierGstin", supplierGstin)
                 put("invoiceDate", if (invoiceDate > 0) invoiceDate else System.currentTimeMillis())
-                put("taxable", Money.r2(taxable)); put("cgst", Money.r2(tax / 2))
-                put("sgst", Money.r2(tax / 2)); put("igst", 0.0)
+                put("taxable", taxable); put("cgst", cgst)
+                put("sgst", tax - cgst); put("igst", 0L)
                 put("itc", if (prof.taxMode == "GST" && prof.gstRegime == "REGULAR") 1 else 0)
                 try { put("invoiceTotal", declaredTotal) } catch (e: Exception) { }
             }
@@ -2022,7 +2247,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 val qty = qc.first; val cost = qc.second
                 val pcv = ContentValues().apply {
                     put("purchaseId", pid); put("itemId", it.id); put("qty", qty)
-                    put("cost", cost); put("amount", qty * cost)
+                    put("cost", cost); put("amount", Money.mul(cost, qty))
                 }
                 db.insert("purchase_items", null, pcv)
                 db.execSQL("UPDATE items SET stock = stock + ?, cost = ? WHERE id=?", arrayOf<Any>(qty, cost, it.id))
@@ -2046,7 +2271,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         c.use {
             while (it.moveToNext()) {
                 out.add(arrayOf(it.getLong(0), it.getString(1) ?: "", it.getString(2) ?: "", it.getString(3) ?: "",
-                    it.getDouble(4), it.getDouble(5), it.getDouble(6), it.getDouble(7), it.getInt(8)))
+                    it.getLong(4), it.getLong(5), it.getLong(6), it.getLong(7), it.getInt(8)))
             }
         }
         return out
@@ -2054,10 +2279,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     // ---------------- reports ----------------
 
-    fun salesBetween(from: Long, to: Long): Double {
+    fun salesBetween(from: Long, to: Long): Long {
         readableDatabase.rawQuery("SELECT SUM(grandTotal) FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID'",
             arrayOf(from.toString(), to.toString())).use { c ->
-            return if (c.moveToFirst()) c.getDouble(0) else 0.0
+            return if (c.moveToFirst()) c.getLong(0) else 0L
         }
     }
 
@@ -2076,20 +2301,21 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID' GROUP BY ii.taxRate ORDER BY ii.taxRate""",
             arrayOf(from.toString(), to.toString())).use { c ->
             while (c.moveToNext()) {
-                val rate = c.getDouble(0); val taxable = c.getDouble(1); val tax = c.getDouble(2)
-                out.add(arrayOf(rate.toString(), Money.fmt(taxable), Money.fmt(tax / 2), Money.fmt(tax / 2), Money.fmt(tax)))
+                val rate = c.getDouble(0); val taxable = c.getLong(1); val tax = c.getLong(2)
+                val half = Money.half(tax)
+                out.add(arrayOf(rate.toString(), Money.fmt(taxable), Money.fmt(half), Money.fmt(tax - half), Money.fmt(tax)))
             }
         }
         return out
     }
 
-    fun profitBetween(from: Long, to: Long): Double {
+    fun profitBetween(from: Long, to: Long): Long {
         readableDatabase.rawQuery(
             """SELECT SUM((ii.rate - IFNULL(it.cost,0)) * ii.qty) FROM invoice_items ii
                JOIN invoices i ON i.id = ii.invoiceId LEFT JOIN items it ON it.id = ii.itemId
                WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID'""",
             arrayOf(from.toString(), to.toString())).use { c ->
-            return if (c.moveToFirst()) c.getDouble(0) else 0.0
+            return if (c.moveToFirst()) Math.round(c.getDouble(0)) else 0L
         }
     }
 
@@ -2101,7 +2327,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                GROUP BY ii.descr, ii.unit ORDER BY SUM(ii.amount) DESC LIMIT $limit""",
             arrayOf(from.toString(), to.toString())).use { c ->
             while (c.moveToNext()) {
-                out.add(arrayOf(c.getString(0), Money.qty(c.getDouble(2)) + " " + c.getString(1), Money.fmt(c.getDouble(3))))
+                out.add(arrayOf(c.getString(0), Money.qty(c.getDouble(2)) + " " + c.getString(1), Money.fmt(c.getLong(3))))
             }
         }
         return out
@@ -2112,18 +2338,18 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         readableDatabase.rawQuery(
             "SELECT paymentMode, COUNT(*), SUM(grandTotal) FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID' GROUP BY paymentMode",
             arrayOf(from.toString(), to.toString())).use { c ->
-            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getDouble(2))))
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getLong(2))))
         }
         return out
     }
 
     /** Money actually collected, by tender: split bills from the payments table, others from their mode. */
     fun tenderSplit(from: Long, to: Long): List<Array<String>> {
-        val modes = LinkedHashMap<String, DoubleArray>()
-        fun add(mode: String, n: Int, amt: Double) {
+        val modes = LinkedHashMap<String, LongArray>()
+        fun add(mode: String, n: Int, amt: Long) {
             val cur = modes[mode]
             if (cur == null) {
-                modes[mode] = doubleArrayOf(n.toDouble(), amt)
+                modes[mode] = longArrayOf(n.toLong(), amt)
             } else {
                 cur[0] = cur[0] + n
                 cur[1] = cur[1] + amt
@@ -2134,7 +2360,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                JOIN invoices i ON i.id = p.invoiceId
                WHERE i.ts BETWEEN ? AND ? AND i.status<>'VOID' GROUP BY p.mode""",
             arrayOf(from.toString(), to.toString())).use { c ->
-            while (c.moveToNext()) add(c.getString(0) ?: "Other", c.getInt(1), c.getDouble(2))
+            while (c.moveToNext()) add(c.getString(0) ?: "Other", c.getInt(1), c.getLong(2))
         }
         readableDatabase.rawQuery(
             """SELECT i.paymentMode, COUNT(*), SUM(i.grandTotal) FROM invoices i
@@ -2143,7 +2369,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             arrayOf(from.toString(), to.toString())).use { c ->
             while (c.moveToNext()) {
                 val mode = c.getString(0) ?: "Other"
-                val amt = c.getDouble(2)
+                val amt = c.getLong(2)
                 val n = c.getInt(1)
                 if (mode == "Finance") {
                     // only the down payment is money in hand; the rest is receivable
@@ -2161,7 +2387,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         readableDatabase.rawQuery(
             """SELECT IFNULL(NULLIF(customerName,''),'Walk-in (credit)') n, COUNT(*), SUM(grandTotal)
                FROM invoices WHERE status='CREDIT' GROUP BY n ORDER BY SUM(grandTotal) DESC""", null).use { c ->
-            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getDouble(2))))
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getLong(2))))
         }
         return out
     }
@@ -2171,6 +2397,31 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     }
 
     // ---------------- backup ----------------
+
+    /**
+     * A file written before P1S20 (a backup, a bill export, a peer device) holds money
+     * in rupees. Each money value in the row becomes paise; everything else is left
+     * alone. Without this an old backup restored into a paise shop reads a 199.00
+     * bill as 1.99.
+     */
+    private fun rupeesRowToPaise(o: JSONObject) {
+        val keys = ArrayList<String>()
+        val it = o.keys()
+        while (it.hasNext()) keys.add(it.next())
+        for (k in keys) {
+            if (k !in MONEY_NAMES) continue
+            val v = o.opt(k)
+            if (v == null || v === JSONObject.NULL) continue
+            if (v is Number) o.put(k, Money.p(v.toDouble()))
+        }
+    }
+
+    /** One money value out of a bill file: paise already, or rupees from an older build. */
+    private fun moneyOf(o: JSONObject, key: String, inPaise: Boolean): Long =
+        if (inPaise) o.optLong(key, 0L) else Money.p(o.optDouble(key, 0.0))
+
+    /** True when the file already counts in paise. */
+    private fun fileInPaise(root: JSONObject): Boolean = root.optString("_moneyUnit", "") == "paise"
 
     fun exportJson(): String {
         val root = JSONObject()
@@ -2196,11 +2447,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             root.put(t, arr)
         }
         root.put("_exportedAt", System.currentTimeMillis())
+        root.put("_moneyUnit", "paise")
         return root.toString()
     }
 
     fun importJson(json: String) {
         val root = JSONObject(json)
+        val inPaise = fileInPaise(root)
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -2210,6 +2463,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 val arr = root.optJSONArray(t) ?: continue
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    if (!inPaise) rupeesRowToPaise(o)
                     val cv = ContentValues()
                     val keys = o.keys()
                     while (keys.hasNext()) {
@@ -2277,11 +2531,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             })
         }
         root.put("items", its)
+        root.put("_moneyUnit", "paise")
         return root.toString()
     }
 
     fun importCatalogue(json: String): Int {
         val root = JSONObject(json)
+        val inPaise = fileInPaise(root)
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -2305,8 +2561,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     put("variant", o.optString("variant"))
                     put("categoryId", catMap[o.optString("categoryName")] ?: 0L)
                     put("hsn", o.optString("hsn")); put("barcode", o.optString("barcode"))
-                    put("unit", o.optString("unit", "pcs")); put("rate", o.optDouble("rate", 0.0))
-                    put("mrp", o.optDouble("mrp", 0.0)); put("cost", o.optDouble("cost", 0.0))
+                    put("unit", o.optString("unit", "pcs")); put("rate", moneyOf(o, "rate", inPaise))
+                    put("mrp", moneyOf(o, "mrp", inPaise)); put("cost", moneyOf(o, "cost", inPaise))
                     put("taxRate", o.optDouble("taxRate", 0.0)); put("stock", o.optDouble("stock", 0.0))
                     put("lowStock", o.optDouble("lowStock", 0.0))
                     put("trackSerial", if (o.optBoolean("trackSerial")) 1 else 0)
@@ -2331,6 +2587,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         }
         for (inv in invs) arr.put(invoiceToJson(inv))
         root.put("invoices", arr)
+        root.put("_moneyUnit", "paise")
         return root.toString()
     }
 
@@ -2359,6 +2616,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     fun mergeIncoming(json: String): Int {
         val root = JSONObject(json)
+        val inPaise = fileInPaise(root)
         val arr = root.optJSONArray("invoices") ?: return 0
         val db = writableDatabase
         var added = 0
@@ -2377,10 +2635,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     put("number", o.optString("number")); put("ts", o.optLong("ts"))
                     put("customerName", o.optString("customerName")); put("customerPhone", o.optString("customerPhone"))
                     put("customerGstin", o.optString("customerGstin")); put("paymentMode", o.optString("paymentMode"))
-                    put("subtotal", o.optDouble("subtotal", 0.0)); put("discount", o.optDouble("discount", 0.0))
-                    put("taxable", o.optDouble("taxable", 0.0)); put("cgst", o.optDouble("cgst", 0.0))
-                    put("sgst", o.optDouble("sgst", 0.0)); put("igst", o.optDouble("igst", 0.0))
-                    put("roundOff", o.optDouble("roundOff", 0.0)); put("grandTotal", o.optDouble("grandTotal", 0.0))
+                    put("subtotal", moneyOf(o, "subtotal", inPaise)); put("discount", moneyOf(o, "discount", inPaise))
+                    put("taxable", moneyOf(o, "taxable", inPaise)); put("cgst", moneyOf(o, "cgst", inPaise))
+                    put("sgst", moneyOf(o, "sgst", inPaise)); put("igst", moneyOf(o, "igst", inPaise))
+                    put("roundOff", moneyOf(o, "roundOff", inPaise)); put("grandTotal", moneyOf(o, "grandTotal", inPaise))
                     put("notes", o.optString("notes")); put("createdBy", o.optString("createdBy"))
                     put("status", o.optString("status", "PAID")); put("uuid", uuid)
                     put("deviceId", o.optString("deviceId"))
@@ -2393,8 +2651,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                         put("invoiceId", id); put("itemId", 0)
                         put("descr", l.optString("descr")); put("hsn", l.optString("hsn"))
                         put("qty", l.optDouble("qty", 0.0)); put("unit", l.optString("unit"))
-                        put("rate", l.optDouble("rate", 0.0)); put("amount", l.optDouble("amount", 0.0))
-                        put("taxRate", l.optDouble("taxRate", 0.0)); put("taxAmount", l.optDouble("taxAmount", 0.0))
+                        put("rate", moneyOf(l, "rate", inPaise)); put("amount", moneyOf(l, "amount", inPaise))
+                        put("taxRate", l.optDouble("taxRate", 0.0)); put("taxAmount", moneyOf(l, "taxAmount", inPaise))
                         put("serial", l.optString("serial")); put("overriddenBy", l.optString("overriddenBy"))
                     }
                     db.insert("invoice_items", null, lc)
@@ -2436,7 +2694,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                FROM invoices WHERE ts BETWEEN ? AND ? AND status<>'VOID'
                GROUP BY 1 ORDER BY SUM(grandTotal) DESC""",
             arrayOf(from.toString(), to.toString())).use { c ->
-            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getDouble(2))))
+            while (c.moveToNext()) out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getLong(2))))
         }
         return out
     }
@@ -2449,7 +2707,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                WHERE i.ts BETWEEN ? AND ? AND ii.overriddenBy <> '' ORDER BY i.ts DESC LIMIT $limit""",
             arrayOf(from.toString(), to.toString())).use { c ->
             while (c.moveToNext()) {
-                out.add(arrayOf(c.getString(0), Money.fmt(c.getDouble(1)), c.getString(2) ?: "", c.getString(3) ?: "", c.getString(4) ?: ""))
+                out.add(arrayOf(c.getString(0), Money.fmt(c.getLong(1)), c.getString(2) ?: "", c.getString(3) ?: "", c.getString(4) ?: ""))
             }
         }
         return out
@@ -2460,8 +2718,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     data class GstLine(
         val number: String, val ts: Long, val gstin: String, val custName: String,
         val custAddr: String, val status: String, val descr: String, val hsn: String,
-        val unit: String, val qty: Double, val amount: Double, val taxRate: Double,
-        val taxAmount: Double, val grandTotal: Double, val paymentMode: String
+        val unit: String, val qty: Double, val amount: Long, val taxRate: Double,
+        val taxAmount: Long, val grandTotal: Long, val paymentMode: String
     )
 
     fun gstLinesFor(outletIds: List<Long>, from: Long, to: Long): List<GstLine> =
@@ -2484,9 +2742,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     gstin = c.getString(2) ?: "", custName = c.getString(3) ?: "",
                     custAddr = c.getString(4) ?: "", status = c.getString(5) ?: "",
                     descr = c.getString(6) ?: "", hsn = c.getString(7) ?: "",
-                    unit = c.getString(8) ?: "", qty = c.getDouble(9), amount = c.getDouble(10),
-                    taxRate = c.getDouble(11), taxAmount = c.getDouble(12),
-                    grandTotal = c.getDouble(13), paymentMode = c.getString(14) ?: ""
+                    unit = c.getString(8) ?: "", qty = c.getDouble(9), amount = c.getLong(10),
+                    taxRate = c.getDouble(11), taxAmount = c.getLong(12),
+                    grandTotal = c.getLong(13), paymentMode = c.getString(14) ?: ""
                 ))
             }
         }
@@ -2583,7 +2841,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 }
                 db.insert("stock_moves", null, sm)
             }
-            if (inv.brandDiscount > 0.5) {
+            if (inv.brandDiscount > 50L) {
                 val cl = ContentValues().apply {
                     put("invoiceId", id); put("company", inv.schemeCompany); put("modelName", inv.schemeName)
                     put("ts", inv.ts); put("amount", inv.brandDiscount); put("code", inv.upgradeCode)
@@ -2611,8 +2869,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                GROUP BY 1 ORDER BY SUM(financeAmount) DESC""",
             arrayOf(from.toString(), to.toString())).use { c ->
             while (c.moveToNext()) {
-                out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getDouble(2)),
-                    Money.fmt(c.getDouble(3)), Money.fmt(c.getDouble(4))))
+                out.add(arrayOf(c.getString(0), c.getInt(1).toString(), Money.fmt(c.getLong(2)),
+                    Money.fmt(c.getLong(3)), Money.fmt(c.getLong(4))))
             }
         }
         return out
@@ -2772,7 +3030,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         for (c in cats) catIds[c] = addCategory(c)
         for (r in rows) {
             saveItem(Item(name = r.name, categoryId = catIds[r.cat] ?: 0L, hsn = r.hsn,
-                barcode = "", unit = r.unit, rate = r.rate, mrp = r.rate, cost = r.cost,
+                barcode = "", unit = r.unit, rate = Money.p(r.rate), mrp = Money.p(r.rate), cost = Money.p(r.cost),
                 taxRate = r.tax, stock = r.stock, lowStock = 2.0, itemType = r.kind, active = true))
         }
     }
@@ -2839,12 +3097,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             saveScheme(Scheme(company = if (type == "mobile") "Samsung" else "Voltas",
                 itemId = first.id, modelName = first.fullName(),
                 name = "Demo scheme 3", startTs = now - 3 * day, endTs = now + 12 * day,
-                cashBrand = 1000.0, cashDealer = 700.0, finBrand = 800.0, finDealer = 500.0))
+                cashBrand = rupees(1000.0), cashDealer = rupees(700.0),
+                finBrand = rupees(800.0), finDealer = rupees(500.0)))
             val second = items("", 0, false, 50).getOrNull(1)
             if (second != null) {
                 saveIncentive(Incentive(company = if (type == "mobile") "Samsung" else "Voltas",
                     itemId = second.id, modelName = second.fullName(), name = "Volume scheme",
-                    startTs = now - 3 * day, endTs = now + 12 * day, perUnit = 200.0, slabFrom = 0, slabTo = 5))
+                    startTs = now - 3 * day, endTs = now + 12 * day, perUnit = rupees(200.0), slabFrom = 0, slabTo = 5))
             }
         }
     }
@@ -2917,23 +3176,23 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
         val items = listOf(
             Item(name = "Galaxy A25 5G", brand = "SAMSUNG", variant = "8/128", categoryId = mob,
-                hsn = "8517", barcode = "8901001", unit = "pcs", rate = 24999.0, mrp = 24999.0,
-                cost = 20100.0, taxRate = 18.0, stock = 4.0, lowStock = 1.0, trackSerial = true),
+                hsn = "8517", barcode = "8901001", unit = "pcs", rate = rupees(24999.0), mrp = rupees(24999.0),
+                cost = rupees(20100.0), taxRate = 18.0, stock = 4.0, lowStock = 1.0, trackSerial = true),
             Item(name = "Narzo 60x 5G", brand = "REALME", variant = "6/128", categoryId = mob,
-                hsn = "8517", barcode = "8901002", unit = "pcs", rate = 15999.0, mrp = 15999.0,
-                cost = 12650.0, taxRate = 18.0, stock = 3.0, lowStock = 1.0, trackSerial = true),
+                hsn = "8517", barcode = "8901002", unit = "pcs", rate = rupees(15999.0), mrp = rupees(15999.0),
+                cost = rupees(12650.0), taxRate = 18.0, stock = 3.0, lowStock = 1.0, trackSerial = true),
             Item(name = "45W Fast Charger", brand = "SAMSUNG", variant = "", categoryId = acc,
-                hsn = "8504", barcode = "8901003", unit = "pcs", rate = 1799.0, mrp = 1799.0,
-                cost = 900.0, taxRate = 18.0, stock = 8.0, lowStock = 3.0),
+                hsn = "8504", barcode = "8901003", unit = "pcs", rate = rupees(1799.0), mrp = rupees(1799.0),
+                cost = rupees(900.0), taxRate = 18.0, stock = 8.0, lowStock = 3.0),
             Item(name = "Tempered Glass", brand = "Generic", variant = "", categoryId = acc,
-                hsn = "7007", barcode = "8901004", unit = "pcs", rate = 199.0, mrp = 399.0,
-                cost = 60.0, taxRate = 18.0, stock = 25.0, lowStock = 5.0),
+                hsn = "7007", barcode = "8901004", unit = "pcs", rate = rupees(199.0), mrp = rupees(399.0),
+                cost = rupees(60.0), taxRate = 18.0, stock = 25.0, lowStock = 5.0),
             Item(name = "Back Cover", brand = "Generic", variant = "", categoryId = acc,
-                hsn = "3926", barcode = "8901005", unit = "pcs", rate = 299.0, mrp = 499.0,
-                cost = 110.0, taxRate = 18.0, stock = 12.0, lowStock = 4.0, favourite = true),
+                hsn = "3926", barcode = "8901005", unit = "pcs", rate = rupees(299.0), mrp = rupees(499.0),
+                cost = rupees(110.0), taxRate = 18.0, stock = 12.0, lowStock = 4.0, favourite = true),
             Item(name = "Display Replacement", brand = "Service", variant = "", categoryId = spares,
-                hsn = "8517", barcode = "", unit = "service", rate = 2500.0, mrp = 0.0,
-                cost = 1800.0, taxRate = 18.0, stock = 0.0, lowStock = 0.0)
+                hsn = "8517", barcode = "", unit = "service", rate = rupees(2500.0), mrp = 0L,
+                cost = rupees(1800.0), taxRate = 18.0, stock = 0.0, lowStock = 0.0)
         )
         val ids = ArrayList<Long>()
         for (i in items) ids.add(saveItem(i))
@@ -2946,27 +3205,29 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         c2.id = saveCustomer(c2)
 
         fun sell(number: String, mode: String, cust: Customer?, lines: List<InvoiceLine>,
-                 upi: String = "", company: String = "", down: Double = 0.0, downMode: String = "",
-                 emi: Double = 0.0, months: Int = 0) {
-            var taxable = 0.0
-            var tax = 0.0
+                 upi: String = "", company: String = "", down: Long = 0L, downMode: String = "",
+                 emi: Long = 0L, months: Int = 0) {
+            var taxable = 0L
+            var tax = 0L
             for (l in lines) {
-                val t = if (l.taxRate > 0) l.amount * l.taxRate / (100 + l.taxRate) else 0.0
+                // the line rate already includes GST: split it back out, once, to the paisa
+                val t = if (l.taxRate > 0) Money.pct(l.amount, l.taxRate * 100.0 / (100.0 + l.taxRate)) else 0L
                 taxable += l.amount - t
                 tax += t
             }
             val exact = taxable + tax
             val rounded = Money.roundRupee(exact)
+            val half = Money.half(tax)
             val inv = Invoice(
                 number = number, ts = System.currentTimeMillis() - (3 - DB_SEQ) * 3600000L,
                 customerName = cust?.name ?: "", customerPhone = cust?.phone ?: "",
                 customerAddress = cust?.address ?: "", customerId = cust?.id ?: 0,
-                paymentMode = mode, subtotal = Money.r2(taxable + tax), discount = 0.0,
-                taxable = Money.r2(taxable), cgst = Money.r2(tax / 2), sgst = Money.r2(tax / 2),
-                igst = 0.0, roundOff = Money.r2(rounded - exact), grandTotal = rounded,
+                paymentMode = mode, subtotal = taxable + tax, discount = 0L,
+                taxable = taxable, cgst = half, sgst = tax - half,
+                igst = 0L, roundOff = rounded - exact, grandTotal = rounded,
                 status = "PAID", createdBy = "Demo Owner", upiRef = upi,
                 financeCompany = company, downPayment = down, downPaymentMode = downMode,
-                financeAmount = if (company.isNotBlank()) Money.r2(rounded - down) else 0.0,
+                financeAmount = if (company.isNotBlank()) rounded - down else 0L,
                 emiAmount = emi, emiMonths = months,
                 emiStart = if (months > 0) System.currentTimeMillis() + 30L * 86400000L else 0L
             )
@@ -2975,22 +3236,22 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         }
         DB_SEQ = 1
         sell("DEMO/2026/001", "Cash", null, listOf(InvoiceLine(descr = "Tempered Glass", hsn = "7007",
-            qty = 2.0, unit = "pcs", rate = 199.0, amount = 398.0, taxRate = 18.0,
-            taxAmount = 71.64, itemId = ids[3])))
+            qty = 2.0, unit = "pcs", rate = rupees(199.0), amount = rupees(398.0), taxRate = 18.0,
+            taxAmount = rupees(71.64), itemId = ids[3])))
         DB_SEQ = 2
         sell("DEMO/2026/002", "UPI", c2, listOf(
             InvoiceLine(descr = "SAMSUNG Back Cover", hsn = "3926", qty = 1.0, unit = "pcs",
-                rate = 299.0, amount = 299.0, taxRate = 18.0, taxAmount = 53.82, itemId = ids[4]),
+                rate = rupees(299.0), amount = rupees(299.0), taxRate = 18.0, taxAmount = rupees(53.82), itemId = ids[4]),
             InvoiceLine(descr = "SAMSUNG 45W Fast Charger", hsn = "8504", qty = 1.0, unit = "pcs",
-                rate = 1299.0, amount = 1299.0, taxRate = 18.0, taxAmount = 233.82, itemId = ids[2])
+                rate = rupees(1299.0), amount = rupees(1299.0), taxRate = 18.0, taxAmount = rupees(233.82), itemId = ids[2])
         ), upi = "412345678901")
         DB_SEQ = 3
         sell("DEMO/2026/003", "Finance", c1, listOf(InvoiceLine(
             descr = "SAMSUNG Galaxy A25 5G 8/128", hsn = "8517", qty = 1.0, unit = "pcs",
-            rate = 24999.0, amount = 24999.0, taxRate = 18.0, taxAmount = 3813.36,
+            rate = rupees(24999.0), amount = rupees(24999.0), taxRate = 18.0, taxAmount = rupees(3813.36),
             serial = "352135551600001", itemId = ids[0])),
-            company = "Bajaj Finserv", down = 4000.0, downMode = "Cash",
-            emi = 2015.0, months = 10)
+            company = "Bajaj Finserv", down = rupees(4000.0), downMode = "Cash",
+            emi = rupees(2015.0), months = 10)
         DB_SEQ = 4
         seedTradeExtras("mobile")
         finishDemoSeed("mobile")
@@ -3088,7 +3349,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         try {
             val creditItem = stock[n % stock.size]
             safeSell(creditItem, 1.0, now - 12 * day, "Credit", cust2, outlet.id, false, n)
-            payKhata(cust2.phone, cust2.name, Math.min(creditItem.rate, 2000.0), "Cash", "part payment")
+            payKhata(cust2.phone, cust2.name, minOf(creditItem.rate, rupees(2000.0)), "Cash", "part payment")
         } catch (e: Exception) { android.util.Log.e("demoSeed", "khata: " + e) }
 
         // an express bill still waiting for its details
@@ -3130,12 +3391,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             val s1 = stock.first()
             saveScheme(Scheme(company = brand, itemId = s1.id, modelName = s1.fullName(),
                 name = "Festive support", startTs = now - 10 * day, endTs = now + 20 * day,
-                cashBrand = Math.max(50.0, s1.rate * 0.06), cashDealer = Math.max(20.0, s1.rate * 0.03),
-                finBrand = Math.max(40.0, s1.rate * 0.04), finDealer = Math.max(15.0, s1.rate * 0.02)))
+                cashBrand = maxOf(rupees(50.0), Money.pct(s1.rate, 6.0)),
+                cashDealer = maxOf(rupees(20.0), Money.pct(s1.rate, 3.0)),
+                finBrand = maxOf(rupees(40.0), Money.pct(s1.rate, 4.0)),
+                finDealer = maxOf(rupees(15.0), Money.pct(s1.rate, 2.0))))
             val s2 = stock.getOrNull(1) ?: s1
             saveIncentive(Incentive(company = brand, itemId = s2.id, modelName = s2.fullName(),
                 name = "Volume scheme", startTs = now - 10 * day, endTs = now + 20 * day,
-                perUnit = Math.max(25.0, s2.rate * 0.02), slabFrom = 0, slabTo = 10))
+                perUnit = maxOf(rupees(25.0), Money.pct(s2.rate, 2.0)), slabFrom = 0, slabTo = 10))
         } catch (e: Exception) { android.util.Log.e("demoSeed", "schemes: " + e) }
 
         seedStep?.invoke("Finishing up")
@@ -3151,13 +3414,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     /** One bill, with the tax split out of the price exactly as the counter does. */
     private fun demoSell(item: Item, qty: Double, ts: Long, mode: String, cust: Customer,
                          outletId: Long, incomplete: Boolean, seed: Int) {
-        val amount = Money.r2(item.rate * qty)
+        val amount = Money.mul(item.rate, qty)
         val r = item.taxRate
-        val tax = Money.r2(amount * r / (100.0 + r))
-        val taxable = Money.r2(amount - tax)
-        val credit = if (mode == "Credit") amount else 0.0
+        val tax = Money.pct(amount, r * 100.0 / (100.0 + r))
+        val taxable = amount - tax
+        val half = Money.half(tax)
+        val credit = if (mode == "Credit") amount else 0L
         val pays = when (mode) {
-            "Split" -> listOf(Payment("Cash", Money.r2(amount / 2), ""), Payment("UPI", Money.r2(amount / 2), "4123456789"))
+            "Split" -> listOf(Payment("Cash", Money.half(amount), ""), Payment("UPI", amount - Money.half(amount), "4123456789"))
             "Credit" -> listOf(Payment("Credit", amount, ""))
             "UPI" -> listOf(Payment("UPI", amount, "4123456789"))
             "Card" -> listOf(Payment("Card", amount, ""))
@@ -3170,7 +3434,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             paymentMode = mode, saleHead = "GOODS", gstRegime = profile().gstRegime,
             incomplete = incomplete, cashDeposit = "Cash box",
             subtotal = amount, taxable = taxable,
-            cgst = Money.r2(tax / 2), sgst = Money.r2(tax / 2), igst = 0.0,
+            cgst = half, sgst = tax - half, igst = 0L,
             grandTotal = amount, payments = pays,
             status = if (credit > 0) "CREDIT" else "PAID",
             createdBy = "Sales User", uuid = java.util.UUID.randomUUID().toString(),
@@ -3227,6 +3491,16 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         wipeAll()
     }
 
+    /** A rupee amount written in the demo data: the one place demo rupees become paise. */
+    private fun rupees(v: Double): Long = Money.p(v)
+
+    /** A money column, read as whole paise. */
+    private fun cp(c: Cursor, col: String): Long {
+        val i = c.getColumnIndex(col)
+        return if (i < 0) 0L else c.getLong(i)
+    }
+
+    /** A quantity column. Quantities are not money and stay decimal. */
     private fun cd(c: Cursor, col: String): Double {
         val i = c.getColumnIndex(col)
         return if (i < 0) 0.0 else c.getDouble(i)

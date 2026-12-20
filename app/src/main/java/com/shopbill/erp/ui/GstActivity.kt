@@ -94,8 +94,8 @@ class GstActivity : BaseActivity() {
 
         val card = Ui.card(this)
         card.addView(Ui.kv(this, "Taxable value", "\u20B9" + Money.fmt(taxable), true))
-        card.addView(Ui.kv(this, "CGST", "\u20B9" + Money.fmt(tax / 2)))
-        card.addView(Ui.kv(this, "SGST", "\u20B9" + Money.fmt(tax / 2)))
+        card.addView(Ui.kv(this, "CGST", "\u20B9" + Money.fmt(half(tax))))
+        card.addView(Ui.kv(this, "SGST", "\u20B9" + Money.fmt(tax - half(tax))))
         card.addView(Ui.rule(this))
         card.addView(Ui.kv(this, "Total tax payable", "\u20B9" + Money.fmt(tax), true))
         card.addView(Ui.kv(this, "Invoices issued", bills.toString()))
@@ -140,11 +140,11 @@ class GstActivity : BaseActivity() {
         } else {
             val claimed = buys.filter { (it[8] as Int) == 1 }
             itcCard.addView(Ui.kv(this, "Purchase bills", buys.size.toString()))
-            itcCard.addView(Ui.kv(this, "Taxable value", "\u20B9" + Money.fmt(claimed.sumOf { it[4] as Double })))
-            itcCard.addView(Ui.kv(this, "CGST", "\u20B9" + Money.fmt(claimed.sumOf { it[5] as Double })))
-            itcCard.addView(Ui.kv(this, "SGST", "\u20B9" + Money.fmt(claimed.sumOf { it[6] as Double })))
+            itcCard.addView(Ui.kv(this, "Taxable value", "\u20B9" + Money.fmt(claimed.sumOf { it[4] as Long })))
+            itcCard.addView(Ui.kv(this, "CGST", "\u20B9" + Money.fmt(claimed.sumOf { it[5] as Long })))
+            itcCard.addView(Ui.kv(this, "SGST", "\u20B9" + Money.fmt(claimed.sumOf { it[6] as Long })))
             itcCard.addView(Ui.kv(this, "Credit available", "\u20B9" + Money.fmt(
-                claimed.sumOf { (it[5] as Double) + (it[6] as Double) + (it[7] as Double) }), true))
+                claimed.sumOf { (it[5] as Long) + (it[6] as Long) + (it[7] as Long) }), true))
             if (buys.size > claimed.size) {
                 itcCard.addView(Ui.tv(this, (buys.size - claimed.size).toString() + " bill(s) excluded \u2014 no supplier GSTIN, or the shop is not on regular GST.", 11f, Ui.MUTED))
             }
@@ -169,8 +169,11 @@ class GstActivity : BaseActivity() {
     }
 
     private fun incl(): Boolean = db.profile().rateIncludesTax
-    private fun taxableOf(l: com.shopbill.erp.data.Db.GstLine): Double =
+    private fun taxableOf(l: com.shopbill.erp.data.Db.GstLine): Long =
         if (incl()) l.amount - l.taxAmount else l.amount
+
+    /** The two halves of a tax amount, in paise: the second is the remainder, so they add up. */
+    private fun half(t: Long): Long = Money.half(t)
 
     private fun q(v: String): String = "\"" + v.replace("\"", "\"\"") + "\""
     private fun row(vararg cells: String): String = cells.joinToString(",") { q(it) } + "\n"
@@ -185,8 +188,9 @@ class GstActivity : BaseActivity() {
         sb.append("ShopBill ERP - GSTR-1 working sheet\n")
         sb.append(row("Shop", p.name, "GSTIN", p.gstin, "Period", periodLabel()))
         sb.append("\nSUMMARY\n")
-        sb.append(row("Taxable value", Money.fmt(live.sumOf { taxableOf(it) }), "CGST", Money.fmt(live.sumOf { it.taxAmount } / 2),
-            "SGST", Money.fmt(live.sumOf { it.taxAmount } / 2), "Total tax", Money.fmt(live.sumOf { it.taxAmount })))
+        val liveTax = live.sumOf { it.taxAmount }
+        sb.append(row("Taxable value", Money.fmt(live.sumOf { taxableOf(it) }), "CGST", Money.fmt(half(liveTax)),
+            "SGST", Money.fmt(liveTax - half(liveTax)), "Total tax", Money.fmt(liveTax)))
 
         // group by invoice
         val byInvoice = live.groupBy { it.number }
@@ -199,28 +203,28 @@ class GstActivity : BaseActivity() {
                 val t = rl.sumOf { it.taxAmount }
                 sb.append(row(lines.first().gstin, number, df.format(java.util.Date(lines.first().ts)),
                     Money.fmt(lines.first().grandTotal), Money.fmt(rl.sumOf { taxableOf(it) }),
-                    Money.qty(rate), Money.fmt(t / 2), Money.fmt(t / 2), "0.00"))
+                    Money.qty(rate), Money.fmt(half(t)), Money.fmt(t - half(t)), "0.00"))
             }
         }
 
         sb.append("\nB2C SMALL (Table 5) - rate wise\n")
         sb.append(row("Rate", "Taxable Value", "CGST", "SGST", "IGST"))
-        val small = live.filter { it.gstin.isBlank() && it.grandTotal <= 250000.0 }
+        val small = live.filter { it.gstin.isBlank() && it.grandTotal <= Money.p(250000.0) }
         for ((rate, rl) in small.groupBy { it.taxRate }) {
             val t = rl.sumOf { it.taxAmount }
-            sb.append(row(Money.qty(rate), Money.fmt(rl.sumOf { taxableOf(it) }), Money.fmt(t / 2), Money.fmt(t / 2), "0.00"))
+            sb.append(row(Money.qty(rate), Money.fmt(rl.sumOf { taxableOf(it) }), Money.fmt(half(t)), Money.fmt(t - half(t)), "0.00"))
         }
 
         sb.append("\nB2C LARGE (Table 6) - over 2.5 lakh\n")
         sb.append(row("Invoice No", "Invoice Date", "Customer", "Address", "Invoice Value", "Taxable Value", "Rate", "CGST", "SGST"))
         for ((number, lines) in byInvoice) {
             val first = lines.first()
-            if (first.gstin.isNotBlank() || first.grandTotal <= 250000.0) continue
+            if (first.gstin.isNotBlank() || first.grandTotal <= Money.p(250000.0)) continue
             for ((rate, rl) in lines.groupBy { it.taxRate }) {
                 val t = rl.sumOf { it.taxAmount }
                 sb.append(row(number, df.format(java.util.Date(first.ts)), first.custName,
                     first.custAddr.replace("\n", " "), Money.fmt(first.grandTotal),
-                    Money.fmt(rl.sumOf { taxableOf(it) }), Money.qty(rate), Money.fmt(t / 2), Money.fmt(t / 2)))
+                    Money.fmt(rl.sumOf { taxableOf(it) }), Money.qty(rate), Money.fmt(half(t)), Money.fmt(t - half(t))))
             }
         }
 
@@ -231,7 +235,7 @@ class GstActivity : BaseActivity() {
             val rate = key.split("|")[1]
             val t = hl.sumOf { it.taxAmount }
             sb.append(row(hsn, hl.first().descr, hl.first().unit, Money.qty(hl.sumOf { it.qty }),
-                rate, Money.fmt(hl.sumOf { taxableOf(it) }), Money.fmt(t / 2), Money.fmt(t / 2), "0.00",
+                rate, Money.fmt(hl.sumOf { taxableOf(it) }), Money.fmt(half(t)), Money.fmt(t - half(t)), "0.00",
                 Money.fmt(hl.sumOf { taxableOf(it) } + t)))
         }
 
@@ -259,16 +263,16 @@ class GstActivity : BaseActivity() {
         sb.append(row("Shop", p.name, "GSTIN", p.gstin, "Period", periodLabel()))
         sb.append(row("Date", "Supplier", "Supplier GSTIN", "Invoice no", "Taxable", "CGST", "SGST", "IGST", "Credit claimed"))
         val df = SimpleDateFormat("dd-MM-yyyy", Locale.US)
-        var tc = 0.0; var ts = 0.0; var ti = 0.0
+        var tc = 0L; var ts = 0L; var ti = 0L
         for (b in db.purchasesBetween(fromTs(), toTs())) {
             val ok = (b[8] as Int) == 1
             sb.append(row(df.format(Date(b[0] as Long)), b[1] as String, b[2] as String, b[3] as String,
-                Money.fmt(b[4] as Double),
-                if (ok) Money.fmt(b[5] as Double) else "0.00",
-                if (ok) Money.fmt(b[6] as Double) else "0.00",
-                if (ok) Money.fmt(b[7] as Double) else "0.00",
+                Money.fmt(b[4] as Long),
+                if (ok) Money.fmt(b[5] as Long) else "0.00",
+                if (ok) Money.fmt(b[6] as Long) else "0.00",
+                if (ok) Money.fmt(b[7] as Long) else "0.00",
                 if (ok) "Yes" else "No"))
-            if (ok) { tc += b[5] as Double; ts += b[6] as Double; ti += b[7] as Double }
+            if (ok) { tc += b[5] as Long; ts += b[6] as Long; ti += b[7] as Long }
         }
         sb.append(row("TOTAL", "", "", "", "", Money.fmt(tc), Money.fmt(ts), Money.fmt(ti), Money.fmt(tc + ts + ti)))
         sb.append("\nCheck these against GSTR-2B before claiming. Bills marked No were excluded because no supplier GSTIN was recorded.\n")
@@ -285,16 +289,16 @@ class GstActivity : BaseActivity() {
         sb.append(row("Rate", "Taxable value", "CGST", "SGST", "IGST"))
         for ((rate, rl) in rows.groupBy { it.taxRate }) {
             val t = rl.sumOf { it.taxAmount }
-            sb.append(row(Money.qty(rate), Money.fmt(rl.sumOf { taxableOf(it) }), Money.fmt(t / 2), Money.fmt(t / 2), "0.00"))
+            sb.append(row(Money.qty(rate), Money.fmt(rl.sumOf { taxableOf(it) }), Money.fmt(half(t)), Money.fmt(t - half(t)), "0.00"))
         }
         val t = rows.sumOf { it.taxAmount }
-        sb.append(row("TOTAL", Money.fmt(rows.sumOf { taxableOf(it) }), Money.fmt(t / 2), Money.fmt(t / 2), "0.00"))
+        sb.append(row("TOTAL", Money.fmt(rows.sumOf { taxableOf(it) }), Money.fmt(half(t)), Money.fmt(t - half(t)), "0.00"))
         val buys = db.purchasesBetween(fromTs(), toTs()).filter { (it[8] as Int) == 1 }
         sb.append("\n4. Eligible input tax credit (from purchase bills you recorded)\n")
         sb.append(row("Documents", "Taxable value", "CGST", "SGST", "IGST"))
         sb.append(row(buys.size.toString(),
-            Money.fmt(buys.sumOf { it[4] as Double }), Money.fmt(buys.sumOf { it[5] as Double }),
-            Money.fmt(buys.sumOf { it[6] as Double }), Money.fmt(buys.sumOf { it[7] as Double })))
+            Money.fmt(buys.sumOf { it[4] as Long }), Money.fmt(buys.sumOf { it[5] as Long }),
+            Money.fmt(buys.sumOf { it[6] as Long }), Money.fmt(buys.sumOf { it[7] as Long })))
         sb.append("\nNote: credit is counted only for purchase bills where you recorded the supplier GSTIN, and only when the shop is on regular GST. Check every invoice against GSTR-2B before claiming.\n")
         return sb.toString()
     }

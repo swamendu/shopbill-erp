@@ -140,7 +140,7 @@ class ChallansActivity : BaseActivity() {
                 if (q <= 0) { Ui.toast(this, "Quantity must be more than zero"); return@setPositiveButton }
                 val l = ChallanLine(itemId = item.id, descr = item.fullName(), hsn = item.hsn,
                     qty = q, unit = item.unit, serial = "",
-                    value = Ui.num(value.text.toString()) * q)
+                    value = Money.mul(Money.p(value.text.toString()), q))
                 lines.add(l)
                 parent.addView(Ui.tv(this, l.descr + "  \u00D7 " + Money.qty(q) + " " + item.unit, 12f, Ui.INK))
             }.setNegativeButton("Cancel", null).show()

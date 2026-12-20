@@ -93,7 +93,7 @@ object ChallanPdf {
         line(X0, 242f, X1, 242f)
 
         var ry = 258f
-        var total = 0.0
+        var total = 0L
         ch.lines.forEachIndexed { i, l ->
             t((i + 1).toString(), 26f, ry, 8f)
             t(l.descr.take(48), 55f, ry, 8f)
@@ -108,7 +108,7 @@ object ChallanPdf {
         }
         line(X0, 660f, X1, 660f)
         t("Total declared value", 330f, 676f, 9f, true)
-        t(Money.fmt(if (ch.declaredValue > 0) ch.declaredValue else total), 510f, 676f, 9f, true)
+        t(Money.fmt(if (ch.declaredValue > 0L) ch.declaredValue else total), 510f, 676f, 9f, true)
         line(X0, 690f, X1, 690f)
 
         t("This challan covers goods sent for " + reasonText(ch.reason).lowercase() +

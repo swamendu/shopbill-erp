@@ -7,6 +7,9 @@ import java.util.zip.ZipOutputStream
 /**
  * Writes a real .xlsx workbook with no external library: an xlsx is a zip of XML parts.
  * Strings are written inline, numbers as numbers, the header row in bold.
+ *
+ * A Long is money (P1S20 stores it as whole paise), so it is written as rupees in a
+ * two-decimal cell. Ints and Doubles are counts and quantities and stay as they are.
  */
 object Xlsx {
 
@@ -73,6 +76,7 @@ object Xlsx {
                 val ref = colName(i) + rn
                 when (cell) {
                     null -> {}
+                    is Long -> sb.append("<c r=\"$ref\" s=\"2\"><v>${Money.rupees(cell)}</v></c>")
                     is Number -> sb.append("<c r=\"$ref\"><v>${cell}</v></c>")
                     else -> sb.append("<c r=\"$ref\" t=\"inlineStr\"><is><t>${esc(cell.toString())}</t></is></c>")
                 }
@@ -135,7 +139,8 @@ object Xlsx {
             "<fill><patternFill patternType=\"gray125\"/></fill></fills>" +
             "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>" +
             "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>" +
-            "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>" +
-            "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/></cellXfs>" +
+            "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>" +
+            "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/>" +
+            "<xf numFmtId=\"2\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/></cellXfs>" +
             "</styleSheet>"
 }

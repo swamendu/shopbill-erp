@@ -36,7 +36,7 @@ class KhataActivity : BaseActivity() {
             box.addView(card)
             return
         }
-        var total = 0.0
+        var total = 0L
         for (r in rows) {
             val card = Ui.card(this)
             card.addView(Ui.tv(this, r[1], 14f, Ui.INK, true))
@@ -46,7 +46,7 @@ class KhataActivity : BaseActivity() {
             card.setOnClickListener { openDetail(r[0], r[1]) }
             box.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             box.addView(Ui.gap(this, 8f))
-            total += r[4].replace(",", "").toDoubleOrNull() ?: 0.0
+            total += Money.p(r[4])
         }
         val sum = Ui.card(this)
         sum.addView(Ui.kv(this, "Total outstanding", "\u20B9" + Money.fmt(total), true))
@@ -57,9 +57,9 @@ class KhataActivity : BaseActivity() {
         val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         val lines = db.khataDetail(key)
         val df = SimpleDateFormat("dd-MMM-yy", Locale.US)
-        var bal = 0.0
+        var bal = 0L
         for (l in lines) {
-            val amt = l[3].replace(",", "").toDoubleOrNull() ?: 0.0
+            val amt = Money.p(l[3])
             val label = if (l[0] == "BILL") "Bill " + l[1] + "  " + df.format(Date(l[2].toLong()))
             else "Paid  " + df.format(Date(l[2].toLong())) + (if (l[4].isNotBlank()) "  " + l[4] else "")
             val row = Ui.row(this)
@@ -71,12 +71,12 @@ class KhataActivity : BaseActivity() {
         v.addView(Ui.rule(this))
         v.addView(Ui.tv(this, "Balance  \u20B9" + Money.fmt(bal), 13f, Ui.INK, true))
         v.addView(Ui.gap(this, 8f))
-        val amtField = Ui.field(this, v, "Amount received now", Money.qty(bal), decimal = true)
+        val amtField = Ui.field(this, v, "Amount received now", Money.fmt(bal), decimal = true)
         val noteField = Ui.field(this, v, "Note (optional)", "")
         AlertDialog.Builder(this).setTitle(name).setView(v)
             .setPositiveButton("Record payment") { _, _ ->
-                val a = Ui.num(amtField.text.toString())
-                if (a <= 0) { Ui.toast(this, "Enter how much was received"); return@setPositiveButton }
+                val a = Money.p(amtField.text.toString())
+                if (a <= 0L) { Ui.toast(this, "Enter how much was received"); return@setPositiveButton }
                 db.payKhata(key, name, a, "Cash", noteField.text.toString().trim())
                 db.audit("Khata payment", name + " \u2014 \u20B9" + Money.fmt(a))
                 Ui.toast(this, "Payment recorded")

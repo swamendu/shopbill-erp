@@ -54,10 +54,10 @@ class StockCountActivity : BaseActivity() {
             val used = db.consumptionBetween(from, System.currentTimeMillis())
             if (used.isEmpty()) card.addView(Ui.tv(this, "Nothing recorded in the last 30 days.", 11f, Ui.MUTED))
             else {
-                var total = 0.0
+                var total = 0L
                 for (r in used) {
                     card.addView(Ui.kv(this, r[0] + " (" + r[2] + " " + r[1] + ")", "\u20B9" + r[3]))
-                    total += r[3].replace(",", "").toDoubleOrNull() ?: 0.0
+                    total += Money.p(r[3])
                 }
                 card.addView(Ui.rule(this))
                 card.addView(Ui.kv(this, "Material cost", "\u20B9" + Money.fmt(total), true))

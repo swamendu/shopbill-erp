@@ -46,10 +46,9 @@ class ReportsActivity : BaseActivity() {
                 if (rows.isNotEmpty()) {
                     val oc = Ui.card(this)
                     oc.addView(Ui.tv(this, "All outlets \u2014 this period", 13f, Ui.INK, true))
-                    var tot = 0.0
+                    var tot = 0L
                     for (r in rows) {
-                        val amt = r[2].replace(",", "").toDoubleOrNull() ?: 0.0
-                        tot += amt
+                        tot += Money.p(r[2])
                         val line = Ui.row(this)
                         line.addView(Ui.tv(this, r[0], 12f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                         line.addView(Ui.tv(this, "\u20B9" + r[2] + "  \u00B7  " + r[1] + " bill(s)", 12f, Ui.MUTED))
@@ -83,9 +82,9 @@ class ReportsActivity : BaseActivity() {
                     .filter { it.status != "VOID" }
                 val turnover = fyBills.sumOf { it.grandTotal }
                 val serviceAmt = fyBills.filter { it.saleHead == "SERVICE" }.sumOf { it.grandTotal }
-                val servicePct = if (turnover > 0) serviceAmt * 100.0 / turnover else 0.0
-                val limit = if (servicePct > 10.0) 5000000.0 else 15000000.0
-                val usedPct = if (limit > 0) turnover * 100.0 / limit else 0.0
+                val servicePct = if (turnover > 0L) serviceAmt * 100.0 / turnover else 0.0
+                val limit = if (servicePct > 10.0) Money.p(5000000.0) else Money.p(15000000.0)
+                val usedPct = if (limit > 0L) turnover * 100.0 / limit else 0.0
                 val fyCard = Ui.card(this)
                 fyCard.addView(Ui.tv(this, "This financial year", 13f, Ui.INK, true))
                 fyCard.addView(Ui.kv(this, "Turnover", "\u20B9" + Money.fmt(turnover)))
@@ -188,7 +187,7 @@ class ReportsActivity : BaseActivity() {
         card.addView(Ui.gap(this, 6f))
         card.addView(Ui.kv(this, "Total sales", "\u20B9" + Money.fmt(sales), true))
         card.addView(Ui.kv(this, "Bills", bills.toString()))
-        card.addView(Ui.kv(this, "Average bill", "\u20B9" + Money.fmt(if (bills > 0) sales / bills else 0.0)))
+        card.addView(Ui.kv(this, "Average bill", "\u20B9" + Money.fmt(if (bills > 0) sales / bills else 0L)))
         card.addView(Ui.kv(this, "Estimated gross profit", "\u20B9" + Money.fmt(profit)))
         box.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         box.addView(Ui.gap(this, 10f))
@@ -253,7 +252,7 @@ class ReportsActivity : BaseActivity() {
             billRows.add(listOf(
                 df.format(java.util.Date(b.ts)), b.number, b.customerName, b.customerPhone,
                 b.customerAddress.replace("\n", " "), b.customerGstin, b.paymentMode,
-                Money.r2(b.taxable), Money.r2(b.cgst), Money.r2(b.sgst), Money.r2(b.grandTotal),
+                b.taxable, b.cgst, b.sgst, b.grandTotal,
                 b.status, b.createdBy
             ))
         }
@@ -264,7 +263,7 @@ class ReportsActivity : BaseActivity() {
             val mine = byPhone[c.phone] ?: emptyList()
             custRows.add(listOf(
                 c.name, c.phone, c.address.replace("\n", " "), c.gstin,
-                mine.size, Money.r2(mine.sumOf { it.grandTotal }),
+                mine.size, mine.sumOf { it.grandTotal },
                 if (mine.isEmpty()) "" else dOnly.format(java.util.Date(mine.maxOf { it.ts }))
             ))
         }
@@ -272,7 +271,7 @@ class ReportsActivity : BaseActivity() {
             if (db.customers().any { it.phone == key }) continue
             custRows.add(listOf(
                 mine.first().customerName, mine.first().customerPhone, "", "",
-                mine.size, Money.r2(mine.sumOf { it.grandTotal }),
+                mine.size, mine.sumOf { it.grandTotal },
                 dOnly.format(java.util.Date(mine.maxOf { it.ts }))
             ))
         }
@@ -282,10 +281,10 @@ class ReportsActivity : BaseActivity() {
         summary.add(listOf("Period", exportLabel))
         summary.add(listOf("Bills", live.size))
         summary.add(listOf("Cancelled bills", bills.size - live.size))
-        summary.add(listOf("Taxable value", Money.r2(live.sumOf { it.taxable })))
-        summary.add(listOf("CGST", Money.r2(live.sumOf { it.cgst })))
-        summary.add(listOf("SGST", Money.r2(live.sumOf { it.sgst })))
-        summary.add(listOf("Total collected", Money.r2(live.sumOf { it.grandTotal })))
+        summary.add(listOf("Taxable value", live.sumOf { it.taxable }))
+        summary.add(listOf("CGST", live.sumOf { it.cgst }))
+        summary.add(listOf("SGST", live.sumOf { it.sgst }))
+        summary.add(listOf("Total collected", live.sumOf { it.grandTotal }))
         summary.add(listOf("", ""))
         summary.add(listOf("Tender", "Amount"))
         for (t in db.tenderSplit(exportFrom, exportTo)) summary.add(listOf(t[0], t[2]))

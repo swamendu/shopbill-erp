@@ -57,8 +57,8 @@ data class ShopProfile(
 data class Item(
     var id: Long = 0,
     var itemType: String = "RESALE",
-    var mop: Double = 0.0,
-    var landing: Double = 0.0,
+    var mop: Long = 0,
+    var landing: Long = 0,
     var serials: List<String> = emptyList(),
     var name: String = "",
     var brand: String = "",
@@ -67,9 +67,9 @@ data class Item(
     var hsn: String = "",
     var barcode: String = "",
     var unit: String = "pcs",
-    var rate: Double = 0.0,
-    var mrp: Double = 0.0,
-    var cost: Double = 0.0,
+    var rate: Long = 0,
+    var mrp: Long = 0,
+    var cost: Long = 0,
     var taxRate: Double = 18.0,
     var stock: Double = 0.0,
     var lowStock: Double = 0.0,
@@ -89,13 +89,13 @@ data class Category(var id: Long = 0, var name: String = "")
 data class CartLine(
     var item: Item,
     var qty: Double,
-    var rate: Double,
+    var rate: Long,
     var serial: String = "",
-    var discount: Double = 0.0,
+    var discount: Long = 0,
     var overriddenBy: String = ""
 ) {
-    fun gross(): Double = rate * qty
-    fun amount(): Double = gross() - discount
+    fun gross(): Long = com.shopbill.erp.util.Money.mul(rate, qty)
+    fun amount(): Long = gross() - discount
 }
 
 data class InvoiceLine(
@@ -103,10 +103,10 @@ data class InvoiceLine(
     var hsn: String = "",
     var qty: Double = 0.0,
     var unit: String = "",
-    var rate: Double = 0.0,
-    var amount: Double = 0.0,
+    var rate: Long = 0,
+    var amount: Long = 0,
     var taxRate: Double = 0.0,
-    var taxAmount: Double = 0.0,
+    var taxAmount: Long = 0,
     var serial: String = "",
     var itemId: Long = 0,
     var overriddenBy: String = ""
@@ -120,14 +120,14 @@ data class Invoice(
     var customerPhone: String = "",
     var customerGstin: String = "",
     var paymentMode: String = "Cash",
-    var subtotal: Double = 0.0,
-    var discount: Double = 0.0,
-    var taxable: Double = 0.0,
-    var cgst: Double = 0.0,
-    var sgst: Double = 0.0,
-    var igst: Double = 0.0,
-    var roundOff: Double = 0.0,
-    var grandTotal: Double = 0.0,
+    var subtotal: Long = 0,
+    var discount: Long = 0,
+    var taxable: Long = 0,
+    var cgst: Long = 0,
+    var sgst: Long = 0,
+    var igst: Long = 0,
+    var roundOff: Long = 0,
+    var grandTotal: Long = 0,
     var notes: String = "",
     var createdBy: String = "",
     var status: String = "PAID",
@@ -139,10 +139,10 @@ data class Invoice(
     var upiRef: String = "",
     var financeCompany: String = "",
     var financeRef: String = "",
-    var downPayment: Double = 0.0,
+    var downPayment: Long = 0,
     var downPaymentMode: String = "",
-    var financeAmount: Double = 0.0,
-    var emiAmount: Double = 0.0,
+    var financeAmount: Long = 0,
+    var emiAmount: Long = 0,
     var emiMonths: Int = 0,
     var emiStart: Long = 0,
     var voidReason: String = "",
@@ -152,8 +152,8 @@ data class Invoice(
     var saleHead: String = "GOODS",
     var gstRegime: String = "",
     var schemeName: String = "",
-    var brandDiscount: Double = 0.0,
-    var dealerDiscount: Double = 0.0,
+    var brandDiscount: Long = 0,
+    var dealerDiscount: Long = 0,
     var schemeCompany: String = "",
     var upgradeCode: String = "",
     var outletId: Long = 0,
@@ -167,7 +167,7 @@ data class Invoice(
 
 data class Payment(
     var mode: String = "",
-    var amount: Double = 0.0,
+    var amount: Long = 0,
     var ref: String = ""
 )
 
@@ -216,10 +216,10 @@ data class Scheme(
     var name: String = "",
     var startTs: Long = 0,
     var endTs: Long = 0,
-    var cashBrand: Double = 0.0,
-    var cashDealer: Double = 0.0,
-    var finBrand: Double = 0.0,
-    var finDealer: Double = 0.0,
+    var cashBrand: Long = 0,
+    var cashDealer: Long = 0,
+    var finBrand: Long = 0,
+    var finDealer: Long = 0,
     var needsCode: Boolean = false,
     var outletId: Long = 0,
     var incomplete: Boolean = false,
@@ -237,7 +237,7 @@ data class Incentive(
     var name: String = "",
     var startTs: Long = 0,
     var endTs: Long = 0,
-    var perUnit: Double = 0.0,
+    var perUnit: Long = 0,
     var slabFrom: Int = 0,
     var slabTo: Int = 0,
     var notes: String = ""
@@ -250,7 +250,7 @@ data class ChallanLine(
     var qty: Double = 0.0,
     var unit: String = "pcs",
     var serial: String = "",
-    var value: Double = 0.0
+    var value: Long = 0
 )
 
 data class Challan(
@@ -264,7 +264,7 @@ data class Challan(
     var transporter: String = "",
     var vehicle: String = "",
     var ewayBill: String = "",
-    var declaredValue: Double = 0.0,
+    var declaredValue: Long = 0,
     var notes: String = "",
     var status: String = "OPEN",
     var createdBy: String = "",
@@ -318,8 +318,8 @@ data class Pack(
     var name: String = "",
     var unit: String = "pcs",
     var factor: Double = 1.0,
-    var rate: Double = 0.0,
-    var mrp: Double = 0.0,
+    var rate: Long = 0,
+    var mrp: Long = 0,
     var barcode: String = ""
 )
 
@@ -330,8 +330,8 @@ data class Variant(
     var size: String = "",
     var colour: String = "",
     var barcode: String = "",
-    var rate: Double = 0.0,
-    var mrp: Double = 0.0,
+    var rate: Long = 0,
+    var mrp: Long = 0,
     var stock: Double = 0.0
 )
 
@@ -343,5 +343,5 @@ data class Batch(
     var batchNo: String = "",
     var expiry: String = "",
     var qty: Double = 0.0,
-    var cost: Double = 0.0
+    var cost: Long = 0
 )

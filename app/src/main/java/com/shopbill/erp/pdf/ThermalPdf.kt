@@ -56,7 +56,7 @@ object ThermalPdf {
         add(dash(inner), 6f, false, Paint.Align.CENTER, 2f)
         pair("Total Value", Money.fmt(inv.taxable), 6.5f, false, 1f)
         if (p.taxMode == "GST") {
-            if (inv.igst > 0.004) pair("IGST", Money.fmt(inv.igst), 6.5f, false, 1f)
+            if (inv.igst > 0L) pair("IGST", Money.fmt(inv.igst), 6.5f, false, 1f)
             else {
                 pair("SGST", Money.fmt(inv.sgst), 6.5f, false, 1f)
                 pair("CGST", Money.fmt(inv.cgst), 6.5f, false, 1f)

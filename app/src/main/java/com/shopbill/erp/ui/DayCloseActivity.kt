@@ -17,7 +17,7 @@ import java.util.Calendar
  */
 class DayCloseActivity : BaseActivity() {
 
-    private var counted = 0.0
+    private var counted = 0L
     private lateinit var countedView: android.widget.TextView
     private lateinit var varianceView: android.widget.TextView
 
@@ -32,7 +32,7 @@ class DayCloseActivity : BaseActivity() {
         screen("Day close", back = true) { root ->
             val bills = try { db.invoices(dayStart, now) } catch (e: Exception) { emptyList() }
 
-            var cash = 0.0; var upi = 0.0; var card = 0.0; var credit = 0.0; var total = 0.0
+            var cash = 0L; var upi = 0L; var card = 0L; var credit = 0L; var total = 0L
             for (b in bills) {
                 total += b.grandTotal
                 when (b.paymentMode) {
@@ -106,9 +106,9 @@ class DayCloseActivity : BaseActivity() {
     }
 
     private val counts = LinkedHashMap<Int, android.widget.EditText>()
-    private var expectedCash = 0.0
+    private var expectedCash = 0L
 
-    private fun line(label: String, value: Double): LinearLayout {
+    private fun line(label: String, value: Long): LinearLayout {
         val row = Ui.row(this)
         row.addView(Ui.tv(this, label, 13f, Ui.INK),
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -117,22 +117,23 @@ class DayCloseActivity : BaseActivity() {
     }
 
     private fun recount() {
-        var sum = 0.0
+        // a note count is a quantity; the denomination is money, so the product is money
+        var sum = 0L
         for ((value, field) in counts) {
             val n = Ui.num(field.text.toString())
-            if (n > 0) sum += n * value
+            if (n > 0) sum += Money.p(n * value)
         }
         counted = sum
         if (this::countedView.isInitialized) countedView.text = "Counted  \u20B9" + Money.fmt(counted)
         if (this::varianceView.isInitialized) {
-            val diff = Money.r2(counted - expectedCash)
+            val diff = counted - expectedCash
             varianceView.text = when {
-                expectedCash <= 0.0 -> "No cash sales today"
-                Math.abs(diff) <= 0.5 -> "Matches the day's cash"
+                expectedCash <= 0L -> "No cash sales today"
+                Math.abs(diff) <= 50L -> "Matches the day's cash"
                 diff < 0 -> "Short by \u20B9" + Money.fmt(-diff)
                 else -> "Over by \u20B9" + Money.fmt(diff)
             }
-            varianceView.setTextColor(if (Math.abs(diff) <= 0.5) Tokens.brand() else Tokens.DANGER)
+            varianceView.setTextColor(if (Math.abs(diff) <= 50L) Tokens.brand() else Tokens.DANGER)
         }
     }
 }

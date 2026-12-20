@@ -245,7 +245,7 @@ object InvoicePdf {
         val rows = ArrayList<Pair<String, String>>()
         rows.add("Total Value" to Money.fmt(inv.taxable))
         if (regimeOf(p, inv) == "REGULAR") {
-            if (inv.igst > 0.004) rows.add("IGST" to Money.fmt(inv.igst))
+            if (inv.igst > 0L) rows.add("IGST" to Money.fmt(inv.igst))
             else {
                 rows.add("SGST" to Money.fmt(inv.sgst))
                 rows.add("CGST" to Money.fmt(inv.cgst))

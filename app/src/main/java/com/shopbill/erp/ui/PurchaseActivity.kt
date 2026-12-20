@@ -11,8 +11,8 @@ import com.shopbill.erp.util.Money
  */
 class PurchaseActivity : BaseActivity() {
 
-    private data class Line(val item: Item, val qty: Double, val cost: Double, val serials: List<String> = emptyList()) {
-        val amount: Double get() = Money.r2(qty * cost)
+    private data class Line(val item: Item, val qty: Double, val cost: Long, val serials: List<String> = emptyList()) {
+        val amount: Long get() = Money.mul(cost, qty)
     }
 
     private val lines = ArrayList<Line>()
@@ -110,12 +110,12 @@ class PurchaseActivity : BaseActivity() {
         box.addView(Ui.tv(this, item.fullName(), 14f, Ui.INK, true))
         box.addView(Ui.tv(this, "Book stock now: " + Money.qty(item.stock) + " " + item.unit, 11f, Ui.MUTED))
         val qty = Ui.field(this, box, "Units on the bill (" + item.unit + ")", "1", decimal = true)
-        val cost = Ui.field(this, box, "Cost per " + item.unit, if (item.cost > 0) item.cost.toString() else "", decimal = true)
+        val cost = Ui.field(this, box, "Cost per " + item.unit, if (item.cost > 0L) Money.rupees(item.cost).toString() else "", decimal = true)
         val amount = Ui.tv(this, "", 13f, Ui.BRAND, true)
         box.addView(amount)
         val recompute = {
-            val q = Ui.num(qty.text.toString()); val c = Ui.num(cost.text.toString())
-            amount.text = "Amount: \u20B9" + Money.fmt(Money.r2(q * c))
+            val q = Ui.num(qty.text.toString()); val c = Money.p(cost.text.toString())
+            amount.text = "Amount: \u20B9" + Money.fmt(Money.mul(c, q))
         }
         qty.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) = recompute()
@@ -130,8 +130,9 @@ class PurchaseActivity : BaseActivity() {
         recompute()
         android.app.AlertDialog.Builder(this).setTitle("Add to the purchase").setView(box)
             .setPositiveButton("Add") { _, _ ->
-                val q = Ui.num(qty.text.toString()); val c = Ui.num(cost.text.toString())
-                if (q <= 0) { Ui.toast(this, "Units must be more than zero"); return@setPositiveButton }
+                val q = Ui.num(qty.text.toString()); val c = Money.p(cost.text.toString())
+                if (q <= 0.0) { Ui.toast(this, "Units must be more than zero"); return@setPositiveButton }
+                if (c <= 0L) { Ui.toast(this, "Enter what one unit cost"); return@setPositiveButton }
                 lines.add(Line(item, q, c))
                 fillSupplierFor(item)
                 renderLines()
@@ -160,18 +161,18 @@ class PurchaseActivity : BaseActivity() {
     private fun renderSummary() {
         if (!this::summaryBox.isInitialized) return
         summaryBox.removeAllViews()
-        val linesTotal = Money.r2(lines.sumOf { it.amount })
-        val billTotal = Ui.num(totalField.text.toString())
+        val linesTotal = lines.sumOf { it.amount }
+        val billTotal = Money.p(totalField.text.toString())
         val units = lines.sumOf { it.qty }
         val c = Ui.card(this)
         c.addView(Ui.kv(this, "Models", lines.size.toString()))
         c.addView(Ui.kv(this, "Total units", Money.qty(units)))
         c.addView(Ui.kv(this, "Your lines add up to", "\u20B9" + Money.fmt(linesTotal), true))
         c.addView(Ui.kv(this, "The bill says", "\u20B9" + Money.fmt(billTotal), true))
-        val diff = Money.r2(linesTotal - billTotal)
+        val diff = linesTotal - billTotal
         when {
-            billTotal <= 0.0 -> c.addView(Ui.tv(this, "Enter the total printed on the bill to check it.", 12f, Ui.MUTED))
-            Math.abs(diff) < 0.5 -> c.addView(Ui.tv(this, "They match. Ready to save.", 13f, Ui.BRAND, true))
+            billTotal <= 0L -> c.addView(Ui.tv(this, "Enter the total printed on the bill to check it.", 12f, Ui.MUTED))
+            Math.abs(diff) < 50L -> c.addView(Ui.tv(this, "They match. Ready to save.", 13f, Ui.BRAND, true))
             else -> c.addView(Ui.tv(this, "They do not match. Difference \u20B9" + Money.fmt(Math.abs(diff)) +
                 (if (diff > 0) " more on your lines" else " less on your lines") +
                 ". Check the units and the cost on each line.", 12f, Ui.DANGER, true))
@@ -183,13 +184,13 @@ class PurchaseActivity : BaseActivity() {
         val supplier = supplierField.text.toString().trim()
         val billNo = billNoField.text.toString().trim()
         val gstin = gstinField.text.toString().trim().uppercase()
-        val billTotal = Ui.num(totalField.text.toString())
+        val billTotal = Money.p(totalField.text.toString())
         if (supplier.isBlank()) { Ui.toast(this, "Enter the distributor"); return }
         if (billNo.isBlank()) { Ui.toast(this, "Enter the bill number"); return }
         if (lines.isEmpty()) { Ui.toast(this, "Add at least one model"); return }
-        if (billTotal <= 0.0) { Ui.toast(this, "Enter the total printed on the bill"); return }
-        val linesTotal = Money.r2(lines.sumOf { it.amount })
-        if (Math.abs(linesTotal - billTotal) >= 0.5) {
+        if (billTotal <= 0L) { Ui.toast(this, "Enter the total printed on the bill"); return }
+        val linesTotal = lines.sumOf { it.amount }
+        if (Math.abs(linesTotal - billTotal) >= 50L) {
             Ui.toast(this, "The lines add up to \u20B9" + Money.fmt(linesTotal) + " but the bill says \u20B9" +
                 Money.fmt(billTotal) + ". They must match before this can be saved.")
             return

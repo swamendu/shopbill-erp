@@ -1,24 +1,54 @@
 package com.shopbill.erp.util
 
+/**
+ * P1S20 — money is whole paise everywhere.
+ *
+ * Every stored money amount, every calculation and every printed amount is a Long
+ * count of paise: 12.34 rupees is 1234L. Doubles are left for quantities and tax
+ * percentages only, and the two places where those meet money (rate x quantity, and
+ * amount x rate/100) round exactly once, to the nearest paisa, here.
+ *
+ * Rupees exist at exactly two edges: an amount a shopkeeper types, and an amount
+ * already written down in rupees by an older build (a backup, an export, a draft
+ * bill, a peer device). Both cross into paise through [p].
+ */
 object Money {
 
-    fun r2(v: Double): Double = Math.round(v * 100.0) / 100.0
+    /** Rupees to paise. The one place a decimal rupee amount becomes money. */
+    fun p(rupees: Double): Long = Math.round(rupees * 100.0)
+
+    /** Text typed by a shopkeeper ("1,234.50") to paise; unreadable text is zero. */
+    fun p(text: String?): Long {
+        val t = (text ?: "").replace(",", "").replace("\u20B9", "").replace(" ", "").trim()
+        if (t.isEmpty() || t == "-" || t == ".") return 0L
+        return p(t.toDoubleOrNull() ?: return 0L)
+    }
+
+    /** A rate times a quantity, rounded once to the nearest paisa. */
+    fun mul(rate: Long, qty: Double): Long = Math.round(rate * qty)
+
+    /** A percentage of an amount (GST, a discount, a margin), rounded once. */
+    fun pct(amount: Long, rate: Double): Long = Math.round(amount * rate / 100.0)
+
+    /** Paise as a decimal rupee number, for a report that genuinely needs a Double. */
+    fun rupees(p: Long): Double = p / 100.0
 
     /**
-     * P1S19: the shop decided the bill is EXACT — no rounding up, no rounding down.
-     * The customer pays what the items and the tax come to, to the paise.
-     *
-     * The function keeps its name so every existing call site keeps working, and the
-     * round-off line on a bill now prints zero instead of moving money either way.
+     * P1S19, unchanged by the move to paise: the bill is EXACT — no rounding up,
+     * no rounding down. The function keeps its name so the call sites still read
+     * the same, and the round-off line on a bill prints zero.
      */
-    fun roundRupee(v: Double): Double = r2(v)
+    fun roundRupee(v: Long): Long = v
 
-    /** 1234567.5 -> "12,34,567.50" (Indian grouping) */
-    fun fmt(v: Double): String {
-        val neg = v < 0
-        val a = Math.abs(r2(v))
-        val whole = Math.floor(a).toLong()
-        val paise = Math.round((a - whole) * 100).toInt()
+    /** The paise half of an amount, for a CGST/SGST split; the other half is the remainder. */
+    fun half(v: Long): Long = v / 2
+
+    /** 123456750 -> "12,34,567.50" (Indian grouping) */
+    fun fmt(p: Long): String {
+        val neg = p < 0
+        val a = if (p < 0) -p else p
+        val whole = a / 100L
+        val paise = (a % 100L).toInt()
         val s = group(whole.toString()) + "." + (if (paise < 10) "0$paise" else paise.toString())
         return if (neg) "-$s" else s
     }
@@ -66,10 +96,11 @@ object Money {
         return s
     }
 
-    fun words(amount: Double): String {
-        val a = r2(Math.abs(amount))
-        var whole = Math.floor(a).toLong()
-        val paise = Math.round((a - whole) * 100).toInt()
+    /** 123456750 -> "Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven and Fifty Paise Only" */
+    fun words(p: Long): String {
+        val a = if (p < 0) -p else p
+        var whole = a / 100L
+        val paise = (a % 100L).toInt()
         val sb = StringBuilder()
         val crore = whole / 10000000L; whole %= 10000000L
         val lakh = whole / 100000L; whole %= 100000L
