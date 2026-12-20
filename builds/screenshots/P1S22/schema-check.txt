@@ -11,3 +11,10 @@ paise migration (P1S20), run on a rupee-era database:
   totals after, in paise: 8237049
   rows: 6 -> 6
   checked: 22 money columns, 13 values, 6 rows, every total unchanged
+
+ledger (P1S21):
+  a 398.00 bill posted 398.00 to cash, 337.29 to sales and 60.71 to GST
+  trial balance after the bill: Dr 398.00 = Cr 398.00
+  day close saved: counted 390.00 against 398.00, short 8.00, drawer now 390.00
+  day book and cash book agree: closing 390.00, period debits = credits
+  voided bill removed its entry, books still balanced at Dr 8.00
