@@ -15,7 +15,7 @@ on:
         default: 'false'
 
 env:
-  STAGE: P1S5
+  STAGE: P1S5.1
 
 permissions:
   contents: write
@@ -61,6 +61,16 @@ jobs:
         with:
           name: ShopBill-${{ env.STAGE }}-apk
           path: app/build/outputs/apk/real/release/*.apk
+
+      - name: Render screenshots on the JVM
+        continue-on-error: true
+        run: |
+          SHOT=builds/screenshots/${{ env.STAGE }}
+          mkdir -p $SHOT
+          gradle testRealReleaseUnitTest --no-daemon 2>&1 | tail -60 || true
+          cp app/build/screenshots/*.png $SHOT/ 2>/dev/null || echo "no PNGs produced"
+          cp app/build/screenshots/RENDERED.txt $SHOT/ 2>/dev/null || true
+          ls -l $SHOT
 
       - name: Upload the mapping file
         if: always()

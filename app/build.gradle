@@ -15,8 +15,8 @@ android {
         applicationId "com.shopbill.erp"
         minSdk 24
         targetSdk 34
-        versionCode 85
-        versionName "1.83-P1S5"
+        versionCode 86
+        versionName "1.83-P1S5.1"
     }
     buildFeatures { buildConfig true }
     flavorDimensions "app"
@@ -64,9 +64,20 @@ android {
     kotlinOptions { jvmTarget = '17' }
     packagingOptions { resources.excludes += ['META-INF/*.kotlin_module'] }
     lint { abortOnError false; checkReleaseBuilds false }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            returnDefaultValues = true
+        }
+    }
 }
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+
+    // JVM screenshots: renders the real screens on the build machine, no emulator.
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.13'
+    testImplementation 'androidx.test:core:1.6.1'
 }

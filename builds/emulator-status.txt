@@ -14,3 +14,9 @@ emulator step outcome: skipped
 probe: 0 kvm marker(s)
 shots on disk:
   (none)
+stage: P1S4.2
+date: Sun Dec 20 08:03:08 UTC 2026
+emulator step outcome: failure
+probe: 1 kvm marker(s)
+shots on disk:
+  (none)
