@@ -183,3 +183,9 @@ emulator step outcome: skipped
 probe: 1 kvm marker(s)
 shots on disk:
   (none)
+stage: P1S17
+date: Sun Dec 20 11:56:54 UTC 2026
+emulator step outcome: skipped
+probe: 1 kvm marker(s)
+shots on disk:
+  (none)
