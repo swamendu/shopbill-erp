@@ -88,7 +88,7 @@ class PurchaseActivity : BaseActivity() {
             .setNegativeButton("Cancel", null).show()
     }
 
-    private var scannedSerials = ArrayList<String>()
+    private var scanLauncher: ((String) -> Unit)? = null
 
     private fun fillSupplierFor(item: Item) {
         if (supplierField.text.toString().isNotBlank()) return

@@ -15,7 +15,7 @@ on:
         default: 'false'
 
 env:
-  STAGE: P1S4
+  STAGE: P1S4.2
 
 permissions:
   contents: write
@@ -85,7 +85,7 @@ jobs:
 
       # ---- the expensive part, only when asked for on purpose ----
       - name: Enable KVM
-        if: (github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(join(github.event.commits.*.message, ' '), '[shots]')
+        if: success() && ((github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(join(github.event.commits.*.message, ' '), '[shots]'))
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -93,7 +93,7 @@ jobs:
 
       - name: Probe the runner for emulator support
         id: probe
-        if: (github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(join(github.event.commits.*.message, ' '), '[shots]')
+        if: success() && ((github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(join(github.event.commits.*.message, ' '), '[shots]'))
         run: |
           mkdir -p builds
           {
@@ -110,7 +110,7 @@ jobs:
 
       - name: Try the app on an emulator
         id: emulator
-        if: (github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(join(github.event.commits.*.message, ' '), '[shots]')
+        if: success() && ((github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(join(github.event.commits.*.message, ' '), '[shots]'))
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
