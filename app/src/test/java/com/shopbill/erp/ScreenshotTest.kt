@@ -16,6 +16,7 @@ import com.shopbill.erp.ui.ItemsActivity
 import com.shopbill.erp.ui.CashBookActivity
 import com.shopbill.erp.ui.DayBookActivity
 import com.shopbill.erp.ui.LedgerActivity
+import com.shopbill.erp.ui.RepackActivity
 import com.shopbill.erp.ui.SettingsActivity
 import com.shopbill.erp.ui.TaxRatesActivity
 import com.shopbill.erp.ui.SetupActivity
@@ -130,6 +131,7 @@ class ScreenshotTest {
         launch("12-ledger", LedgerActivity::class.java)
         launch("13-day-book", DayBookActivity::class.java)
         launch("14-cash-book", CashBookActivity::class.java)
+        launch("15-repack", RepackActivity::class.java)
         launch("11-tax-rates", TaxRatesActivity::class.java)
 
         // an existing item, which is the only way to see the packs section added in P1S11

@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.shopbill.erp.data.Batch
 import com.shopbill.erp.data.Db
 import com.shopbill.erp.data.Invoice
+import com.shopbill.erp.data.Item
 import com.shopbill.erp.data.InvoiceLine
 import com.shopbill.erp.data.Payment
 import com.shopbill.erp.util.Money
@@ -89,6 +90,7 @@ class SchemaTest {
         }
         out.appendText(section("paise migration") { paiseMigration() })
         out.appendText(section("ledger") { ledgerBalances() })
+        out.appendText(section("repack") { repackKeepsValue() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -264,6 +266,44 @@ class SchemaTest {
         raw.close()
         file.delete()
         return sb.toString()
+    }
+
+    /**
+     * P2S1: a bag becomes packets and the shop's stock value does not move. That is the
+     * whole promise of a repack, so it is the thing the build checks: quantity changes,
+     * cost per unit changes, value does not.
+     */
+    private fun repackKeepsValue(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val bagId = db.saveItem(Item(name = "Test Rice Bag", unit = "kg", rate = 250000,
+            cost = 200000, taxRate = 0.0, stock = 50.0, lowStock = 0.0, active = true))
+        val packId = db.saveItem(Item(name = "Test Rice 1 kg", unit = "pkt", rate = 6000,
+            cost = 0, taxRate = 0.0, stock = 0.0, lowStock = 0.0, active = true))
+        assertTrue("test items did not save", bagId > 0 && packId > 0)
+
+        val before = db.stockValue()
+        val err = db.repack(bagId, 50.0, packId, 50.0, "test repack", "Test")
+        assertTrue("repack refused: " + (err ?: ""), err == null)
+
+        val bag = db.item(bagId)!!
+        val pk = db.item(packId)!!
+        assertEquals("the bag is empty", 0.0, bag.stock, 0.0001)
+        assertEquals("the packets are on the shelf", 50.0, pk.stock, 0.0001)
+        assertEquals("2,000 a kg becomes 2,000 a packet", 200000L, pk.cost)
+        assertEquals("the landing price follows the cost", 200000L, pk.landing)
+        assertEquals("the stock is worth exactly what it was", before, db.stockValue())
+
+        // and it refuses to open a bag that is not there
+        val refused = db.repack(bagId, 1.0, packId, 1.0, "too much", "Test")
+        assertTrue("an empty shelf must be refused", refused != null)
+        assertEquals("a refused repack changes nothing", before, db.stockValue())
+        assertEquals("a refused repack is not recorded", 1, db.repacks(10).size)
+
+        return "\nrepack (P2S1):\n" +
+            "  50 kg at 2,000 a kg -> 50 packets at 2,000 each\n" +
+            "  stock value before " + Money.fmt(before) + ", after " + Money.fmt(db.stockValue()) + " (unchanged)\n" +
+            "  a repack beyond the shelf was refused: " + refused + "\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

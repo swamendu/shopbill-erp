@@ -216,6 +216,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "itemId INTEGER, size TEXT, colour TEXT, barcode TEXT, rate INTEGER, mrp INTEGER, stock REAL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS item_batches(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "outletId INTEGER, itemId INTEGER, batchNo TEXT, expiry TEXT, qty REAL, cost INTEGER)")
+        // P2S1: a repack is a document, not an edit. One bag becomes fifty packets and
+        // the record says so, because "where did the stock go" must have an answer.
+        db.execSQL("CREATE TABLE IF NOT EXISTS repacks(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "ts INTEGER, fromItemId INTEGER, fromName TEXT, fromQty REAL, toItemId INTEGER, " +
+            "toName TEXT, toQty REAL, unitCost INTEGER, value INTEGER, wastage REAL, byUser TEXT, note TEXT)")
         // P1S21: the ledger. Created here for the same reason as the tables above —
         // this runs on every open, is idempotent, and cannot leave a shop half-posted.
         db.execSQL("CREATE TABLE IF NOT EXISTS ledger_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
@@ -1451,6 +1456,96 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             db.setTransactionSuccessful()
             return variance
         } finally { db.endTransaction() }
+    }
+
+
+    // ---------------- repack (P2S1) ----------------
+
+    /**
+     * Turns a quantity of one item into a quantity of another, carrying the cost across.
+     *
+     * A 50 kg bag at 2,000 becomes fifty 1 kg packets at 40 each, and the shop's stock
+     * value does not move by a paisa. Nothing posts to the ledger on purpose: the ledger
+     * tracks value, and a repack changes the shape of the stock, not its worth.
+     *
+     * Returns null when it worked, or a sentence for the shopkeeper when it did not.
+     */
+    fun repack(fromId: Long, fromQty: Double, toId: Long, toQty: Double,
+               note: String = "", by: String = ""): String? {
+        if (fromId <= 0L || toId <= 0L) return "Pick both items first"
+        if (fromId == toId) return "The item cannot be repacked into itself"
+        if (fromQty <= 0.0) return "How much are you taking out?"
+        if (toQty <= 0.0) return "How much does that make?"
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val from = item(fromId) ?: return "That item is no longer in the list"
+            val to = item(toId) ?: return "That item is no longer in the list"
+            if (from.stock + 0.0001 < fromQty) {
+                return "Only " + Money.qty(from.stock) + " " + from.unit + " of " + from.name + " in stock"
+            }
+            // the money that is being moved: what those units cost, to the paisa
+            val value = Money.mul(from.cost, fromQty)
+            val newCost = Math.round(value.toDouble() / toQty)
+            // if the target already holds stock, the cost is a weighted average of the two
+            val blended = if (to.stock > 0.0) {
+                val held = Money.mul(to.cost, to.stock)
+                Math.round((held + value).toDouble() / (to.stock + toQty))
+            } else newCost
+            db.execSQL("UPDATE items SET stock = stock - ? WHERE id=?", arrayOf<Any>(fromQty, fromId))
+            db.execSQL("UPDATE items SET stock = stock + ?, cost = ?, landing = ? WHERE id=?",
+                arrayOf<Any>(toQty, blended, blended, toId))
+            val now = System.currentTimeMillis()
+            for (mv in listOf(Triple(fromId, -fromQty, "REPACK OUT"), Triple(toId, toQty, "REPACK IN"))) {
+                val cv = ContentValues()
+                cv.put("itemId", mv.first); cv.put("ts", now); cv.put("qty", mv.second)
+                cv.put("type", mv.third)
+                cv.put("ref", from.name + " \u2192 " + to.name)
+                cv.put("note", note)
+                db.insert("stock_moves", null, cv)
+            }
+            val cv = ContentValues()
+            cv.put("ts", now); cv.put("fromItemId", fromId); cv.put("fromName", from.fullName())
+            cv.put("fromQty", fromQty); cv.put("toItemId", toId); cv.put("toName", to.fullName())
+            cv.put("toQty", toQty); cv.put("unitCost", blended); cv.put("value", value)
+            cv.put("wastage", 0.0); cv.put("byUser", by.ifBlank { com.shopbill.erp.ui.Session.user })
+            cv.put("note", note)
+            db.insert("repacks", null, cv)
+            db.setTransactionSuccessful()
+            audit("Repack", Money.qty(fromQty) + " " + from.unit + " " + from.fullName() + " \u2192 " +
+                Money.qty(toQty) + " " + to.unit + " " + to.fullName() + " at \u20B9" + Money.fmt(blended) + " each")
+            return null
+        } catch (e: Exception) {
+            return "Could not repack: " + (e.message ?: "")
+        } finally { db.endTransaction() }
+    }
+
+    /** What a repack would cost per unit, shown before anything is written. */
+    fun repackPreview(fromId: Long, fromQty: Double, toId: Long, toQty: Double): Array<Long> {
+        val from = item(fromId) ?: return arrayOf(0L, 0L)
+        val to = item(toId) ?: return arrayOf(0L, 0L)
+        if (fromQty <= 0.0 || toQty <= 0.0) return arrayOf(0L, 0L)
+        val value = Money.mul(from.cost, fromQty)
+        val blended = if (to.stock > 0.0) {
+            val held = Money.mul(to.cost, to.stock)
+            Math.round((held + value).toDouble() / (to.stock + toQty))
+        } else Math.round(value.toDouble() / toQty)
+        return arrayOf(value, blended)
+    }
+
+    /** The last few repacks: what, when, by whom. */
+    fun repacks(limit: Int = 20): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT ts, IFNULL(fromName,''), fromQty, IFNULL(toName,''), toQty, unitCost, IFNULL(byUser,''), IFNULL(note,'') " +
+                "FROM repacks ORDER BY ts DESC LIMIT $limit", null).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(tsDateTime(c.getLong(0)), c.getString(1) ?: "", Money.qty(c.getDouble(2)),
+                    c.getString(3) ?: "", Money.qty(c.getDouble(4)), Money.fmt(c.getLong(5)),
+                    c.getString(6) ?: "", c.getString(7) ?: ""))
+            }
+        }
+        return out
     }
 
     // ---------------- company structure ----------------

@@ -133,7 +133,8 @@ class HomeActivity : BaseActivity() {
                     Triple("New bill", "Billing & invoice") { BillingActivity::class.java },
                     Triple("Items", "Products & rates") { ItemsActivity::class.java },
                     Triple("Stock", "Purchases & levels") { StockActivity::class.java },
-                    Triple("Invoices", "Reprint & share") { InvoicesActivity::class.java }
+                    Triple("Invoices", "Reprint & share") { InvoicesActivity::class.java },
+                    Triple("Repack", "Bag into packets") { RepackActivity::class.java }
                 ),
                 "Money" to listOf(
                     Triple("Reports", "GST, profit, day book") { ReportsActivity::class.java },
