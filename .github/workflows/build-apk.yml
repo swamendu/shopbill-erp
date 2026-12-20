@@ -92,6 +92,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Try the app on an emulator
+        id: emulator
         if: (github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(github.event.head_commit.message, '[shots]')
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
@@ -105,6 +106,9 @@ jobs:
             SHOT=builds/screenshots/${{ env.STAGE }}
             mkdir -p $SHOT
             rm -f $SHOT/*.png
+            echo "=== stage ${{ env.STAGE }} capture into $SHOT ===" >> builds/emulator.log
+            adb devices >> builds/emulator.log 2>&1 || true
+            ls -l app/build/outputs/apk/real/release/ >> builds/emulator.log 2>&1 || true
             adb install -r app/build/outputs/apk/real/release/ShopBill-${{ env.STAGE }}-real-release.apk >> builds/emulator.log 2>&1 || true
             if ! adb shell pm path com.shopbill.erp >> builds/emulator.log 2>&1; then
               echo "install failed, no screenshots this run" > $SHOT/INSTALL-FAILED.txt
@@ -142,10 +146,22 @@ jobs:
           path: builds/screenshots/
           if-no-files-found: ignore
 
+      - name: Record the emulator outcome
+        if: always() && ((github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(github.event.head_commit.message, '[shots]'))
+        run: |
+          mkdir -p builds
+          {
+            echo "stage: ${{ env.STAGE }}"
+            echo "date: $(date -u)"
+            echo "emulator step outcome: ${{ steps.emulator.outcome }}"
+            echo "shots on disk:"
+            ls -l builds/screenshots/${{ env.STAGE }}/ 2>/dev/null || echo "  (none)"
+          } >> builds/emulator-status.txt
+          cat builds/emulator-status.txt
+
       - name: Publish what the emulator saw
         if: always() && ((github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(github.event.head_commit.message, '[shots]'))
         run: |
-          if ls builds/screenshots/*/INSTALL-FAILED.txt >/dev/null 2>&1; then echo "install failed, nothing to publish"; exit 0; fi
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -f builds/ 2>/dev/null || true
