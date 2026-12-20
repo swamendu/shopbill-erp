@@ -87,7 +87,7 @@ object InvoicePdf {
     }
 
     private fun rowHeight(l: InvoiceLine, descLines: Int): Float =
-        26f + (descLines - 1).coerceAtLeast(0) * 11f + (if (l.serial.isNotBlank()) 12f else 0f)
+        26f + (descLines - 1).coerceAtLeast(0) * 11f
 
     fun render(ctx: Context, p: ShopProfile, inv: Invoice): File {
         val doc = PdfDocument()
@@ -233,11 +233,6 @@ object InvoicePdf {
         val lines = if (desc.isEmpty()) listOf("") else desc
         for ((i, d) in lines.withIndex()) {
             text(c, d, COL[1] + 5f, top + 13.5f + i * 11f, 10f)
-        }
-        if (l.serial.isNotBlank()) {
-            val sy = top + 13.5f + lines.size * 11f + 1f
-            text(c, "SR/IMEI:", COL[1] + 5f, sy, 8f)
-            text(c, l.serial, COL[1] + 5f, sy + 10f, 8f)
         }
         val base = top + 13.5f
         text(c, Money.qty(l.qty), (COL[3] + COL[4]) / 2f, base, 10f, false, Paint.Align.CENTER)

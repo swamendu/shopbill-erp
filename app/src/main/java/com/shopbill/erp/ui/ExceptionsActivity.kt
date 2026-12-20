@@ -26,7 +26,7 @@ class ExceptionsActivity : BaseActivity() {
                 c.addView(Ui.tv(this, e[1], 12f, Ui.MUTED))
                 c.setOnClickListener {
                     val target = when (e[2]) {
-                        "audit" -> StockCheckActivity::class.java
+                        "audit" -> StockCountActivity::class.java
                         "unfinished" -> IncompleteActivity::class.java
                         "margin" -> MarginActivity::class.java
                         "schemes" -> null

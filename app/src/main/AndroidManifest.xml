@@ -42,7 +42,6 @@
         <activity android:name=".ui.TransfersActivity" android:exported="false"/>
         <activity android:name=".ui.PoolActivity" android:exported="false"/>
         <activity android:name=".ui.IncompleteActivity" android:exported="false"/>
-        <activity android:name=".ui.StockCheckActivity" android:exported="false"/>
         <activity android:name=".ui.HelpActivity" android:exported="false"/>
         <activity android:name=".ui.ExceptionsActivity" android:exported="false"/>
         <activity android:name=".ui.DemoActivity" android:exported="false"/>

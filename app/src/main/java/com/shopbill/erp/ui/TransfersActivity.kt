@@ -100,7 +100,6 @@ class TransfersActivity : BaseActivity() {
         val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         v.addView(Ui.tv(this, "In stock here: " + Money.qty(item.stock) + " " + item.unit, 11f, Ui.MUTED))
         val qty = Ui.field(this, v, "How many?", "1", decimal = true)
-        val serial = Ui.field(this, v, "Serial / IMEI (optional)", "")
         val carrier = Ui.field(this, v, "Carried by (optional \u2014 who is taking it)", "")
         AlertDialog.Builder(this).setTitle(item.fullName()).setView(v)
             .setPositiveButton("Create transfer") { _, _ ->
@@ -114,7 +113,7 @@ class TransfersActivity : BaseActivity() {
                 val code = TransferCode.code(key, cur.id, target.id, item.id, qs, seq, bucket)
                 db.saveTransfer(Transfer(
                     seq = seq, fromOutletId = cur.id, toOutletId = target.id, itemId = item.id,
-                    itemName = item.fullName(), qty = q, serial = serial.text.toString().trim(),
+                    itemName = item.fullName(), qty = q, serial = "",
                     carriedBy = carrier.text.toString().trim(), code = code, bucket = bucket
                 ))
                 showCode(seq, code, item.fullName(), qs, target.name, cur.id, target.id, item.id, bucket)

@@ -48,7 +48,6 @@ class ReturnsActivity : BaseActivity() {
             top.addView(Ui.tv(this, r.claimStatus, 11f,
                 if (r.claimStatus == "PENDING") Ui.DANGER else Ui.BRAND, true))
             c.addView(top)
-            if (r.serial.isNotBlank()) c.addView(Ui.tv(this, "IMEI " + r.serial, 11f, Ui.MUTED))
             c.addView(Ui.tv(this, "Bill " + r.invoiceNumber + " \u00B7 " + Money.qty(r.qty) + " unit(s)", 11f, Ui.MUTED))
             c.addView(Ui.tv(this, r.reason + (if (r.brand.isNotBlank()) "  \u00B7  brand: " + r.brand else ""), 12f, Ui.INK))
             c.addView(Ui.tv(this, db.tsDateTime(r.ts) + (if (r.note.isNotBlank()) "  \u00B7  " + r.note else ""), 11f, Ui.MUTED))

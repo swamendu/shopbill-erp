@@ -52,7 +52,6 @@ object ThermalPdf {
         for (l in inv.lines) {
             add(l.descr, 6.5f, true, Paint.Align.LEFT, 1f)
             pair("  ${Money.qty(l.qty)} ${l.unit} x ${Money.fmt(l.rate)}", Money.fmt(l.amount), 6f, false, 1f)
-            if (l.serial.isNotBlank()) add("  IMEI: ${l.serial}", 5.5f, false, Paint.Align.LEFT, 1f)
         }
         add(dash(inner), 6f, false, Paint.Align.CENTER, 2f)
         pair("Total Value", Money.fmt(inv.taxable), 6.5f, false, 1f)

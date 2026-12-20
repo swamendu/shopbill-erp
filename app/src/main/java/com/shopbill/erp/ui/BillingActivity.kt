@@ -94,21 +94,6 @@ class BillingActivity : BaseActivity() {
         val outlet = db.currentOutlet()
         val lastCheck = if (outlet != null) db.lastStockCheck(outlet.id) else 0L
         val overdue = lastCheck == 0L || (System.currentTimeMillis() - lastCheck) > 7L * 24 * 3600 * 1000
-        val auditOk = outlet == null || db.brandAuditOk(outlet.id, Session.brand)
-        // a demo must never be blocked by paperwork \u2014 the point is to try billing
-        if (!auditOk && !Session.isOwner() && !Session.isManager() && !p?.demoMode!!) {
-            screen("Opening stock audit needed", back = true) { root ->
-                val c = Ui.card(this)
-                c.addView(Ui.tv(this, "Billing " + (if (Session.brand.isNotBlank()) Session.brand else "this outlet") + " is paused until the stock audit is done", 14f, Ui.INK, true))
-                c.addView(Ui.tv(this, "Scan every IMEI on the shelf. If anything is missing, a manager countersigns and it is recorded against the outlet, not against you.", 12f, Ui.MUTED))
-                root.addView(c)
-                root.addView(Ui.gap(this, 10f))
-                val go = Ui.btn(this, "Start the stock audit", true)
-                go.setOnClickListener { startActivity(android.content.Intent(this, StockCheckActivity::class.java)) }
-                root.addView(go, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            }
-            return
-        }
         if (overdue && !Session.isOwner() && p?.demoMode != true) {
             screen("Opening stock check needed", back = true) { root ->
                 val c = Ui.card(this)
@@ -121,7 +106,7 @@ class BillingActivity : BaseActivity() {
                 root.addView(Ui.gap(this, 10f))
                 val go = Ui.btn(this, "Start the opening stock check", true)
                 go.setOnClickListener {
-                    startActivity(android.content.Intent(this, StockCheckActivity::class.java))
+                    startActivity(android.content.Intent(this, StockCountActivity::class.java))
                 }
                 root.addView(go, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             }
@@ -427,28 +412,10 @@ class BillingActivity : BaseActivity() {
 
     private fun addToCart(item: Item) {
         if (!allowed(item)) { refuse(item); return }
-        val existing = cart.firstOrNull { it.item.id == item.id && !item.trackSerial }
+        val existing = cart.firstOrNull { it.item.id == item.id }
         if (existing != null) existing.qty += 1.0
         else cart.add(CartLine(item = item, qty = 1.0, rate = item.rate))
-        if (item.trackSerial) askSerial(cart.last())
         renderCart()
-    }
-
-    private fun askSerial(line: CartLine) {
-        val e = EditText(this).apply { hint = "IMEI / serial number"; setText(line.serial) }
-        val d = AlertDialog.Builder(this).setTitle(line.item.fullName())
-            .setMessage("This item is serial tracked. Scan or type the IMEI / serial of the unit being sold.")
-            .setView(e)
-            .setPositiveButton("Save", null)
-            .setNegativeButton("Remove item") { _, _ -> cart.remove(line); renderCart() }
-            .create()
-        d.setOnShowListener {
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val v = e.text.toString().trim()
-                if (v.isEmpty()) { e.error = "IMEI / serial is required" } else { line.serial = v; d.dismiss(); renderCart() }
-            }
-        }
-        d.show()
     }
 
     private fun renderCustomer() {
@@ -533,7 +500,6 @@ class BillingActivity : BaseActivity() {
             top.addView(Ui.tv(this, "\u20B9" + Money.fmt(line.amount()), 14f, Ui.INK, true))
             c.addView(top)
             if (line.item.id == 0L) c.addView(Ui.tv(this, "Manual entry \u2014 not from the item list, stock not changed", 11f, Ui.MUTED))
-            if (line.serial.isNotBlank()) c.addView(Ui.tv(this, "IMEI " + line.serial, 11f, Ui.MUTED))
             if (line.overriddenBy.isNotBlank()) c.addView(Ui.tv(this, "Rate changed — authorised by " + line.overriddenBy, 11f, Ui.DANGER))
 
             val mid = Ui.row(this)
@@ -689,15 +655,6 @@ class BillingActivity : BaseActivity() {
         }
         recompute()
 
-        val needsImei = db.items("", 0, false, 500).any { it.trackSerial }
-        val imei = Ui.field(this, box, if (needsImei) "IMEI / serial of the unit *" else "IMEI / serial (if any)", "")
-        if (needsImei) box.addView(Ui.tv(this, "This shop tracks handsets, so the IMEI is required \u2014 it is what a warranty or DOA claim turns on.", 11f, Ui.MUTED))
-        val scanImei = Ui.btn(this, "Scan the IMEI", false)
-        scanImei.setOnClickListener {
-            imeiTarget = imei
-            com.google.zxing.integration.android.IntentIntegrator(this).setPrompt("Scan the IMEI").initiateScan()
-        }
-        box.addView(scanImei)
         val d = AlertDialog.Builder(this).setTitle("Manual entry").setView(box)
             .setPositiveButton("Add to bill", null)
             .setNegativeButton("Cancel", null).create()
@@ -716,12 +673,7 @@ class BillingActivity : BaseActivity() {
                     taxRate = Catalog.TAX_RATES[taxSp.selectedItemPosition],
                     stock = 0.0, cost = 0.0, lowStock = 0.0, trackSerial = false, active = true
                 )
-                val imeiText = imei.text.toString().trim()
-                if (needsImei && imeiText.isEmpty()) {
-                    imei.error = "Scan or type the IMEI \u2014 a handset cannot be billed without it"
-                    return@setOnClickListener
-                }
-                cart.add(CartLine(item = item, qty = q, rate = r, serial = imeiText))
+                cart.add(CartLine(item = item, qty = q, rate = r))
                 d.dismiss()
                 renderCart()
             }
@@ -868,11 +820,6 @@ class BillingActivity : BaseActivity() {
         }
 
         if (express) {
-            val missing = cart.firstOrNull { it.item.trackSerial && it.serial.isBlank() }
-            if (missing != null) {
-                Ui.toast(this, "Scan the IMEI for " + missing.item.fullName() + " before an express bill")
-                return
-            }
             if (custName.text.toString().trim().isEmpty() || custPhone.text.toString().trim().isEmpty()) {
                 Ui.toast(this, "An express bill needs the customer's name and phone")
                 return

@@ -108,7 +108,7 @@ class InvoicesActivity : BaseActivity() {
     private fun returnDialog(id: Long, number: String) {
         val inv = db.invoice(id) ?: return
         if (inv.lines.isEmpty()) return
-        val labels = inv.lines.map { it.descr + "  x" + Money.qty(it.qty) + (if (it.serial.isNotBlank()) "  IMEI " + it.serial else "") }.toTypedArray()
+        val labels = inv.lines.map { it.descr + "  x" + Money.qty(it.qty) }.toTypedArray()
         AlertDialog.Builder(this).setTitle("Which unit is coming back?").setItems(labels) { _, which ->
             val line = inv.lines[which]
             val reasons = listOf("DOA \u2014 dead on arrival", "Customer return", "Warranty replacement", "Other")

@@ -133,14 +133,13 @@ class ChallansActivity : BaseActivity() {
         val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
         v.addView(Ui.tv(this, "In stock: " + Money.qty(item.stock) + " " + item.unit, 11f, Ui.MUTED))
         val qty = Ui.field(this, v, "How many?", "1", decimal = true)
-        val serial = Ui.field(this, v, "Serial / IMEI (optional)", "")
         val value = Ui.field(this, v, "Declared value each (optional)", "", decimal = true)
         AlertDialog.Builder(this).setTitle(item.fullName()).setView(v)
             .setPositiveButton("Add") { _, _ ->
                 val q = Ui.num(qty.text.toString())
                 if (q <= 0) { Ui.toast(this, "Quantity must be more than zero"); return@setPositiveButton }
                 val l = ChallanLine(itemId = item.id, descr = item.fullName(), hsn = item.hsn,
-                    qty = q, unit = item.unit, serial = serial.text.toString().trim(),
+                    qty = q, unit = item.unit, serial = "",
                     value = Ui.num(value.text.toString()) * q)
                 lines.add(l)
                 parent.addView(Ui.tv(this, l.descr + "  \u00D7 " + Money.qty(q) + " " + item.unit, 12f, Ui.INK))

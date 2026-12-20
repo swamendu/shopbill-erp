@@ -38,7 +38,6 @@ class ItemEditActivity : BaseActivity() {
         val id = intent.getLongExtra("id", 0)
         if (id > 0) db.item(id)?.let { item = it }
         unit = item.unit; taxRate = item.taxRate; catId = item.categoryId; trackSerial = item.trackSerial
-        if (id == 0L && profile.businessType.contains("Mobile", true)) trackSerial = true
         favourite = item.favourite
         itemType = item.itemType
 
@@ -116,13 +115,6 @@ class ItemEditActivity : BaseActivity() {
             root.addView(Ui.tv(this, "Stock is not set here. It comes in when you record the distributor's invoice in Stock \u2192 Purchase entry, so the goods are always tied to who supplied them.", 11f, Ui.MUTED))
             fLow = Ui.field(this, root, "Low stock alert at", item.lowStock.toString(), decimal = true)
 
-            val cb = CheckBox(this).apply {
-                text = "Track serial / IMEI for every unit (one unique number per piece)"
-                isChecked = trackSerial
-                setOnCheckedChangeListener { _, v -> trackSerial = v }
-            }
-            root.addView(cb)
-            root.addView(Ui.tv(this, "IMEIs are captured against the distributor's invoice when the stock arrives, not here.", 11f, Ui.MUTED))
             val cbFav = CheckBox(this).apply {
                 text = "Mark as favourite (shown first while billing)"
                 isChecked = favourite

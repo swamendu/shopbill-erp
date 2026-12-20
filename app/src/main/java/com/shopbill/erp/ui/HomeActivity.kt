@@ -140,7 +140,7 @@ class HomeActivity : BaseActivity() {
                 ),
                 "Checks" to listOf(
                     Triple("Needs attention", "What is wrong today") { ExceptionsActivity::class.java },
-                    Triple("Stock audit", "Count before billing") { StockCheckActivity::class.java },
+                    Triple("Stock audit", "Count before billing") { StockCountActivity::class.java },
                     Triple("Unfinished bills", "Express to complete") { IncompleteActivity::class.java },
                     Triple("Returns", "DOA & brand claims") { ReturnsActivity::class.java }
                 ),
