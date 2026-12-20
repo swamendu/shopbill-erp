@@ -461,6 +461,9 @@ class SettingsActivity : BaseActivity() {
                 }
                 root.addView(wipe, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             }
+            val ratesBtn = Ui.btn(this, "GST rates held by the app", false)
+            ratesBtn.setOnClickListener { startActivity(Intent(this, TaxRatesActivity::class.java)) }
+            root.addView(ratesBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 16f))
             root.addView(Ui.tv(this, "ShopBill ERP " + com.shopbill.erp.BuildConfig.VERSION_NAME + "  ·  build " + com.shopbill.erp.BuildConfig.VERSION_CODE + "  ·  offline-first, LAN sync only", 11f, Ui.MUTED))
         }
