@@ -89,17 +89,12 @@ class ItemEditActivity : BaseActivity() {
             val rates = (Catalog.TAX_RATES + listOf(taxRate)).distinct().sorted()
             val taxes = rates.map { if (it == 0.0) "0% (exempt)" else "${it.toInt()}%" }
             val spTax = Ui.spinner(this, taxes, "${taxRate.toInt()}%")
-            spTax.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id2: Long) { taxRate = rates[pos]; refreshRateHint() }
-                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
-            }
-            root.addView(spTax)
 
             // P1S17: the dated rate table is consulted and the answer is shown. It does
             // not overwrite the stored rate: a shop's past bills were made at the rate
             // they were made at, and changing a price is a decision, not a refresh.
+            // Declared before the spinner listener, because the listener calls it.
             val rateHint = Ui.tv(this, "", 11f, Ui.MUTED)
-            root.addView(rateHint)
             val refreshRateHint = {
                 val hsn = fHsn.text.toString().trim()
                 val stored = taxRate.toInt()
@@ -112,6 +107,12 @@ class ItemEditActivity : BaseActivity() {
                 }
                 rateHint.setTextColor(if (table >= 0 && table != stored && hsn.isNotBlank()) Ui.DANGER else Ui.MUTED)
             }
+            spTax.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id2: Long) { taxRate = rates[pos]; refreshRateHint() }
+                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+            }
+            root.addView(spTax)
+            root.addView(rateHint)
             refreshRateHint()
             fHsn.addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(s: android.text.Editable?) { refreshRateHint() }
