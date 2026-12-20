@@ -90,10 +90,34 @@ class ItemEditActivity : BaseActivity() {
             val taxes = rates.map { if (it == 0.0) "0% (exempt)" else "${it.toInt()}%" }
             val spTax = Ui.spinner(this, taxes, "${taxRate.toInt()}%")
             spTax.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id2: Long) { taxRate = rates[pos] }
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id2: Long) { taxRate = rates[pos]; refreshRateHint() }
                 override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
             }
             root.addView(spTax)
+
+            // P1S17: the dated rate table is consulted and the answer is shown. It does
+            // not overwrite the stored rate: a shop's past bills were made at the rate
+            // they were made at, and changing a price is a decision, not a refresh.
+            val rateHint = Ui.tv(this, "", 11f, Ui.MUTED)
+            root.addView(rateHint)
+            val refreshRateHint = {
+                val hsn = fHsn.text.toString().trim()
+                val stored = taxRate.toInt()
+                val table = try { db.rateFor(hsn, (item.rate * 100).toLong()) / 100 } catch (e: Exception) { -1 }
+                rateHint.text = when {
+                    hsn.isBlank() -> "No HSN on this item, so the rate table cannot pick a rate for it."
+                    table < 0 -> ""
+                    table == stored -> "The rate table agrees: " + stored + "% for this HSN."
+                    else -> "The rate table says " + table + "% for this HSN; this item is set to " + stored + "%."
+                }
+                rateHint.setTextColor(if (table >= 0 && table != stored && hsn.isNotBlank()) Ui.DANGER else Ui.MUTED)
+            }
+            refreshRateHint()
+            fHsn.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) { refreshRateHint() }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
 
             fRate = Ui.field(this, root, "Selling rate (per unit)", item.rate.toString(), decimal = true)
             fMrp = Ui.field(this, root, "MRP", item.mrp.toString(), decimal = true)
