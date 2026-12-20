@@ -213,3 +213,22 @@ emulator step outcome: skipped
 probe: 1 kvm marker(s)
 shots on disk:
   (none)
+stage: P1S18.1
+date: Sun Dec 20 12:15:59 UTC 2026
+emulator step outcome: failure
+probe: 1 kvm marker(s)
+shots on disk:
+total 1152
+-rw-r--r-- 1 runner runner 146886 Dec 20 12:13 01-setup.png
+-rw-r--r-- 1 runner runner 114182 Dec 20 12:13 02-home.png
+-rw-r--r-- 1 runner runner 111328 Dec 20 12:13 03-billing.png
+-rw-r--r-- 1 runner runner 118487 Dec 20 12:13 04-items.png
+-rw-r--r-- 1 runner runner 107992 Dec 20 12:13 05-settings.png
+-rw-r--r-- 1 runner runner  95451 Dec 20 12:13 06-billing-f2.png
+-rw-r--r-- 1 runner runner  94826 Dec 20 12:13 07-new-item.png
+-rw-r--r-- 1 runner runner  91970 Dec 20 12:13 08-item-packs.png
+-rw-r--r-- 1 runner runner  94203 Dec 20 12:13 09-billing-f5.png
+-rw-r--r-- 1 runner runner  67868 Dec 20 12:13 10-day-close.png
+-rw-r--r-- 1 runner runner 106700 Dec 20 12:13 11-tax-rates.png
+-rw-r--r-- 1 runner runner    156 Dec 20 12:13 RENDERED.txt
+-rw-r--r-- 1 runner runner    184 Dec 20 12:13 schema-check.txt
