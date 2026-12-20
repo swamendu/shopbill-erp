@@ -126,3 +126,5 @@ Starting: Intent { cmp=com.shopbill.erp/.ui.SettingsActivity }
 Starting: Intent { cmp=com.shopbill.erp/.ui.DemoBuildActivity (has extras) }
 Starting: Intent { cmp=com.shopbill.erp/.ui.BillingActivity }
 Starting: Intent { cmp=com.shopbill.erp/.ui.ItemsActivity }
+Performing Streamed Install
+adb: failed to stat app/build/outputs/apk/real/release/ShopBill-P1S1-real-release.apk: No such file or directory
