@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.shopbill.erp.data.Db
 import com.shopbill.erp.ui.BillingActivity
 import com.shopbill.erp.ui.HomeActivity
+import com.shopbill.erp.ui.ItemEditActivity
 import com.shopbill.erp.ui.ItemsActivity
 import com.shopbill.erp.ui.SettingsActivity
 import com.shopbill.erp.ui.SetupActivity
@@ -103,6 +104,9 @@ class ScreenshotTest {
             failed.append("seed chaat: ").append(e.message ?: e.toString()).append('\n')
         }
         launch("06-billing-f2", BillingActivity::class.java)
+
+        // the item form, where the GST slab picker lives: the place this stage changed
+        launch("07-new-item", ItemEditActivity::class.java)
 
         File(outDir, "RENDERED.txt").writeText(
             "rendered: " + (rendered.toString().ifBlank { "(none)" }) + "\n" +

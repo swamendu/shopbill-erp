@@ -82,10 +82,13 @@ class ItemEditActivity : BaseActivity() {
             root.addView(spUnit)
 
             root.addView(Ui.label(this, "GST rate"))
-            val taxes = Catalog.TAX_RATES.map { if (it == 0.0) "0% (exempt)" else "${it.toInt()}%" }
+            // a retired slab on an existing item stays selectable, so opening the item
+            // and pressing Save cannot quietly move it to zero
+            val rates = (Catalog.TAX_RATES + listOf(taxRate)).distinct().sorted()
+            val taxes = rates.map { if (it == 0.0) "0% (exempt)" else "${it.toInt()}%" }
             val spTax = Ui.spinner(this, taxes, "${taxRate.toInt()}%")
             spTax.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id2: Long) { taxRate = Catalog.TAX_RATES[pos] }
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id2: Long) { taxRate = rates[pos] }
                 override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
             }
             root.addView(spTax)

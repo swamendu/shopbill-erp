@@ -31,7 +31,18 @@ object Catalog {
 
     fun decimal(code: String): Boolean = UNITS.firstOrNull { it.code == code }?.decimal ?: false
 
-    val TAX_RATES = listOf(0.0, 5.0, 12.0, 18.0, 28.0)
+    /**
+     * The slabs a new item may be given, as they stand after the 56th GST Council
+     * rationalisation (Notifications 09/2025 and 10/2025-CT(Rate), in force from
+     * 22 September 2025): nil, 5, 18 and 40 percent, with 3 percent for gold,
+     * silver and jewellery. The 12 and 28 percent slabs no longer apply to
+     * ordinary goods, so they are no longer offered.
+     *
+     * An item already stored on a retired slab keeps that slab: the picker adds
+     * the item's own rate back to the list rather than silently rounding it to
+     * zero. Dated, per-HSN rates come with the tax table in a later stage.
+     */
+    val TAX_RATES = listOf(0.0, 3.0, 5.0, 18.0, 40.0)
 
     data class Preset(
         val name: String,
