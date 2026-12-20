@@ -105,3 +105,24 @@ Events injected: 1
 ## Network stats: elapsed time=15ms (0ms mobile, 0ms wifi, 15ms not connected)
 Starting: Intent { cmp=com.shopbill.erp/.ui.SettingsActivity }
 tools/loadtest.sql: 1 file pushed, 0 skipped. 1.6 MB/s (526 bytes in 0.000s)
+Performing Streamed Install
+Success
+  bash arg: -p
+  bash arg: com.shopbill.erp
+  bash arg: -c
+  bash arg: android.intent.category.LAUNCHER
+  bash arg: 1
+args: [-p, com.shopbill.erp, -c, android.intent.category.LAUNCHER, 1]
+ arg: "-p"
+ arg: "com.shopbill.erp"
+ arg: "-c"
+ arg: "android.intent.category.LAUNCHER"
+ arg: "1"
+data="com.shopbill.erp"
+data="android.intent.category.LAUNCHER"
+Events injected: 1
+## Network stats: elapsed time=12ms (0ms mobile, 0ms wifi, 12ms not connected)
+Starting: Intent { cmp=com.shopbill.erp/.ui.SettingsActivity }
+Starting: Intent { cmp=com.shopbill.erp/.ui.DemoBuildActivity (has extras) }
+Starting: Intent { cmp=com.shopbill.erp/.ui.BillingActivity }
+Starting: Intent { cmp=com.shopbill.erp/.ui.ItemsActivity }
