@@ -137,6 +137,7 @@ class HomeActivity : BaseActivity() {
                 ),
                 "Money" to listOf(
                     Triple("Reports", "GST, profit, day book") { ReportsActivity::class.java },
+                    Triple("Day close", "Galla milao") { DayCloseActivity::class.java },
                     Triple("Margin", "Discount & profit") { MarginActivity::class.java },
                     Triple("Khata", "Customer credit") { KhataActivity::class.java },
                 ),
