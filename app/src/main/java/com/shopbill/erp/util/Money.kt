@@ -4,7 +4,14 @@ object Money {
 
     fun r2(v: Double): Double = Math.round(v * 100.0) / 100.0
 
-    fun roundRupee(v: Double): Double = Math.round(v).toDouble()
+    /**
+     * P1S19: the shop decided the bill is EXACT — no rounding up, no rounding down.
+     * The customer pays what the items and the tax come to, to the paise.
+     *
+     * The function keeps its name so every existing call site keeps working, and the
+     * round-off line on a bill now prints zero instead of moving money either way.
+     */
+    fun roundRupee(v: Double): Double = r2(v)
 
     /** 1234567.5 -> "12,34,567.50" (Indian grouping) */
     fun fmt(v: Double): String {
