@@ -121,6 +121,15 @@ class ScreenshotTest {
         // the item form, where the GST slab picker lives
         launch("07-new-item", ItemEditActivity::class.java)
 
+        // a wholesale shop: the trade label decides the family, so setting it is enough
+        try {
+            val d = Db.get(ctx)
+            d.saveProfile(d.profile().copy(businessType = "Wholesale / Godown"))
+        } catch (e: Throwable) {
+            failed.append("seed wholesale: ").append(e.message ?: e.toString()).append('\n')
+        }
+        launch("09-billing-f5", BillingActivity::class.java)
+
         // an existing item, which is the only way to see the packs section added in P1S11
         try {
             val firstId = Db.get(ctx).items("", 0, false, 5).firstOrNull()?.id ?: 0L

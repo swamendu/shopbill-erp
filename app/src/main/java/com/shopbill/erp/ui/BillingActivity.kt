@@ -188,7 +188,16 @@ class BillingActivity : BaseActivity() {
             // F1 (loose and weight) and F2 (food counter) get tiles: both are a queue at a
             // counter. The other three families keep the list they have always had.
             val fam = com.shopbill.erp.ui.design.Tokens.familyFor(profile.businessType)
-            val tiled = fam.code == "F1" || fam.code == "F2" || fam.code == "F3" || fam.code == "F4"
+            val tiled = fam.code == "F1" || fam.code == "F2" || fam.code == "F3" ||
+                fam.code == "F4" || fam.code == "F5"
+            if (fam.code == "F5") {
+                // wholesale: the party sets the price, so the party field is open from
+                // the first moment rather than hidden behind a tap
+                customerOpen = true
+                renderCustomer()
+                root.addView(Ui.tv(this, "Party first \u2014 the rate and the credit limit follow the party", 11f, Ui.MUTED))
+                root.addView(Ui.gap(this, 6f))
+            }
             if (fam.code == "F2") {
                 // today's token, counted from the bills already saved today: no new table,
                 // no counter that can drift, and it resets by itself at midnight
