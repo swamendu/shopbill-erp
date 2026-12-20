@@ -54,7 +54,7 @@ jobs:
       - name: Upload the main app
         uses: actions/upload-artifact@v4
         with:
-          name: ShopBill-ERP
+          name: ShopBill-P1S1-apk
           path: app/build/outputs/apk/real/release/*.apk
 
       - name: Upload the mapping file
@@ -69,7 +69,7 @@ jobs:
         if: success()
         run: |
           mkdir -p builds
-          cp app/build/outputs/apk/real/release/*.apk builds/ShopBill-ERP-latest.apk
+          cp app/build/outputs/apk/real/release/*.apk builds/ShopBill-P1S1-real-release.apk
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -f builds/
@@ -96,7 +96,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             mkdir -p builds/screenshots
-            adb install -r app/build/outputs/apk/real/release/app-real-release.apk >> builds/emulator.log 2>&1
+            adb install -r app/build/outputs/apk/real/release/ShopBill-P1S1-real-release.apk >> builds/emulator.log 2>&1
             adb logcat -c
             adb shell monkey -p com.shopbill.erp -c android.intent.category.LAUNCHER 1 >> builds/emulator.log 2>&1
             sleep 8
@@ -108,9 +108,26 @@ jobs:
             adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.SettingsActivity >> builds/emulator.log 2>&1 || true
             sleep 4
             adb exec-out screencap -p > builds/screenshots/03-settings.png
+            adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.DemoBuildActivity --ei trade 2 --ei role 0 >> builds/emulator.log 2>&1 || true
+            sleep 18
+            adb exec-out screencap -p > builds/screenshots/04-demo-home.png
+            adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.BillingActivity >> builds/emulator.log 2>&1 || true
+            sleep 6
+            adb exec-out screencap -p > builds/screenshots/05-billing.png
+            adb shell am start -n com.shopbill.erp/com.shopbill.erp.ui.ItemsActivity >> builds/emulator.log 2>&1 || true
+            sleep 5
+            adb exec-out screencap -p > builds/screenshots/06-items.png
             adb logcat -d > builds/logcat.txt 2>&1
             grep -q "FATAL EXCEPTION" builds/logcat.txt && echo "crash" > builds/CRASH.txt || true
             exit 0
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShopBill-P1S1-screenshots
+          path: builds/screenshots/
+          if-no-files-found: ignore
 
       - name: Publish what the emulator saw
         if: github.event_name == 'workflow_dispatch' && inputs.emulator == 'true'

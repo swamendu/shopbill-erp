@@ -2,6 +2,8 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
+// Build identity: every APK is named for the phase and stage that produced it.
+def appStage = (findProperty('appStage') ?: 'P0S0').toString()
 def keystorePropsFile = file(System.getenv('KEYSTORE_PROPS') ?: '../keystore.properties')
 def keystoreProps = new Properties()
 if (keystorePropsFile.exists()) { keystoreProps.load(new FileInputStream(keystorePropsFile)) }
@@ -13,8 +15,8 @@ android {
         applicationId "com.shopbill.erp"
         minSdk 24
         targetSdk 34
-        versionCode 78
-        versionName "1.78-r8"
+        versionCode 79
+        versionName "1.79-P1S1"
     }
     buildFeatures { buildConfig true }
     flavorDimensions "app"
@@ -48,6 +50,11 @@ android {
             shrinkResources false  // left off on purpose: resource shrinking is the riskier half
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig keystoreProps.containsKey('storeFile') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    applicationVariants.all { v ->
+        v.outputs.all { o ->
+            o.outputFileName = "ShopBill-${appStage}-${v.flavorName}-${v.buildType.name}.apk"
         }
     }
     compileOptions {
