@@ -1,6 +1,7 @@
 package com.shopbill.erp.ui
 
 import android.os.Bundle
+import androidx.appcompat.app.AlertDialog
 import android.widget.LinearLayout
 import com.shopbill.erp.ui.design.Components
 import com.shopbill.erp.ui.design.Tokens
@@ -8,12 +9,13 @@ import com.shopbill.erp.util.Money
 import java.util.Calendar
 
 /**
- * Day close (Galla milao), read-only for now.
+ * Day close (Galla milao).
  *
- * It shows what the day took, split by how it was paid, and lets the shopkeeper
- * count the drawer against it. Nothing is posted anywhere and nothing is saved:
- * the ledger posting and the handover belong to the stage that brings the ledger,
- * because a close that posts wrongly is worse than a close that only counts.
+ * It shows what the day took, split by how it was paid, and lets the shopkeeper count
+ * the drawer against it. P1S21: the expected figure comes from the ledger, and saving
+ * the close writes it — the drawer is trued up and the difference becomes cash over or
+ * short. A close that posts wrongly is worse than a close that only counts, so the
+ * posting touches two accounts and nothing else: cash, and cash over or short.
  */
 class DayCloseActivity : BaseActivity() {
 
@@ -28,6 +30,8 @@ class DayCloseActivity : BaseActivity() {
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }.timeInMillis
         val now = System.currentTimeMillis()
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(dayStart))
 
         screen("Day close", back = true) { root ->
             val bills = try { db.invoices(dayStart, now) } catch (e: Exception) { emptyList() }
@@ -96,13 +100,68 @@ class DayCloseActivity : BaseActivity() {
             root.addView(denom)
             root.addView(Ui.gap(this, 12f))
 
-            expectedCash = cash
+            // the drawer's expected cash comes from the ledger: the same postings that
+            // the day close saves against, not a second calculation that could drift
+            expectedCash = try { db.cashForDay(day) } catch (e: Exception) { cash }
+            if (expectedCash != cash) {
+                val note2 = Ui.tv(this, "Ledger cash \u20B9" + Money.fmt(expectedCash) +
+                    " \u00B7 bills show \u20B9" + Money.fmt(cash) + " \u2014 the ledger is what the close saves",
+                    11f, Tokens.DANGER)
+                denom.addView(note2)
+            }
             recount()
 
+            val saved = try { db.dayClose(day) } catch (e: Exception) { null }
+            val closeCard = Ui.card(this)
+            if (saved != null) {
+                closeCard.addView(Ui.tv(this, "Closed for the day", 13f, Ui.INK, true))
+                closeCard.addView(Ui.kv(this, "Closed by", saved[6] + "  \u00B7  " + saved[7]))
+                closeCard.addView(Ui.kv(this, "Expected in the drawer", "\u20B9" + saved[1]))
+                closeCard.addView(Ui.kv(this, "Counted", "\u20B9" + saved[2]))
+                val v = Money.p(saved[3])
+                closeCard.addView(Ui.kv(this, if (v < 0) "Short by" else if (v > 0) "Over by" else "Difference",
+                    "\u20B9" + Money.fmt(if (v < 0) -v else v), true))
+                closeCard.addView(Ui.tv(this, saved[4] + " bill(s), \u20B9" + saved[5] + " of sales, saved in the ledger.",
+                    11f, Ui.MUTED))
+            } else {
+                closeCard.addView(Ui.tv(this, "Not closed yet", 13f, Ui.INK, true))
+                closeCard.addView(Ui.tv(this, "Saving the close writes it into the ledger: the drawer is trued up and the difference becomes cash over or short. Nothing else in the books moves.", 11f, Ui.MUTED))
+            }
+            root.addView(closeCard)
+            root.addView(Ui.gap(this, 10f))
+
+            val saveBtn = Ui.btn(this, if (saved == null) "Save the close" else "Close the day again", true)
+            saveBtn.setOnClickListener { askClose(day) }
+            root.addView(saveBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 10f))
+
             val note = Ui.card(this)
-            note.addView(Ui.tv(this, "This screen only counts. Nothing is posted to the books and nothing is saved yet.", 11f, Ui.MUTED))
+            note.addView(Ui.tv(this, "The close posts to the ledger only: cash in the drawer and cash over or short. It does not move sales, tax or stock.", 11f, Ui.MUTED))
             root.addView(note)
         }
+    }
+
+    /** Confirms the counted figure before it is written into the books. */
+    private fun askClose(day: String) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        box.addView(Ui.tv(this, "The drawer holds \u20B9" + Money.fmt(counted) + ". Saving writes this into the ledger and trues the cash account up to it.", 12f, Ui.MUTED))
+        val note = Ui.field(this, box, "Anything to add? (optional)", "")
+        AlertDialog.Builder(this)
+            .setTitle("Save the close")
+            .setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                try {
+                    val v = db.saveDayClose(day, counted, Session.user, note.text.toString().trim())
+                    db.audit("Day close", day + " counted \u20B9" + Money.fmt(counted) +
+                        (if (v < 0) ", short \u20B9" + Money.fmt(-v) else if (v > 0) ", over \u20B9" + Money.fmt(v) else ", matched"))
+                    Ui.toast(this, if (v < 0) "Saved \u2014 short by \u20B9" + Money.fmt(-v)
+                                 else if (v > 0) "Saved \u2014 over by \u20B9" + Money.fmt(v)
+                                 else "Saved \u2014 the drawer matches")
+                    recreate()
+                } catch (e: Exception) { Ui.toast(this, "Could not save the close: " + (e.message ?: "")) }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private val counts = LinkedHashMap<Int, android.widget.EditText>()

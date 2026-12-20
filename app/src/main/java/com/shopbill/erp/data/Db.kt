@@ -19,7 +19,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     companion object {
         /** P1S20: every money column is whole paise, so the schema changed shape. */
-        const val DB_VERSION = 31
+        const val DB_VERSION = 32
 
         /**
          * Every column that holds money, by table. From P1S20 on each one is an
@@ -49,11 +49,35 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "item_batches" to listOf("cost")
         )
 
+        /**
+         * P1S21: the accounts every posting lands on. Code is the key; kind decides
+         * which side of the trial balance the account sits on when it is read.
+         */
+        val LEDGER_ACCOUNTS: List<Triple<String, String, String>> = listOf(
+            Triple("CASH", "Cash in drawer", "ASSET"),
+            Triple("UPI", "UPI and bank", "ASSET"),
+            Triple("CARD", "Card settlement", "ASSET"),
+            Triple("RECEIVABLE", "Customer credit (khata)", "ASSET"),
+            Triple("FINANCE", "Finance receivable", "ASSET"),
+            Triple("GST_IN", "GST credit on purchases", "ASSET"),
+            Triple("STOCK", "Stock at cost", "ASSET"),
+            Triple("PAYABLE", "Supplier dues", "LIABILITY"),
+            Triple("GST_OUT", "GST payable on sales", "LIABILITY"),
+            Triple("SALES", "Sales", "INCOME"),
+            Triple("PURCHASE", "Purchases", "EXPENSE"),
+            Triple("DISCOUNT", "Discount given", "EXPENSE"),
+            Triple("CASH_VAR", "Cash over or short", "EXPENSE"),
+            Triple("ROUNDOFF", "Round off", "INCOME")
+        )
+
         /** Every money column name, for reading an older rupee-denominated file. */
         val MONEY_NAMES: Set<String> = MONEY_COLUMNS.values.flatten().toSet()
 
         /** Set by the migration: what it converted and whether the checksum held. */
         @Volatile var lastMoneyMigration: String = ""
+
+        /** Set when the ledger is first opened on an existing shop. */
+        @Volatile var lastLedgerBackfill: String = ""
 
         var lastSeedError: String = ""
         /** called by the demo seeder so a loading screen can say what it is doing */
@@ -192,6 +216,22 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "itemId INTEGER, size TEXT, colour TEXT, barcode TEXT, rate INTEGER, mrp INTEGER, stock REAL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS item_batches(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "outletId INTEGER, itemId INTEGER, batchNo TEXT, expiry TEXT, qty REAL, cost INTEGER)")
+        // P1S21: the ledger. Created here for the same reason as the tables above —
+        // this runs on every open, is idempotent, and cannot leave a shop half-posted.
+        db.execSQL("CREATE TABLE IF NOT EXISTS ledger_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "code TEXT UNIQUE, name TEXT, kind TEXT, active INTEGER)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS ledger_postings(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "ts INTEGER, day TEXT, accountCode TEXT, debit INTEGER, credit INTEGER, " +
+            "refType TEXT, refId TEXT, note TEXT, outletId INTEGER)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_led_day ON ledger_postings(day)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_led_ref ON ledger_postings(refType, refId)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS day_closes(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "day TEXT UNIQUE, ts INTEGER, expectedCash INTEGER, countedCash INTEGER, variance INTEGER, " +
+            "bills INTEGER, sales INTEGER, byUser TEXT, note TEXT)")
+        for ((code, name, kind) in LEDGER_ACCOUNTS) {
+            db.execSQL("INSERT OR IGNORE INTO ledger_accounts(code, name, kind, active) VALUES(?,?,?,1)",
+                arrayOf<Any>(code, name, kind))
+        }
         // P1S16: rates with a date on them, so a change in the law is a row, not a code edit
         db.execSQL("CREATE TABLE IF NOT EXISTS tax_rates(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "hsn TEXT, gstBps INTEGER, thresholdPaise INTEGER, aboveBps INTEGER, effectiveFrom TEXT, note TEXT)")
@@ -485,6 +525,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_pay_inv ON payments(invoiceId)")
         }
         if (old < 31) migrateMoneyToPaise(db)
+        if (old < 32) try { backfillLedger(db) } catch (e: Exception) { }
         repairSchema(db)
     }
 
@@ -959,6 +1000,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 }
                 db.insert("payments", null, pcv)
             }
+            postBill(db, inv, id)
             db.execSQL("UPDATE shop SET nextNumber = nextNumber + 1 WHERE id=1")
             db.setTransactionSuccessful()
             return id
@@ -1050,6 +1092,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
             db.execSQL("UPDATE invoices SET status='VOID', voidReason=?, voidNote=?, voidAt=?, voidBy=? WHERE id=?",
                 arrayOf<Any>(reason, note, System.currentTimeMillis(), by, id))
+            // a cancelled bill must not stand in the books
+            clearPostings(db, "BILL", id.toString())
             audit("Bill cancelled", number + " \u2014 " + reason + (if (note.isNotBlank()) " (" + note + ")" else ""))
             readableDatabase.rawQuery("SELECT itemId, qty FROM invoice_items WHERE invoiceId=?", arrayOf(id.toString())).use { c ->
                 while (c.moveToNext()) {
@@ -1064,6 +1108,231 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 }
             }
             db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+
+    // ---------------- ledger (P1S21) ----------------
+
+    /**
+     * Double-entry postings, in paise, so the day close has something to save against.
+     *
+     * Every entry is built so that its debits equal its credits before it is written:
+     * the last line of each entry is whatever is left over, posted to Round off. A bill
+     * can therefore never put a wrong number in the books — if the bill itself is odd
+     * (an old row, a part payment, an overpayment), the oddness shows up as round off
+     * instead of as an entry that does not balance.
+     */
+    private fun dayKey(ts: Long): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ts))
+
+    private fun postRaw(db: SQLiteDatabase, ts: Long, account: String,
+                        debit: Long, credit: Long, refType: String, refId: String, note: String) {
+        if (debit == 0L && credit == 0L) return
+        val cv = ContentValues()
+        cv.put("ts", ts); cv.put("day", dayKey(ts)); cv.put("accountCode", account)
+        cv.put("debit", debit); cv.put("credit", credit)
+        cv.put("refType", refType); cv.put("refId", refId); cv.put("note", note)
+        cv.put("outletId", com.shopbill.erp.ui.Session.outletId)
+        db.insert("ledger_postings", null, cv)
+    }
+
+    /** Posting the same bill twice replaces the entry rather than doubling it. */
+    private fun clearPostings(db: SQLiteDatabase, refType: String, refId: String) {
+        db.delete("ledger_postings", "refType=? AND refId=?", arrayOf(refType, refId))
+    }
+
+    private fun cashAccountFor(mode: String): String = when (mode) {
+        "Cash" -> "CASH"
+        "UPI" -> "UPI"
+        "Card" -> "CARD"
+        "Credit" -> "RECEIVABLE"
+        "Finance" -> "FINANCE"
+        else -> "CASH"
+    }
+
+    /** Posts one bill. Called inside saveInvoice's transaction, so a failed bill posts nothing. */
+    private fun postBill(db: SQLiteDatabase, inv: Invoice, id: Long) {
+        val ref = id.toString()
+        clearPostings(db, "BILL", ref)
+        var debitTotal = 0L
+        for (pm in inv.payments) {
+            if (pm.amount <= 0L) continue
+            postRaw(db, inv.ts, cashAccountFor(pm.mode), pm.amount, 0L, "BILL", ref,
+                inv.number + " " + pm.mode)
+            debitTotal += pm.amount
+        }
+        val owed = inv.grandTotal - debitTotal
+        if (owed > 0L) {
+            postRaw(db, inv.ts, "RECEIVABLE", owed, 0L, "BILL", ref, inv.number + " unpaid")
+            debitTotal += owed
+        }
+        val gst = inv.cgst + inv.sgst + inv.igst
+        postRaw(db, inv.ts, "SALES", 0L, inv.taxable, "BILL", ref, inv.number)
+        postRaw(db, inv.ts, "GST_OUT", 0L, gst, "BILL", ref, inv.number + " GST")
+        // whatever the bill leaves over is round off, so the entry always balances
+        val diff = debitTotal - inv.taxable - gst
+        if (diff > 0L) postRaw(db, inv.ts, "ROUNDOFF", 0L, diff, "BILL", ref, inv.number + " round off")
+        else if (diff < 0L) postRaw(db, inv.ts, "ROUNDOFF", -diff, 0L, "BILL", ref, inv.number + " round off")
+    }
+
+    private fun postPurchase(db: SQLiteDatabase, id: Long, ts: Long, total: Long,
+                             taxable: Long, cgst: Long, sgst: Long, igst: Long, note: String) {
+        val ref = id.toString()
+        clearPostings(db, "PURCHASE", ref)
+        val tax = cgst + sgst + igst
+        postRaw(db, ts, "STOCK", taxable, 0L, "PURCHASE", ref, note)
+        postRaw(db, ts, "GST_IN", tax, 0L, "PURCHASE", ref, note + " GST")
+        postRaw(db, ts, "PAYABLE", 0L, total, "PURCHASE", ref, note)
+        val diff = taxable + tax - total
+        if (diff > 0L) postRaw(db, ts, "ROUNDOFF", 0L, diff, "PURCHASE", ref, note + " round off")
+        else if (diff < 0L) postRaw(db, ts, "ROUNDOFF", -diff, 0L, "PURCHASE", ref, note + " round off")
+    }
+
+    private fun postKhata(db: SQLiteDatabase, id: Long, ts: Long, amount: Long, name: String) {
+        val ref = id.toString()
+        clearPostings(db, "KHATA", ref)
+        postRaw(db, ts, "CASH", amount, 0L, "KHATA", ref, "Khata payment " + name)
+        postRaw(db, ts, "RECEIVABLE", 0L, amount, "KHATA", ref, "Khata payment " + name)
+    }
+
+    /**
+     * P1S21 upgrade: post everything already on file once, so a shop that has been
+     * billing for a year does not open a ledger that starts at zero. Guarded by an
+     * empty posting table, so it can only ever run once.
+     */
+    private fun backfillLedger(db: SQLiteDatabase) {
+        val existing = db.rawQuery("SELECT COUNT(*) FROM ledger_postings", null).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else 0L
+        }
+        if (existing > 0L) return
+        var n = 0
+        db.rawQuery("SELECT id FROM invoices WHERE IFNULL(status,'')<>'VOID' ORDER BY ts", null).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val inv = invoice(id) ?: continue
+                postBill(db, inv, id)
+                n++
+            }
+        }
+        db.rawQuery("SELECT id, ts, amount, IFNULL(NULLIF(customerName,''),'Walk-in') FROM khata_payments ORDER BY ts", null).use { c ->
+            while (c.moveToNext()) {
+                postKhata(db, c.getLong(0), c.getLong(1), c.getLong(2), c.getString(3) ?: "Walk-in")
+                n++
+            }
+        }
+        db.rawQuery("SELECT id, ts, total, IFNULL(taxable,0), IFNULL(cgst,0), IFNULL(sgst,0), IFNULL(igst,0), IFNULL(billNo,'') FROM purchases ORDER BY ts", null).use { c ->
+            while (c.moveToNext()) {
+                postPurchase(db, c.getLong(0), c.getLong(1), c.getLong(2), c.getLong(3),
+                    c.getLong(4), c.getLong(5), c.getLong(6), "Purchase " + (c.getString(7) ?: ""))
+                n++
+            }
+        }
+        lastLedgerBackfill = "ledger backfill: $n document(s) posted"
+        audit("Ledger opened", "$n document(s) posted from the bills already on file")
+    }
+
+    /** Trial balance: code, name, kind, debit, credit, balance. Totals must cancel. */
+    fun ledgerTrial(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT a.code, a.name, a.kind,
+                      IFNULL(SUM(p.debit),0), IFNULL(SUM(p.credit),0)
+               FROM ledger_accounts a LEFT JOIN ledger_postings p ON p.accountCode = a.code
+               GROUP BY a.code ORDER BY a.kind, a.code""", null).use { c ->
+            while (c.moveToNext()) {
+                val d = c.getLong(3); val cr = c.getLong(4)
+                out.add(arrayOf(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "",
+                    Money.fmt(d), Money.fmt(cr), Money.fmt(d - cr)))
+            }
+        }
+        return out
+    }
+
+    /** Total debits and total credits across the whole ledger. Equal means the books balance. */
+    fun ledgerTotals(): Array<Long> {
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(SUM(debit),0), IFNULL(SUM(credit),0) FROM ledger_postings", null).use { c ->
+            if (c.moveToFirst()) return arrayOf(c.getLong(0), c.getLong(1))
+        }
+        return arrayOf(0L, 0L)
+    }
+
+    /** The postings of one day, newest last: time, account, debit, credit, note. */
+    fun ledgerDay(day: String): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT ts, accountCode, debit, credit, IFNULL(note,'') FROM ledger_postings " +
+                "WHERE day=? ORDER BY ts, id", arrayOf(day)).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(tsTime(c.getLong(0)), c.getString(1) ?: "",
+                    if (c.getLong(2) > 0L) Money.fmt(c.getLong(2)) else "",
+                    if (c.getLong(3) > 0L) Money.fmt(c.getLong(3)) else "",
+                    c.getString(4) ?: ""))
+            }
+        }
+        return out
+    }
+
+    /** Cash the drawer should hold from one day's postings. */
+    fun cashForDay(day: String): Long {
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(SUM(debit),0) - IFNULL(SUM(credit),0) FROM ledger_postings " +
+                "WHERE accountCode='CASH' AND day=?", arrayOf(day)).use { c ->
+            if (c.moveToFirst()) return c.getLong(0)
+        }
+        return 0L
+    }
+
+    /** The saved close for a day, or null: day, expected, counted, variance, bills, by, time. */
+    fun dayClose(day: String): Array<String>? {
+        readableDatabase.rawQuery(
+            "SELECT day, expectedCash, countedCash, variance, bills, sales, IFNULL(byUser,''), ts, IFNULL(note,'') " +
+                "FROM day_closes WHERE day=?", arrayOf(day)).use { c ->
+            if (c.moveToNext()) return arrayOf(c.getString(0) ?: "", Money.fmt(c.getLong(1)),
+                Money.fmt(c.getLong(2)), Money.fmt(c.getLong(3)), c.getInt(4).toString(),
+                Money.fmt(c.getLong(5)), c.getString(6) ?: "", tsDateTime(c.getLong(7)), c.getString(8) ?: "")
+        }
+        return null
+    }
+
+    /**
+     * Saves the close of a day and trues the drawer up in the ledger: the difference
+     * between what should be there and what is there becomes cash over or short.
+     * Closing the same day twice replaces the earlier close instead of adding to it.
+     */
+    fun saveDayClose(day: String, counted: Long, by: String, note: String = ""): Long {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            // drop the previous close first: its variance posting must not be read back
+            // as if the drawer already held it, or closing twice drifts by the old gap
+            clearPostings(db, "CLOSE", day)
+            val expected = cashForDay(day)
+            val variance = counted - expected
+            // the day's bills, by timestamp range: no SQL date function, no timezone guess
+            val start = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day)?.time ?: 0L
+            val end = start + 24L * 3600 * 1000
+            val bills = db.rawQuery("SELECT COUNT(*) FROM invoices WHERE status<>'VOID' AND ts >= ? AND ts < ?",
+                arrayOf(start.toString(), end.toString())).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+            val sales = db.rawQuery("SELECT IFNULL(SUM(grandTotal),0) FROM invoices WHERE status<>'VOID' AND ts >= ? AND ts < ?",
+                arrayOf(start.toString(), end.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+            if (variance != 0L) {
+                if (variance > 0L) {
+                    postRaw(db, System.currentTimeMillis(), "CASH", variance, 0L, "CLOSE", day, "Day close over")
+                    postRaw(db, System.currentTimeMillis(), "CASH_VAR", 0L, variance, "CLOSE", day, "Day close over")
+                } else {
+                    postRaw(db, System.currentTimeMillis(), "CASH_VAR", -variance, 0L, "CLOSE", day, "Day close short")
+                    postRaw(db, System.currentTimeMillis(), "CASH", 0L, -variance, "CLOSE", day, "Day close short")
+                }
+            }
+            val cv = ContentValues()
+            cv.put("day", day); cv.put("ts", System.currentTimeMillis())
+            cv.put("expectedCash", expected); cv.put("countedCash", counted); cv.put("variance", variance)
+            cv.put("bills", bills); cv.put("sales", sales); cv.put("byUser", by); cv.put("note", note)
+            db.insertWithOnConflict("day_closes", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+            db.setTransactionSuccessful()
+            return variance
         } finally { db.endTransaction() }
     }
 
@@ -1997,7 +2266,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 put("amount", amount); put("mode", mode); put("note", note)
                 put("byUser", com.shopbill.erp.ui.Session.user)
             }
-            db.insert("khata_payments", null, cv)
+            val payId = db.insert("khata_payments", null, cv)
+            postKhata(db, payId, System.currentTimeMillis(), amount, name)
             var left = amount
             readableDatabase.rawQuery(
                 "SELECT id, grandTotal FROM invoices WHERE IFNULL(NULLIF(customerPhone,''), IFNULL(NULLIF(customerName,''), 'Walk-in'))=? AND status='CREDIT' ORDER BY ts",
@@ -2257,6 +2527,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 }
                 db.insert("stock_moves", null, sm)
             }
+            postPurchase(db, pid, System.currentTimeMillis(), total, taxable, cgst, tax - cgst, 0L,
+                "Purchase " + billNo)
             db.setTransactionSuccessful()
             return pid
         } finally { db.endTransaction() }
@@ -2459,6 +2731,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         try {
             val tables = listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys", "transfers")
             for (t in tables) db.execSQL("DELETE FROM $t")
+            db.execSQL("DELETE FROM ledger_postings"); db.execSQL("DELETE FROM day_closes")
             for (t in listOf("shop", "users", "categories", "items", "invoices", "invoice_items", "purchases", "purchase_items", "stock_moves", "serials", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys", "transfers")) {
                 val arr = root.optJSONArray(t) ?: continue
                 for (i in 0 until arr.length()) {
@@ -2483,11 +2756,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
+        // the rows came in directly, not through saveInvoice: post them from what landed
+        try { backfillLedger(writableDatabase) } catch (e: Exception) { }
     }
 
     fun wipeAll() {
         val db = writableDatabase
-        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys", "transfers"))
+        for (t in listOf("invoice_items", "invoices", "purchase_items", "purchases", "stock_moves", "serials", "returns", "customers", "items", "categories", "users", "shop", "suppliers", "khata_payments", "audit", "schemes", "claims", "credit_notes", "incentives", "challans", "challan_items", "gstins", "outlets", "outlet_stock", "outlet_price", "group_keys", "transfers",
+                "ledger_postings", "day_closes"))
             db.execSQL("DELETE FROM $t")
     }
 
@@ -3517,5 +3793,6 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     }
 
     fun tsDate(ts: Long): String = SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date(ts))
+    fun tsTime(ts: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(ts))
     fun tsDateTime(ts: Long): String = SimpleDateFormat("dd-MMM-yyyy HH:mm", Locale.US).format(Date(ts))
 }

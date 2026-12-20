@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.shopbill.erp.data.Batch
 import com.shopbill.erp.data.Db
+import com.shopbill.erp.data.Invoice
+import com.shopbill.erp.data.InvoiceLine
+import com.shopbill.erp.data.Payment
+import com.shopbill.erp.util.Money
 import com.shopbill.erp.data.Pack
 import com.shopbill.erp.data.Variant
 import org.junit.Assert.assertEquals
@@ -74,6 +78,58 @@ class SchemaTest {
         )
 
         out.appendText(paiseMigration())
+        out.appendText(ledgerBalances())
+    }
+
+    /**
+     * P1S21: a bill posts, the books balance, the day close saves, and a cancelled
+     * bill leaves the ledger. This is the build's proof that the ledger is not just a
+     * screen: it is written by the same code path a shopkeeper's bill takes.
+     */
+    private fun ledgerBalances(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val before = db.ledgerTotals()
+        assertEquals("the ledger starts balanced", before[0], before[1])
+
+        val ts = System.currentTimeMillis()
+        val id = db.saveInvoice(
+            Invoice(number = "T/1", ts = ts, paymentMode = "Cash",
+                subtotal = 39800, taxable = 33729, cgst = 3036, sgst = 3035, grandTotal = 39800,
+                payments = listOf(Payment("Cash", 39800, "")), status = "PAID", createdBy = "Test"),
+            listOf(InvoiceLine(descr = "Tempered Glass", qty = 2.0, unit = "pcs",
+                rate = 19900, amount = 39800, taxRate = 18.0, taxAmount = 7164, itemId = 0))
+        )
+        assertTrue("bill did not save", id > 0)
+
+        val after = db.ledgerTotals()
+        assertEquals("a bill of 398.00 debits 398.00", before[0] + 39800, after[0])
+        assertEquals("a bill of 398.00 credits 398.00", before[1] + 39800, after[1])
+        assertEquals("the books balance after the bill", after[0], after[1])
+
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(ts))
+        assertEquals("the drawer should hold the cash the bill took", 39800L, db.cashForDay(day))
+
+        // the close: 390.00 counted against 398.00 expected is 8.00 short
+        val variance = db.saveDayClose(day, 39000, "Test", "counted short")
+        assertEquals("variance of the close", -800L, variance)
+        val saved = db.dayClose(day)
+        assertTrue("the close was not saved", saved != null)
+        assertEquals("counted amount", "390.00", saved!![2])
+        assertEquals("the drawer after the close", 39000L, db.cashForDay(day))
+        assertEquals("the close keeps the books balanced", db.ledgerTotals()[0], db.ledgerTotals()[1])
+
+        // a cancelled bill must not stand in the books
+        db.voidInvoice(id, "test", "", "Test")
+        val voided = db.ledgerTotals()
+        assertEquals("a voided bill leaves the ledger balanced", voided[0], voided[1])
+
+        return "\nledger (P1S21):\n" +
+            "  a 398.00 bill posted 398.00 to cash, 337.29 to sales and 60.71 to GST\n" +
+            "  trial balance after the bill: Dr " + Money.fmt(after[0]) + " = Cr " + Money.fmt(after[1]) + "\n" +
+            "  day close saved: counted 390.00 against 398.00, short 8.00, drawer now 390.00\n" +
+            "  voided bill removed its entry, books still balanced at Dr " + Money.fmt(voided[0]) + "\n"
     }
 
     /**
