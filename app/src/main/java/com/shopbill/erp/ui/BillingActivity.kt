@@ -186,21 +186,52 @@ class BillingActivity : BaseActivity() {
             val favs = db.favourites(6)
             val recents = db.recentItems(8).filter { r -> favs.none { it.id == r.id } }
             if (favs.isNotEmpty() || recents.isNotEmpty()) {
-                root.addView(Ui.tv(this, "Quick pick", 12f, Ui.MUTED, true))
+                // F1 (loose and weight) gets tiles, because a kirana counter is a queue:
+                // everything else keeps the list it has always had.
+                val f1 = com.shopbill.erp.ui.design.Tokens.familyFor(profile.businessType).code == "F1"
+                root.addView(Ui.tv(this, if (f1) "Quick keys" else "Quick pick", 12f, Ui.MUTED, true))
                 root.addView(Ui.gap(this, 4f))
-                fun quickRow(entry: Item) {
-                    val qc = Ui.card(this)
-                    val qr = Ui.row(this)
-                    qr.addView(Ui.tv(this, (if (entry.favourite) "\u2605 " else "") + entry.fullName(), 13f, Ui.INK, true),
-                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    qr.addView(Ui.tv(this, "\u20B9" + Money.fmt(entry.rate), 12f, Ui.MUTED))
-                    qc.addView(qr)
-                    qc.setOnClickListener { addToCart(entry) }
-                    root.addView(qc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-                    root.addView(Ui.gap(this, 6f))
+                if (f1) {
+                    val all = favs + recents
+                    var i = 0
+                    while (i < all.size) {
+                        val row = Ui.row(this)
+                        for (k in 0..1) {
+                            val idx = i + k
+                            if (idx < all.size) {
+                                val entry = all[idx]
+                                val tile = com.shopbill.erp.ui.design.Components.tile(
+                                    this, entry.name,
+                                    "\u20B9" + Money.fmt(entry.rate) + " / " + entry.unit,
+                                    com.shopbill.erp.ui.design.Tokens.MUTED
+                                ) { looseTap(entry) }
+                                row.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                            } else {
+                                row.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                            }
+                            if (k == 0) row.addView(Ui.gap(this, 0f).also {
+                                it.layoutParams = LinearLayout.LayoutParams(dp(6f), 1)
+                            })
+                        }
+                        root.addView(row)
+                        root.addView(Ui.gap(this, 6f))
+                        i += 2
+                    }
+                } else {
+                    fun quickRow(entry: Item) {
+                        val qc = Ui.card(this)
+                        val qr = Ui.row(this)
+                        qr.addView(Ui.tv(this, (if (entry.favourite) "\u2605 " else "") + entry.fullName(), 13f, Ui.INK, true),
+                            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                        qr.addView(Ui.tv(this, "\u20B9" + Money.fmt(entry.rate), 12f, Ui.MUTED))
+                        qc.addView(qr)
+                        qc.setOnClickListener { addToCart(entry) }
+                        root.addView(qc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                        root.addView(Ui.gap(this, 6f))
+                    }
+                    favs.forEach { quickRow(it) }
+                    recents.forEach { quickRow(it) }
                 }
-                favs.forEach { quickRow(it) }
-                recents.forEach { quickRow(it) }
             }
 
             cartBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -416,6 +447,35 @@ class BillingActivity : BaseActivity() {
         if (existing != null) existing.qty += 1.0
         else cart.add(CartLine(item = item, qty = 1.0, rate = item.rate))
         renderCart()
+    }
+
+    /** Adds a line with a given quantity. The money path is addToCart's, unchanged. */
+    private fun addToCartWithQty(item: Item, qty: Double) {
+        if (!allowed(item)) { refuse(item); return }
+        if (qty <= 0.0) return
+        val existing = cart.firstOrNull { it.item.id == item.id }
+        if (existing != null) existing.qty += qty
+        else cart.add(CartLine(item = item, qty = qty, rate = item.rate))
+        renderCart()
+    }
+
+    /**
+     * A loose commodity is sold by weight, so a tap asks how much instead of
+     * adding one. Counted goods go straight in, exactly as before.
+     */
+    private fun looseTap(item: Item) {
+        val unit = item.unit.lowercase()
+        val weighed = unit == "kg" || unit == "g" || unit == "litre" || unit == "ml"
+        if (!weighed) { addToCart(item); return }
+        val inGrams = unit == "g" || unit == "ml"
+        val labels = arrayOf<CharSequence>("100 g", "250 g", "500 g", "1 kg", "2 kg")
+        val qtys = if (inGrams) arrayOf(100.0, 250.0, 500.0, 1000.0, 2000.0)
+                   else arrayOf(0.1, 0.25, 0.5, 1.0, 2.0)
+        AlertDialog.Builder(this)
+            .setTitle(item.name + "  \u00b7  \u20B9" + Money.fmt(item.rate) + " per " + item.unit)
+            .setItems(labels) { _, which -> addToCartWithQty(item, qtys[which]) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun renderCustomer() {
