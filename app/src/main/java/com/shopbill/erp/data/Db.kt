@@ -67,7 +67,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             Triple("PURCHASE", "Purchases", "EXPENSE"),
             Triple("DISCOUNT", "Discount given", "EXPENSE"),
             Triple("CASH_VAR", "Cash over or short", "EXPENSE"),
-            Triple("ROUNDOFF", "Round off", "INCOME")
+            Triple("ROUNDOFF", "Round off", "INCOME"),
+            Triple("OPENING", "Opening balances", "EQUITY")
         )
 
         /** Every money column name, for reading an older rupee-denominated file. */
@@ -221,6 +222,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("CREATE TABLE IF NOT EXISTS repacks(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "ts INTEGER, fromItemId INTEGER, fromName TEXT, fromQty REAL, toItemId INTEGER, " +
             "toName TEXT, toQty REAL, unitCost INTEGER, value INTEGER, wastage REAL, byUser TEXT, note TEXT)")
+        // P2S2: a locked month cannot be rewritten, and a shop that starts mid-year
+        // states what it already had before the app ever saw a bill.
+        db.execSQL("CREATE TABLE IF NOT EXISTS period_locks(month TEXT PRIMARY KEY, lockedAt INTEGER, " +
+            "byUser TEXT, note TEXT)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS opening_balances(id INTEGER PRIMARY KEY, ts INTEGER, " +
+            "cash INTEGER, bank INTEGER, stock INTEGER, receivable INTEGER, payable INTEGER, byUser TEXT)")
         // P1S21: the ledger. Created here for the same reason as the tables above —
         // this runs on every open, is idempotent, and cannot leave a shop half-posted.
         db.execSQL("CREATE TABLE IF NOT EXISTS ledger_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
@@ -1087,7 +1094,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         dutyFrom = s(c, "dutyFrom")
     )
 
-    fun voidInvoice(id: Long, reason: String = "", note: String = "", by: String = "") {
+    fun voidInvoice(id: Long, reason: String = "", note: String = "", by: String = ""): String? {
+        // a filed month is a filed month: its bills do not get cancelled later
+        var invTs = System.currentTimeMillis()
+        readableDatabase.rawQuery("SELECT ts FROM invoices WHERE id=?", arrayOf(id.toString())).use { c ->
+            if (c.moveToFirst()) invTs = c.getLong(0)
+        }
+        if (isLockedMonth(monthOf(invTs))) return monthOf(invTs) + " is locked \u2014 unlock the month before cancelling a bill in it"
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -1114,6 +1127,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
+        return null
     }
 
 
@@ -1424,6 +1438,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
      * Closing the same day twice replaces the earlier close instead of adding to it.
      */
     fun saveDayClose(day: String, counted: Long, by: String, note: String = ""): Long {
+        if (isLockedMonth(monthOf(day))) {
+            throw IllegalStateException(monthOf(day) + " is locked \u2014 unlock it before closing a day in it")
+        }
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -1546,6 +1563,123 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
         }
         return out
+    }
+
+
+    // ---------------- locked periods and opening balances (P2S2) ----------------
+
+    /** yyyy-MM of a posting day, so a lock can name a month. */
+    private fun monthOf(day: String): String = if (day.length >= 7) day.substring(0, 7) else day
+
+    /** The month a timestamp falls in, in the same local calendar the ledger uses. */
+    fun monthOf(ts: Long): String = monthOf(dayKey(ts))
+
+    /** Is this month locked? A locked month is a filed month: it cannot be rewritten. */
+    fun isLockedMonth(month: String): Boolean {
+        readableDatabase.rawQuery("SELECT 1 FROM period_locks WHERE month=?", arrayOf(month)).use { c ->
+            return c.moveToFirst()
+        }
+    }
+
+    /** month, locked at, by whom, note. */
+    fun lockedMonths(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT month, IFNULL(lockedAt,0), IFNULL(byUser,''), IFNULL(note,'') FROM period_locks ORDER BY month DESC",
+            null).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getString(0) ?: "", tsDateTime(c.getLong(1)), c.getString(2) ?: "", c.getString(3) ?: ""))
+            }
+        }
+        return out
+    }
+
+    /**
+     * Locks a month that has ended. The current month and anything later are refused:
+     * a shop that locks the month it is still billing in would stop its own counter.
+     */
+    fun lockMonth(month: String, by: String, note: String = ""): String? {
+        if (month.isBlank()) return "Which month?"
+        if (month >= monthOf(System.currentTimeMillis())) {
+            return "Only a month that has ended can be locked \u2014 " + month + " is still running"
+        }
+        val cv = ContentValues()
+        cv.put("month", month); cv.put("lockedAt", System.currentTimeMillis())
+        cv.put("byUser", by); cv.put("note", note)
+        writableDatabase.insertWithOnConflict("period_locks", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        audit("Period locked", month + (if (note.isNotBlank()) " \u2014 " + note else ""))
+        return null
+    }
+
+    fun unlockMonth(month: String, by: String): String? {
+        val n = writableDatabase.delete("period_locks", "month=?", arrayOf(month))
+        if (n <= 0) return "That month is not locked"
+        audit("Period unlocked", month + " by " + by)
+        return null
+    }
+
+    /** What the shop already had when it started using the app: cash, bank, stock, dues. */
+    fun openingBalances(): Array<Long> {
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(cash,0), IFNULL(bank,0), IFNULL(stock,0), IFNULL(receivable,0), IFNULL(payable,0), " +
+                "IFNULL(ts,0), IFNULL(byUser,'') FROM opening_balances WHERE id=1", null).use { c ->
+            if (c.moveToNext()) return arrayOf(c.getLong(0), c.getLong(1), c.getLong(2),
+                c.getLong(3), c.getLong(4), c.getLong(5))
+        }
+        return arrayOf(0L, 0L, 0L, 0L, 0L, 0L)
+    }
+
+    /** The first day of the financial year the opening entry is dated to (1 April in India). */
+    fun financialYearStart(now: Long = System.currentTimeMillis()): Long {
+        val c = Calendar.getInstance()
+        c.timeInMillis = now
+        c.set(Calendar.MONTH, Calendar.APRIL)
+        c.set(Calendar.DAY_OF_MONTH, 1)
+        c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0)
+        c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+        if (c.timeInMillis > now) c.add(Calendar.YEAR, -1)
+        return c.timeInMillis
+    }
+
+    /**
+     * Writes the opening entry once, as one balanced posting: what the shop held on one
+     * side, and an equity line for the difference on the other. Re-saving replaces it,
+     * unless the month it belongs to has been locked.
+     */
+    fun saveOpeningBalances(cash: Long, bank: Long, stock: Long, receivable: Long,
+                            payable: Long, by: String): String? {
+        if (cash < 0 || bank < 0 || stock < 0 || receivable < 0 || payable < 0) return "Amounts cannot be negative"
+        val ts = financialYearStart()
+        val day = dayKey(ts)
+        if (isLockedMonth(monthOf(day))) return day.substring(0, 7) + " is locked \u2014 unlock it before changing the opening balances"
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            clearPostings(db, "OPENING", "1")
+            val debits = cash + bank + stock + receivable
+            val credits = payable
+            postRaw(db, ts, "CASH", cash, 0L, "OPENING", "1", "Opening cash")
+            postRaw(db, ts, "UPI", bank, 0L, "OPENING", "1", "Opening bank")
+            postRaw(db, ts, "STOCK", stock, 0L, "OPENING", "1", "Opening stock")
+            postRaw(db, ts, "RECEIVABLE", receivable, 0L, "OPENING", "1", "Opening customer dues")
+            postRaw(db, ts, "PAYABLE", 0L, payable, "OPENING", "1", "Opening supplier dues")
+            // the difference is what the shop was already worth, so the entry balances
+            val equity = debits - credits
+            if (equity > 0L) postRaw(db, ts, "OPENING", 0L, equity, "OPENING", "1", "Opening capital")
+            else if (equity < 0L) postRaw(db, ts, "OPENING", -equity, 0L, "OPENING", "1", "Opening capital")
+            val cv = ContentValues()
+            cv.put("id", 1); cv.put("ts", ts); cv.put("cash", cash); cv.put("bank", bank)
+            cv.put("stock", stock); cv.put("receivable", receivable); cv.put("payable", payable)
+            cv.put("byUser", by)
+            db.insertWithOnConflict("opening_balances", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+            db.setTransactionSuccessful()
+            audit("Opening balances", "cash " + Money.fmt(cash) + ", bank " + Money.fmt(bank) +
+                ", stock " + Money.fmt(stock) + ", dues in " + Money.fmt(receivable) +
+                ", dues out " + Money.fmt(payable))
+            return null
+        } catch (e: Exception) {
+            return "Could not save: " + (e.message ?: "")
+        } finally { db.endTransaction() }
     }
 
     // ---------------- company structure ----------------
@@ -3132,6 +3266,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     put("deviceId", o.optString("deviceId"))
                 }
                 val id = db.insert("invoices", null, cv)
+                // a bill that arrived from another phone belongs in the books too
+                if (id > 0L && !isLockedMonth(monthOf(o.optLong("ts")))) {
+                    invoice(id)?.let { postBill(db, it, id) }
+                }
                 val lines = o.optJSONArray("lines")
                 if (lines != null) for (k in 0 until lines.length()) {
                     val l = lines.getJSONObject(k)

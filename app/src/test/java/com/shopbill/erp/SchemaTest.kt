@@ -91,6 +91,7 @@ class SchemaTest {
         out.appendText(section("paise migration") { paiseMigration() })
         out.appendText(section("ledger") { ledgerBalances() })
         out.appendText(section("repack") { repackKeepsValue() })
+        out.appendText(section("locks and opening") { locksAndOpening() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -304,6 +305,62 @@ class SchemaTest {
             "  50 kg at 2,000 a kg -> 50 packets at 2,000 each\n" +
             "  stock value before " + Money.fmt(before) + ", after " + Money.fmt(db.stockValue()) + " (unchanged)\n" +
             "  a repack beyond the shelf was refused: " + refused + "\n"
+    }
+
+    /**
+     * P2S2: a filed month cannot be rewritten, and the opening entry balances.
+     *
+     * The two things a year-end depends on: the books start from a stated position, and a
+     * month that has been filed does not quietly change afterwards.
+     */
+    private fun locksAndOpening(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+
+        val err = db.saveOpeningBalances(cash = 50000, bank = 20000, stock = 100000,
+            receivable = 10000, payable = 30000, by = "Test")
+        assertTrue("opening balances refused: " + (err ?: ""), err == null)
+        val got = db.openingBalances()
+        assertEquals("opening cash", 50000L, got[0])
+        assertEquals("opening payable", 30000L, got[4])
+        val totals = db.ledgerTotals()
+        assertEquals("the opening entry balances", totals[0], totals[1])
+
+        // a month still running cannot be locked, or the counter stops
+        val thisMonth = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US)
+            .format(java.util.Date(System.currentTimeMillis()))
+        assertTrue("the current month must not be lockable", db.lockMonth(thisMonth, "Test") != null)
+
+        // a bill dated last month, then that month locked
+        val past = System.currentTimeMillis() - 40L * 24 * 3600 * 1000
+        val pastMonth = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US)
+            .format(java.util.Date(past))
+        val id = db.saveInvoice(
+            Invoice(number = "T/OLD", ts = past, paymentMode = "Cash", subtotal = 11800,
+                taxable = 10000, cgst = 900, sgst = 900, grandTotal = 11800,
+                payments = listOf(Payment("Cash", 11800, "")), status = "PAID", createdBy = "Test"),
+            listOf(InvoiceLine(descr = "Old sale", qty = 1.0, unit = "pcs", rate = 11800,
+                amount = 11800, taxRate = 18.0, taxAmount = 1800, itemId = 0))
+        )
+        assertTrue("the past bill did not save", id > 0)
+        assertTrue("a month that has ended must be lockable", db.lockMonth(pastMonth, "Test") == null)
+        assertTrue("the month reads as locked", db.isLockedMonth(pastMonth))
+
+        val refused = db.voidInvoice(id, "test", "", "Test")
+        assertTrue("a locked month must refuse a cancellation", refused != null)
+        val still = db.invoice(id)
+        assertTrue("the bill is still there", still != null && still.status != "VOID")
+        assertEquals("the books still balance", db.ledgerTotals()[0], db.ledgerTotals()[1])
+
+        assertTrue("unlocking works", db.unlockMonth(pastMonth, "Test") == null)
+        assertTrue("the month is open again", !db.isLockedMonth(pastMonth))
+
+        return "\nlocked months and opening balances (P2S2):\n" +
+            "  opening entry: cash 500.00, bank 200.00, stock 1,000.00, dues in 100.00, dues out 300.00\n" +
+            "  trial balance after the opening entry: Dr " + Money.fmt(totals[0]) + " = Cr " + Money.fmt(totals[1]) + "\n" +
+            "  the running month was refused a lock; " + pastMonth + " was locked\n" +
+            "  cancelling a bill in the locked month was refused: " + refused + "\n" +
+            "  unlocked again, the month is open\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

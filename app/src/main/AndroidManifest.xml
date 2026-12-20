@@ -56,6 +56,7 @@
         <activity android:name=".ui.DayBookActivity" android:exported="false"/>
         <activity android:name=".ui.CashBookActivity" android:exported="false"/>
         <activity android:name=".ui.RepackActivity" android:exported="false"/>
+        <activity android:name=".ui.BooksSetupActivity" android:exported="false"/>
         <activity android:name=".ui.TaxRatesActivity" android:exported="false"/>
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.SyncActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>

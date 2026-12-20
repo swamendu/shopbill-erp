@@ -99,7 +99,8 @@ class InvoicesActivity : BaseActivity() {
             .setPositiveButton("Void and restore stock") { _, _ ->
                 var reason = reasons[sp.selectedItemPosition]
                 if (reason == "Other" && note.text.toString().isNotBlank()) reason = note.text.toString().trim()
-                db.voidInvoice(id, reason, note.text.toString().trim(), Session.user)
+                val err = db.voidInvoice(id, reason, note.text.toString().trim(), Session.user)
+                if (err != null) { Ui.toast(this, err); return@setPositiveButton }
                 render()
                 Ui.toast(this, "Bill voided \u2014 stock restored")
             }.setNegativeButton("Cancel", null).show()
