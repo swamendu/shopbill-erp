@@ -28,7 +28,6 @@ class SettingsActivity : BaseActivity() {
     private var showHsn = true
     private var showLogo = true
     private var noShots = false
-    private var useFin = true
     private var cumChallan = false
 
     private var backupPass = ""
@@ -98,7 +97,7 @@ class SettingsActivity : BaseActivity() {
         night = p.night
         logoPath = p.logoPath; taxMode = p.taxMode; rateIncl = p.rateIncludesTax; gstRegime = p.gstRegime
         showHsn = p.showHsn; showLogo = p.showLogo; noShots = p.preventScreenshots
-        useFin = p.useFinance; cumChallan = p.invoiceCumChallan
+        cumChallan = p.invoiceCumChallan
 
         screen("Settings", back = true) { root ->
             if (com.shopbill.erp.BuildConfig.DEMO_APP) {
@@ -286,9 +285,6 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.label(this, "What this shop does"))
             val cbCum = Ui.check(this, "Print invoices as \u201CTax Invoice cum Delivery Challan\u201D", cumChallan) { v -> cumChallan = v }
             root.addView(cbCum)
-            val cbFin = Ui.check(this, "Sell on finance (EMI through a finance company)", useFin) { v -> useFin = v }
-            root.addView(cbFin)
-            root.addView(Ui.tv(this, "Switch this off for a grocery, sweet, vegetable or variety shop \u2014 the finance row disappears from the bill screen.", 11f, Ui.MUTED))
             root.addView(Ui.gap(this, 12f))
 
             val save = Ui.btn(this, "Save settings", true)
@@ -316,7 +312,6 @@ class SettingsActivity : BaseActivity() {
                 np.showHsn = showHsn
                 np.showLogo = showLogo
                 np.preventScreenshots = noShots
-                np.useFinance = useFin
                 np.invoiceCumChallan = cumChallan
                 db.saveProfile(np)
                 Ui.toast(this, "Settings saved")
