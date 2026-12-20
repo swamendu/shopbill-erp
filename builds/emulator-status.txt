@@ -1,0 +1,5 @@
+stage: P1S3
+date: Sun Dec 20 07:13:16 UTC 2026
+emulator step outcome: failure
+shots on disk:
+  (none)
