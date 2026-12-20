@@ -1294,6 +1294,113 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return 0L
     }
 
+
+    /** Every posting between two timestamps: day, time, account, debit, credit, note. */
+    fun ledgerRange(from: Long, to: Long, account: String = "", limit: Int = 2000): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        val args = ArrayList<String>()
+        var sql = "SELECT ts, day, accountCode, debit, credit, IFNULL(note,'') FROM ledger_postings WHERE ts >= ? AND ts <= ?"
+        args.add(from.toString()); args.add(to.toString())
+        if (account.isNotBlank()) { sql += " AND accountCode=?"; args.add(account) }
+        sql += " ORDER BY ts, id LIMIT $limit"
+        readableDatabase.rawQuery(sql, args.toTypedArray()).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getString(1) ?: "", tsTime(c.getLong(0)), c.getString(2) ?: "",
+                    Money.fmt(c.getLong(3)), Money.fmt(c.getLong(4)), c.getString(5) ?: "",
+                    c.getLong(3).toString(), c.getLong(4).toString()))
+            }
+        }
+        return out
+    }
+
+    /** Debits and credits for a period, so a day book can be proved to balance. */
+    fun ledgerRangeTotals(from: Long, to: Long, account: String = ""): Array<Long> {
+        val args = ArrayList<String>()
+        var sql = "SELECT IFNULL(SUM(debit),0), IFNULL(SUM(credit),0) FROM ledger_postings WHERE ts >= ? AND ts <= ?"
+        args.add(from.toString()); args.add(to.toString())
+        if (account.isNotBlank()) { sql += " AND accountCode=?"; args.add(account) }
+        readableDatabase.rawQuery(sql, args.toTypedArray()).use { c ->
+            if (c.moveToFirst()) return arrayOf(c.getLong(0), c.getLong(1))
+        }
+        return arrayOf(0L, 0L)
+    }
+
+    /**
+     * The cash book: what the drawer did, movement by movement, with a balance after
+     * each one. Opening is everything before the period, so a shop that opens the book
+     * mid-month still sees the right balance on the first line.
+     */
+    fun cashBook(from: Long, to: Long, limit: Int = 2000): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        var running = readableDatabase.rawQuery(
+            "SELECT IFNULL(SUM(debit),0) - IFNULL(SUM(credit),0) FROM ledger_postings " +
+                "WHERE accountCode='CASH' AND ts < ?", arrayOf(from.toString())).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else 0L
+        }
+        out.add(arrayOf("", "", "Opening balance", "", "", Money.fmt(running), "0", "0"))
+        readableDatabase.rawQuery(
+            "SELECT ts, day, debit, credit, IFNULL(note,'') FROM ledger_postings " +
+                "WHERE accountCode='CASH' AND ts >= ? AND ts <= ? ORDER BY ts, id LIMIT $limit",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                val d = c.getLong(2); val cr = c.getLong(3)
+                running += d - cr
+                out.add(arrayOf(c.getString(1) ?: "", tsTime(c.getLong(0)),
+                    if (d > 0L) "Received" else "Paid out",
+                    if (d > 0L) Money.fmt(d) else "", if (cr > 0L) Money.fmt(cr) else "",
+                    Money.fmt(running), d.toString(), cr.toString()))
+            }
+        }
+        out.add(arrayOf("", "", "Closing balance", "", "", Money.fmt(running), "0", "0"))
+        return out
+    }
+
+    /** The workbook an accountant asks for: trial balance, day book and cash book. */
+    fun ledgerWorkbook(from: Long, to: Long, label: String): List<com.shopbill.erp.util.Xlsx.Sheet> {
+        val trial = ArrayList<List<Any?>>()
+        for (a in ledgerTrial()) {
+            trial.add(listOf(a[1], a[2], Money.p(a[3]), Money.p(a[4]), Money.p(a[5])))
+        }
+        val totals = ledgerTotals()
+        trial.add(listOf("", "", "", "", ""))
+        trial.add(listOf("Total debits", "", totals[0], totals[1], totals[0] - totals[1]))
+        val tb = com.shopbill.erp.util.Xlsx.Sheet("Trial balance",
+            listOf("Account", "Kind", "Debit", "Credit", "Balance"), trial, listOf(30, 12, 14, 14, 14))
+
+        val day = ArrayList<List<Any?>>()
+        // the workbook is the file of record: no silent cap on how much of the period it carries
+        for (r in ledgerRange(from, to, "", 50000)) {
+            day.add(listOf(r[0], r[1], r[2],
+                if (r[6] != "0") r[6].toLong() else null,
+                if (r[7] != "0") r[7].toLong() else null,
+                r[5]))
+        }
+        val rt = ledgerRangeTotals(from, to)
+        day.add(listOf("", "", "Total", rt[0], rt[1], if (rt[0] == rt[1]) "balanced" else "OUT OF BALANCE"))
+        val db = com.shopbill.erp.util.Xlsx.Sheet("Day book",
+            listOf("Day", "Time", "Account", "Debit", "Credit", "Note"), day, listOf(12, 8, 14, 14, 14, 40))
+
+        val cash = ArrayList<List<Any?>>()
+        for (r in cashBook(from, to, 50000)) {
+            cash.add(listOf(r[0], r[1], r[2],
+                if (r[6] != "0") r[6].toLong() else null,
+                if (r[7] != "0") r[7].toLong() else null,
+                if (r[5].isNotBlank()) Money.p(r[5]) else null))
+        }
+        val cb = com.shopbill.erp.util.Xlsx.Sheet("Cash book",
+            listOf("Day", "Time", "What", "In", "Out", "Balance"), cash, listOf(12, 8, 20, 14, 14, 14))
+
+        val head = ArrayList<List<Any?>>()
+        head.add(listOf("Period", label))
+        head.add(listOf("Total debits", totals[0]))
+        head.add(listOf("Total credits", totals[1]))
+        head.add(listOf("Balanced", if (totals[0] == totals[1]) "Yes" else "NO - out by " + Money.fmt(Math.abs(totals[0] - totals[1]))))
+        head.add(listOf("Money is stored in paise; every figure here is rupees", ""))
+        val sum = com.shopbill.erp.util.Xlsx.Sheet("Summary",
+            listOf("Item", "Value"), head, listOf(24, 28))
+        return listOf(sum, tb, db, cb)
+    }
+
     /** The saved close for a day, or null: day, expected, counted, variance, bills, by, time. */
     fun dayClose(day: String): Array<String>? {
         readableDatabase.rawQuery(

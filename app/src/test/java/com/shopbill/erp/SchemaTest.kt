@@ -120,6 +120,23 @@ class SchemaTest {
         assertEquals("the drawer after the close", 39000L, db.cashForDay(day))
         assertEquals("the close keeps the books balanced", db.ledgerTotals()[0], db.ledgerTotals()[1])
 
+        // P1S22: the day book and the cash book are the same postings, read two ways
+        val dayFrom = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val period = db.ledgerRangeTotals(dayFrom, ts)
+        assertEquals("the day book balances for the period", period[0], period[1])
+        val book = db.cashBook(dayFrom, ts)
+        assertTrue("the cash book has no opening line", book.size >= 2)
+        assertEquals("cash book closing after the close", "390.00", book.last()[5])
+        assertEquals("the day book lists the bill's postings", true, db.ledgerRange(dayFrom, ts).size >= 3)
+        val wb = db.ledgerWorkbook(dayFrom, ts, "test")
+        assertEquals("the CA workbook carries four sheets", 4, wb.size)
+        assertEquals("trial balance sheet", "Trial balance", wb[1].name)
+        assertTrue("the day book sheet totals as balanced",
+            wb[2].rows.last().toString().contains("balanced"))
+
         // a cancelled bill must not stand in the books
         db.voidInvoice(id, "test", "", "Test")
         val voided = db.ledgerTotals()
@@ -129,6 +146,7 @@ class SchemaTest {
             "  a 398.00 bill posted 398.00 to cash, 337.29 to sales and 60.71 to GST\n" +
             "  trial balance after the bill: Dr " + Money.fmt(after[0]) + " = Cr " + Money.fmt(after[1]) + "\n" +
             "  day close saved: counted 390.00 against 398.00, short 8.00, drawer now 390.00\n" +
+            "  day book and cash book agree: closing 390.00, period debits = credits\n" +
             "  voided bill removed its entry, books still balanced at Dr " + Money.fmt(voided[0]) + "\n"
     }
 

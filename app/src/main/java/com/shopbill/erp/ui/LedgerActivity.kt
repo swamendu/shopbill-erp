@@ -1,7 +1,10 @@
 package com.shopbill.erp.ui
 
+import android.net.Uri
 import android.os.Bundle
 import android.widget.LinearLayout
+import androidx.activity.result.contract.ActivityResultContracts
+import com.shopbill.erp.util.Xlsx
 import com.shopbill.erp.util.Money
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -21,6 +24,32 @@ class LedgerActivity : BaseActivity() {
     private var day: Calendar = Calendar.getInstance()
     private lateinit var box: LinearLayout
 
+    /** The file an accountant asks for: trial balance, day book and cash book in one workbook. */
+    private val exportSheet = registerForActivityResult(ActivityResultContracts.CreateDocument(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                Xlsx.write(out, db.ledgerWorkbook(monthStart(), monthEnd(), monthLabel()))
+            }
+            Ui.toast(this, "Workbook saved \u2014 send it to your CA")
+        } catch (e: Exception) {
+            Ui.toast(this, "Could not write the file: " + (e.message ?: ""))
+        }
+    }
+
+    private fun monthStart(): Long = (day.clone() as Calendar).apply {
+        set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    private fun monthEnd(): Long = (day.clone() as Calendar).apply {
+        set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis - 1
+
+    private fun monthLabel(): String = SimpleDateFormat("MMMM yyyy", Locale.US).format(day.time)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen("Ledger", back = true) { root ->
@@ -38,6 +67,15 @@ class LedgerActivity : BaseActivity() {
             root.addView(Ui.gap(this, 10f))
             box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(box)
+            root.addView(Ui.gap(this, 12f))
+            val export = Ui.btn(this, "Export for your CA \u2014 " + monthLabel(), true)
+            export.setOnClickListener {
+                try {
+                    exportSheet.launch("ShopBill-ledger-" +
+                        SimpleDateFormat("yyyy-MM", Locale.US).format(day.time) + ".xlsx")
+                } catch (e: Exception) { Ui.toast(this, "Could not open the file picker") }
+            }
+            root.addView(export, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             render()
         }
     }
