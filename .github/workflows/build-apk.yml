@@ -91,6 +91,23 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Probe the runner for emulator support
+        id: probe
+        if: (github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(join(github.event.commits.*.message, ' '), '[shots]')
+        run: |
+          mkdir -p builds
+          {
+            echo "stage: ${{ env.STAGE }}"
+            echo "date: $(date -u)"
+            echo "kernel: $(uname -a)"
+            echo "cpus: $(nproc)"
+            echo "memory: $(free -m | awk '/Mem:/ {print $2" MB"}')"
+            echo "vmx: $(grep -c vmx /proc/cpuinfo || true)"
+            if [ -e /dev/kvm ]; then echo "kvm: yes"; echo "kvm=yes" >> $GITHUB_OUTPUT; else echo "kvm: no"; echo "kvm=no" >> $GITHUB_OUTPUT; fi
+            ls -l /dev/kvm 2>/dev/null || true
+          } > builds/emulator-probe.txt
+          cat builds/emulator-probe.txt
+
       - name: Try the app on an emulator
         id: emulator
         if: (github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(join(github.event.commits.*.message, ' '), '[shots]')
@@ -101,6 +118,9 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
+          disable-linux-hw-accel: ${{ steps.probe.outputs.kvm != 'yes' }}
+          emulator-boot-timeout: 900
+          timeout-minutes: 25
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             SHOT=builds/screenshots/${{ env.STAGE }}
@@ -154,6 +174,7 @@ jobs:
             echo "stage: ${{ env.STAGE }}"
             echo "date: $(date -u)"
             echo "emulator step outcome: ${{ steps.emulator.outcome }}"
+            echo "probe: $(grep -c 'kvm: yes' builds/emulator-probe.txt 2>/dev/null || echo 0) kvm marker(s)"
             echo "shots on disk:"
             ls -l builds/screenshots/${{ env.STAGE }}/ 2>/dev/null || echo "  (none)"
           } >> builds/emulator-status.txt
