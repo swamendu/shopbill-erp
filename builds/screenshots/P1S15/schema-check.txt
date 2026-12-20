@@ -1,0 +1,4 @@
+schema check: PASSED
+item_packs: row 1, factor 50.0
+item_variants: row 1, L/Navy
+item_batches: row 1, B2411 exp 2027-08-31
