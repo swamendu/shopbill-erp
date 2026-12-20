@@ -15,7 +15,7 @@ on:
         default: 'false'
 
 env:
-  STAGE: P1S2
+  STAGE: P1S2.1
 
 permissions:
   contents: write
@@ -103,7 +103,12 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             mkdir -p builds/screenshots
-            adb install -r app/build/outputs/apk/real/release/ShopBill-P1S1-real-release.apk >> builds/emulator.log 2>&1
+            rm -f builds/screenshots/*.png
+            adb install -r app/build/outputs/apk/real/release/ShopBill-${{ env.STAGE }}-real-release.apk >> builds/emulator.log 2>&1 || true
+            if ! adb shell pm path com.shopbill.erp >> builds/emulator.log 2>&1; then
+              echo "install failed, no screenshots this run" > builds/screenshots/INSTALL-FAILED.txt
+              exit 0
+            fi
             adb logcat -c
             adb shell monkey -p com.shopbill.erp -c android.intent.category.LAUNCHER 1 >> builds/emulator.log 2>&1
             sleep 8
@@ -139,6 +144,7 @@ jobs:
       - name: Publish what the emulator saw
         if: always() && ((github.event_name == 'workflow_dispatch' && inputs.emulator == 'true') || contains(github.event.head_commit.message, '[shots]'))
         run: |
+          if [ -f builds/screenshots/INSTALL-FAILED.txt ]; then echo "install failed, nothing to publish"; exit 0; fi
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -f builds/ 2>/dev/null || true

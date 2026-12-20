@@ -20,7 +20,6 @@ class HelpActivity : BaseActivity() {
                 "Khata" to "Customers who owe you money, and payments they make.",
                 "Challans" to "Goods going out without a sale \u2014 to another outlet, or back to the company.",
                 "Transfers" to "Move stock between your outlets. You get a code, the other outlet types it.",
-                "Schemes" to "Company offers: how much discount the company pays and how much you pay.",
                 "Margin" to "How much money you actually kept after discounts.",
                 "Settings" to "Shop details, users, backup and the sync server."
             )
