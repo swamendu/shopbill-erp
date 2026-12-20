@@ -3,3 +3,14 @@ date: Sun Dec 20 07:13:16 UTC 2026
 emulator step outcome: failure
 shots on disk:
   (none)
+stage: P1S4
+date: Sun Dec 20 07:15:41 UTC 2026
+emulator step outcome: skipped
+shots on disk:
+  (none)
+stage: P1S4
+date: Sun Dec 20 07:16:26 UTC 2026
+emulator step outcome: skipped
+probe: 0 kvm marker(s)
+shots on disk:
+  (none)
