@@ -43,10 +43,7 @@ class BillingActivity : BaseActivity() {
     private lateinit var custPhone: EditText
     private lateinit var custGstin: EditText
     private lateinit var custAddress: EditText
-    private var custPhotoPath = ""
     private var custId = 0L
-    private var pendingPhotoUri: Uri? = null
-    private var photoView: android.widget.ImageView? = null
     private var custHint: TextView? = null
     private var finCompany = ""
     private var finRef = ""
@@ -166,16 +163,6 @@ class BillingActivity : BaseActivity() {
                 override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
                 override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
             })
-            val photoRow = Ui.row(this)
-            photoView = android.widget.ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(64f), dp(64f))
-                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            }
-            photoRow.addView(photoView)
-            val capBtn = Ui.btn(this, "Take photo", false)
-            capBtn.setOnClickListener { capturePhoto() }
-            photoRow.addView(capBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            if (p?.useKycPhoto == true) custBox.addView(photoRow)
             custBox.visibility = android.view.View.GONE
             root.addView(custBox)
             root.addView(Ui.gap(this, 14f))
@@ -631,10 +618,6 @@ class BillingActivity : BaseActivity() {
             }.setNegativeButton("Cancel", null).show()
     }
 
-    private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) finishPhoto()
-    }
-
     private fun lookupCustomer(phone: String) {
         val clean = phone.trim()
         if (clean.length < 4) { custHint?.text = ""; return }
@@ -648,58 +631,7 @@ class BillingActivity : BaseActivity() {
         custName.setText(c.name)
         custAddress.setText(c.address)
         custGstin.setText(c.gstin)
-        custPhotoPath = c.photoPath
-        showPhoto()
         custHint?.text = "Existing customer \u2014 details filled in"
-    }
-
-    private fun showPhoto() {
-        val v = photoView ?: return
-        if (custPhotoPath.isBlank() || !File(custPhotoPath).exists()) { v.setImageDrawable(null); return }
-        try { v.setImageBitmap(BitmapFactory.decodeFile(custPhotoPath)) } catch (e: Exception) { }
-    }
-
-    private fun capturePhoto() {
-        try {
-            val dir = File(filesDir, "customers").apply { mkdirs() }
-            val f = File(dir, "cap_" + System.currentTimeMillis() + ".jpg")
-            val uri = androidx.core.content.FileProvider.getUriForFile(this, packageName + ".files", f)
-            pendingPhotoUri = uri
-            takePicture.launch(uri)
-        } catch (e: Exception) {
-            Ui.toast(this, "Camera not available: " + (e.message ?: ""))
-        }
-    }
-
-    private fun finishPhoto() {
-        try {
-            val uri = pendingPhotoUri ?: return
-            var bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return
-            try {
-                val o = contentResolver.openInputStream(uri)?.use {
-                    android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,
-                        android.media.ExifInterface.ORIENTATION_NORMAL)
-                } ?: android.media.ExifInterface.ORIENTATION_NORMAL
-                val m = android.graphics.Matrix()
-                when (o) {
-                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
-                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
-                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
-                }
-                if (!m.isIdentity) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-            } catch (e: Exception) { }
-            val side = minOf(bmp.width, bmp.height)
-            val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
-            val scaled = Bitmap.createScaledBitmap(sq, 480, 480, true)
-            val dir = File(filesDir, "customers").apply { mkdirs() }
-            val f = File(dir, "cust_" + System.currentTimeMillis() + ".jpg")
-            FileOutputStream(f).use { scaled.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-            custPhotoPath = f.absolutePath
-            showPhoto()
-            Ui.toast(this, "Photo saved")
-        } catch (e: Exception) {
-            Ui.toast(this, "Could not save the photo")
-        }
     }
 
     private fun splitDialog() {
@@ -1026,7 +958,7 @@ class BillingActivity : BaseActivity() {
         val cGst = custGstin.text.toString().trim().uppercase()
         if (cName.isNotBlank() || cPhone.isNotBlank()) {
             custId = db.saveCustomer(Customer(id = custId, name = cName, phone = cPhone,
-                address = cAddr, gstin = cGst, photoPath = custPhotoPath))
+                address = cAddr, gstin = cGst, photoPath = ""))
         }
         val inv = Invoice(
             number = db.nextOutletInvoiceNumber(),
@@ -1036,7 +968,7 @@ class BillingActivity : BaseActivity() {
             customerGstin = cGst,
             customerId = custId,
             customerAddress = cAddr,
-            customerPhoto = custPhotoPath,
+            customerPhoto = "",
             upiRef = upiRefField?.text?.toString()?.trim() ?: "",
             financeCompany = if (fin > 0) finCompany else "",
             financeRef = if (fin > 0) finRef else "",

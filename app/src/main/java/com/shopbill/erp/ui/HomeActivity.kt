@@ -117,31 +117,6 @@ class HomeActivity : BaseActivity() {
 
 
 
-            val ending = db.schemesEndingSoon(7)
-
-            if (ending.isNotEmpty()) {
-
-                val warn = Ui.card(this)
-
-                warn.addView(Ui.tv(this, "Schemes ending soon", 13f, Ui.DANGER, true))
-
-                for (e in ending) {
-
-                    val days = ((e[2].toLong() - System.currentTimeMillis()) / (24L * 3600 * 1000)).toInt()
-
-                    warn.addView(Ui.tv(this, e[0] + (if (e[1].isNotBlank()) "  \u00B7  " + e[1] else "") +
-
-                        "  \u2014  ends " + (if (days <= 0) "today" else "in " + days + " day(s)"), 12f, Ui.INK))
-
-                }
-
-                warn.setOnClickListener { startActivity(Intent(this, SchemesActivity::class.java)) }
-
-                root.addView(warn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-                root.addView(Ui.gap(this, 10f))
-
-            }
 
 
             val groups: List<Pair<String, List<Triple<String, String, () -> java.lang.Class<*>>>>> = listOf(
@@ -156,7 +131,6 @@ class HomeActivity : BaseActivity() {
                     Triple("Reports", "GST, profit, day book") { ReportsActivity::class.java },
                     Triple("Margin", "Discount & profit") { MarginActivity::class.java },
                     Triple("Khata", "Customer credit") { KhataActivity::class.java },
-                    Triple("Claims", "What brands owe") { ClaimsActivity::class.java }
                 ),
                 "Outlets" to listOf(
                     Triple("Company", "Outlets & GSTINs") { CompanyActivity::class.java },
@@ -171,7 +145,6 @@ class HomeActivity : BaseActivity() {
                     Triple("Returns", "DOA & brand claims") { ReturnsActivity::class.java }
                 ),
                 "Setup" to listOf(
-                    Triple("Schemes", "Company offers") { SchemesActivity::class.java },
                     Triple("Settings", "Shop, users, backup") { SettingsActivity::class.java },
                     Triple("Connect phones", "Owner & staff sync") { SyncActivity::class.java },
                     Triple("How to use", "Simple guide") { HelpActivity::class.java }

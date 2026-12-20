@@ -28,7 +28,6 @@ object Perms {
         Triple("reports", "See reports", "Money"),
         Triple("margin", "See margin and profit", "Money"),
         Triple("khata", "Record khata payments", "Money"),
-        Triple("schemes", "Manage schemes and claims", "Money"),
 
         Triple("items", "Add or change items", "Admin"),
         Triple("users", "Manage users", "Admin"),

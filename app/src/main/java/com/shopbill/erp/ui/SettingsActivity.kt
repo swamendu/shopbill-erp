@@ -29,7 +29,6 @@ class SettingsActivity : BaseActivity() {
     private var showLogo = true
     private var noShots = false
     private var useFin = true
-    private var useKyc = true
     private var cumChallan = false
 
     private var backupPass = ""
@@ -99,7 +98,7 @@ class SettingsActivity : BaseActivity() {
         night = p.night
         logoPath = p.logoPath; taxMode = p.taxMode; rateIncl = p.rateIncludesTax; gstRegime = p.gstRegime
         showHsn = p.showHsn; showLogo = p.showLogo; noShots = p.preventScreenshots
-        useFin = p.useFinance; useKyc = p.useKycPhoto; cumChallan = p.invoiceCumChallan
+        useFin = p.useFinance; cumChallan = p.invoiceCumChallan
 
         screen("Settings", back = true) { root ->
             if (com.shopbill.erp.BuildConfig.DEMO_APP) {
@@ -288,9 +287,8 @@ class SettingsActivity : BaseActivity() {
             val cbCum = Ui.check(this, "Print invoices as \u201CTax Invoice cum Delivery Challan\u201D", cumChallan) { v -> cumChallan = v }
             root.addView(cbCum)
             val cbFin = Ui.check(this, "Sell on finance (EMI through a finance company)", useFin) { v -> useFin = v }
-            val cbKyc = Ui.check(this, "Capture the customer photo for finance bills", useKyc) { v -> useKyc = v }
-            root.addView(cbFin); root.addView(cbKyc)
-            root.addView(Ui.tv(this, "Switch these off for a grocery, sweet, vegetable or hardware shop \u2014 the finance row and the photo disappear from the bill screen.", 11f, Ui.MUTED))
+            root.addView(cbFin)
+            root.addView(Ui.tv(this, "Switch this off for a grocery, sweet, vegetable or variety shop \u2014 the finance row disappears from the bill screen.", 11f, Ui.MUTED))
             root.addView(Ui.gap(this, 12f))
 
             val save = Ui.btn(this, "Save settings", true)
@@ -319,7 +317,6 @@ class SettingsActivity : BaseActivity() {
                 np.showLogo = showLogo
                 np.preventScreenshots = noShots
                 np.useFinance = useFin
-                np.useKycPhoto = useKyc
                 np.invoiceCumChallan = cumChallan
                 db.saveProfile(np)
                 Ui.toast(this, "Settings saved")

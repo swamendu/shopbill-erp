@@ -36,8 +36,6 @@
         <activity android:name=".ui.StockCountActivity" android:exported="false"/>
         <activity android:name=".ui.KhataActivity" android:exported="false"/>
         <activity android:name=".ui.AuditActivity" android:exported="false"/>
-        <activity android:name=".ui.SchemesActivity" android:exported="false"/>
-        <activity android:name=".ui.ClaimsActivity" android:exported="false"/>
         <activity android:name=".ui.MarginActivity" android:exported="false"/>
         <activity android:name=".ui.ChallansActivity" android:exported="false"/>
         <activity android:name=".ui.CompanyActivity" android:exported="false"/>

@@ -29,7 +29,7 @@ class ExceptionsActivity : BaseActivity() {
                         "audit" -> StockCheckActivity::class.java
                         "unfinished" -> IncompleteActivity::class.java
                         "margin" -> MarginActivity::class.java
-                        "schemes" -> SchemesActivity::class.java
+                        "schemes" -> null
                         "sync" -> SettingsActivity::class.java
                         else -> null
                     }

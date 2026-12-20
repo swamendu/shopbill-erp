@@ -187,7 +187,6 @@ class SetupActivity : BaseActivity() {
         val p = Catalog.PRESETS.firstOrNull { it.name == name } ?: return
         draft.businessType = p.name
         draft.useFinance = p.finance
-        draft.useKycPhoto = p.kyc
         selectedUnits.clear()
         selectedUnits.addAll(p.units)
         render()
@@ -202,7 +201,6 @@ class SetupActivity : BaseActivity() {
         c.setOnClickListener {
             draft.businessType = p.name
             draft.useFinance = p.finance
-            draft.useKycPhoto = p.kyc
             selectedUnits.clear()
             selectedUnits.addAll(p.units)
             render()
@@ -262,7 +260,6 @@ class SetupActivity : BaseActivity() {
         other.setOnClickListener {
             draft.businessType = "Other"
             draft.useFinance = false
-            draft.useKycPhoto = false
             selectedUnits.clear()
             render()
         }
