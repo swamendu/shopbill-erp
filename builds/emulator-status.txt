@@ -124,3 +124,20 @@ total 876
 -rw-r--r-- 1 runner runner  88024 Dec 20 10:16 08-item-packs.png
 -rw-r--r-- 1 runner runner    116 Dec 20 10:16 RENDERED.txt
 -rw-r--r-- 1 runner runner    123 Dec 20 10:16 schema-check.txt
+stage: P1S13
+date: Sun Dec 20 10:27:12 UTC 2026
+emulator step outcome: failure
+probe: 1 kvm marker(s)
+shots on disk:
+total 968
+-rw-r--r-- 1 runner runner 146886 Dec 20 10:25 01-setup.png
+-rw-r--r-- 1 runner runner 111585 Dec 20 10:25 02-home.png
+-rw-r--r-- 1 runner runner 111328 Dec 20 10:25 03-billing.png
+-rw-r--r-- 1 runner runner 118487 Dec 20 10:25 04-items.png
+-rw-r--r-- 1 runner runner 107992 Dec 20 10:25 05-settings.png
+-rw-r--r-- 1 runner runner  95451 Dec 20 10:25 06-billing-f2.png
+-rw-r--r-- 1 runner runner  91786 Dec 20 10:25 07-new-item.png
+-rw-r--r-- 1 runner runner  88001 Dec 20 10:25 08-item-packs.png
+-rw-r--r-- 1 runner runner  94203 Dec 20 10:25 09-billing-f5.png
+-rw-r--r-- 1 runner runner    130 Dec 20 10:25 RENDERED.txt
+-rw-r--r-- 1 runner runner    123 Dec 20 10:25 schema-check.txt
