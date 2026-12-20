@@ -1,8 +1,8 @@
-stage: P1S8
-date: Sun Dec 20 09:02:06 UTC 2026
+stage: P1S9
+date: Sun Dec 20 09:17:27 UTC 2026
 kernel: Linux runnervmee2he 7.0.0-1024-azure #25-Ubuntu SMP PREEMPT Wed Dec  2 14:21:04 UTC 2026 x86_64 GNU/Linux
 cpus: 2
-memory: 7930 MB
-vmx: 4
+memory: 7931 MB
+vmx: 0
 kvm: yes
-crw-rw-rw- 1 root kvm 10, 232 Dec 20 09:02 /dev/kvm
+crw-rw-rw- 1 root kvm 10, 232 Dec 20 09:17 /dev/kvm

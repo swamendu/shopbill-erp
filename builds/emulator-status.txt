@@ -63,3 +63,17 @@ total 692
 -rw-r--r-- 1 runner runner 107992 Dec 20 09:02 05-settings.png
 -rw-r--r-- 1 runner runner  95451 Dec 20 09:02 06-billing-f2.png
 -rw-r--r-- 1 runner runner     90 Dec 20 09:02 RENDERED.txt
+stage: P1S9
+date: Sun Dec 20 09:19:05 UTC 2026
+emulator step outcome: failure
+probe: 1 kvm marker(s)
+shots on disk:
+total 784
+-rw-r--r-- 1 runner runner 146886 Dec 20 09:17 01-setup.png
+-rw-r--r-- 1 runner runner 111585 Dec 20 09:17 02-home.png
+-rw-r--r-- 1 runner runner 111328 Dec 20 09:17 03-billing.png
+-rw-r--r-- 1 runner runner 118487 Dec 20 09:17 04-items.png
+-rw-r--r-- 1 runner runner 107992 Dec 20 09:17 05-settings.png
+-rw-r--r-- 1 runner runner  95451 Dec 20 09:17 06-billing-f2.png
+-rw-r--r-- 1 runner runner  91786 Dec 20 09:17 07-new-item.png
+-rw-r--r-- 1 runner runner    102 Dec 20 09:17 RENDERED.txt
