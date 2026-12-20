@@ -91,6 +91,15 @@ abstract class BaseActivity : AppCompatActivity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }
         bar.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        // the family marker, on every screen: a cashier always knows which counter mode this is
+        try {
+            val fam = com.shopbill.erp.ui.design.Tokens.familyFor(profile.businessType)
+            val chip = com.shopbill.erp.ui.design.Components.familyCodeChip(this, fam)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.rightMargin = dp(6f)
+            bar.addView(chip, lp)
+        } catch (e: Exception) { }
         topBarAction()?.let { (label, action) ->
             val a = TextView(this).apply {
                 text = label

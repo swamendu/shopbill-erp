@@ -49,6 +49,23 @@ object Tokens {
     fun family(code: String): Family =
         FAMILIES.firstOrNull { it.code.equals(code, true) } ?: F3
 
+    /**
+     * Which family a trade belongs to. The trade name is a label the shopkeeper
+     * recognises; the family is what decides the screens.
+     */
+    fun familyFor(businessType: String): Family {
+        val t = businessType.lowercase()
+        return when {
+            t.contains("grocery") || t.contains("kirana") || t.contains("vegetable") ||
+                t.contains("fruit") -> F1
+            t.contains("chaat") || t.contains("bakery") || t.contains("sweet") ||
+                t.contains("tea") || t.contains("juice") -> F2
+            t.contains("apparel") || t.contains("footwear") -> F4
+            t.contains("wholesale") || t.contains("godown") || t.contains("distribution") -> F5
+            else -> F3
+        }
+    }
+
     // ---------------------------------------------------------------- spacing
     // A 4 dp grid. Screen padding 16, gaps 8, card padding 12, row height 56.
     const val S1 = 4

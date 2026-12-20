@@ -71,6 +71,15 @@ object Components {
             if (onClick != null) setOnClickListener { onClick() }
         }
 
+    /** The compact form for the app bar: the family code only, so the title keeps its room. */
+    fun familyCodeChip(ctx: Context, family: Tokens.Family, onClick: (() -> Unit)? = null): TextView =
+        text(ctx, family.code, Tokens.T_META, 0xFFFFFFFF.toInt(), bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(ctx, Tokens.S2.toFloat()), dp(ctx, 2f), dp(ctx, Tokens.S2.toFloat()), dp(ctx, 2f))
+            background = rounded(family.accent, Tokens.R_PILL, ctx)
+            if (onClick != null) setOnClickListener { onClick() }
+        }
+
     /**
      * The only place sync state appears. Amber while anything is waiting,
      * grey when the queue is empty. It never blocks billing.

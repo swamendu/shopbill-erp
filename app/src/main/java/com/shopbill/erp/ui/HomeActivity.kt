@@ -33,6 +33,14 @@ class HomeActivity : BaseActivity() {
             root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 16f))
 
+            // one primary action, full width: the fastest path to a bill
+            val newBill = com.shopbill.erp.ui.design.Components.primaryButton(this, "New bill") {
+                startActivity(Intent(this, BillingActivity::class.java))
+            }
+            root.addView(newBill, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 16f))
+
             root.addView(Ui.tv(this, "Quick actions", 14f, Ui.INK, true))
             root.addView(Ui.gap(this, 8f))
 
