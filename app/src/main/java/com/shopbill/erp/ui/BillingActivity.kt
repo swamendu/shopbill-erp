@@ -229,7 +229,7 @@ class BillingActivity : BaseActivity() {
                                     this, entry.name,
                                     "\u20B9" + Money.fmt(entry.rate) + " / " + entry.unit,
                                     com.shopbill.erp.ui.design.Tokens.MUTED
-                                ) { looseTap(entry) }
+                                ) { packTap(entry) }
                                 row.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                             } else {
                                 row.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
@@ -488,6 +488,53 @@ class BillingActivity : BaseActivity() {
      * A loose commodity is sold by weight, so a tap asks how much instead of
      * adding one. Counted goods go straight in, exactly as before.
      */
+    /**
+     * P1S15: a pack is the quantity slab. "Sell as Doz @ 720" is the wholesale
+     * price, expressed with data the shop already keeps, and the cashier sees the
+     * rate before it goes on the bill.
+     *
+     * A pack rate below landed cost does not slip through: it falls back to the
+     * normal line and says so, because the manager override lives on the line
+     * editor, not here.
+     */
+    private fun packTap(item: Item) {
+        val packs = try { db.packs(item.id) } catch (e: Exception) { emptyList<com.shopbill.erp.data.Pack>() }
+        if (packs.isEmpty()) { looseTap(item); return }
+        val labels = ArrayList<String>()
+        labels.add("1 " + item.unit + "  \u00b7  \u20B9" + Money.fmt(item.rate))
+        for (pk in packs) {
+            labels.add(pk.name + "  \u00b7  " + Money.qty(pk.factor) + " " + item.unit +
+                (if (pk.rate > 0) "  \u00b7  \u20B9" + Money.fmt(pk.rate) else ""))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(item.name)
+            .setItems(labels.toTypedArray<CharSequence>()) { _, which ->
+                if (which == 0) {
+                    looseTap(item)
+                } else {
+                    val pk = packs[which - 1]
+                    val rate = if (pk.rate > 0) pk.rate else item.rate * pk.factor
+                    val costFloor = item.landing * pk.factor
+                    if (costFloor > 0 && rate < costFloor) {
+                        Ui.toast(this, "That pack rate is below cost \u2014 add it and a manager must authorise it")
+                        addToCartWithQty(item, pk.factor)
+                    } else {
+                        addLineWithRate(item, pk.factor, rate)
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** A line at a stated rate: the pack price path, kept separate from addToCart. */
+    private fun addLineWithRate(item: Item, qty: Double, rate: Double) {
+        if (!allowed(item)) { refuse(item); return }
+        if (qty <= 0.0 || rate <= 0.0) return
+        cart.add(CartLine(item = item, qty = qty, rate = rate))
+        renderCart()
+    }
+
     private fun looseTap(item: Item) {
         val unit = item.unit.lowercase()
         val weighed = unit == "kg" || unit == "g" || unit == "litre" || unit == "ml"
