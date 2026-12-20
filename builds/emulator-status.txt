@@ -20,3 +20,9 @@ emulator step outcome: failure
 probe: 1 kvm marker(s)
 shots on disk:
   (none)
+stage: P1S5
+date: Sun Dec 20 08:05:58 UTC 2026
+emulator step outcome: failure
+probe: 1 kvm marker(s)
+shots on disk:
+  (none)
