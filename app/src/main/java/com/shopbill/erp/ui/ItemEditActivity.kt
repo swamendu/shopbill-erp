@@ -7,6 +7,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import com.google.zxing.integration.android.IntentIntegrator
 import com.shopbill.erp.data.Item
+import com.shopbill.erp.data.Pack
 import com.shopbill.erp.util.Catalog
 import com.shopbill.erp.util.Money
 
@@ -125,6 +126,52 @@ class ItemEditActivity : BaseActivity() {
             }
             root.addView(cbFav)
             root.addView(Ui.gap(this, 14f))
+
+            // P1S11: packs live in their own table, so an item can be bought in bags and
+            // sold in kilos without pretending the two are the same row
+            if (item.id > 0) {
+                root.addView(Ui.label(this, "Packs \u2014 buy or sell in bigger units"))
+                val packsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                root.addView(packsBox)
+                fun renderPacks() {
+                    packsBox.removeAllViews()
+                    val list = db.packs(item.id)
+                    if (list.isEmpty()) {
+                        packsBox.addView(Ui.tv(this, "No packs yet. For example: 1 bag = 50 kg, 1 dozen = 12 pcs.", 11f, Ui.MUTED))
+                    }
+                    for (pk in list) {
+                        packsBox.addView(Ui.tv(this,
+                            pk.name + "  =  " + Money.qty(pk.factor) + " " + pk.unit +
+                                (if (pk.rate > 0) "  \u00b7  \u20B9" + Money.fmt(pk.rate) else ""),
+                            12f, Ui.INK))
+                    }
+                }
+                val addPackBtn = Ui.btn(this, "Add a pack", false)
+                addPackBtn.setOnClickListener {
+                    val box = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(18f), dp(6f), dp(18f), 0)
+                    }
+                    val pName = Ui.field(this, box, "Pack name (Bag 50 kg, Dozen)", "")
+                    val pFactor = Ui.field(this, box, "How many " + item.unit + " in one pack", "1", decimal = true)
+                    val pRate = Ui.field(this, box, "Rate for the whole pack (optional)", "", decimal = true)
+                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Add a pack").setView(box)
+                        .setPositiveButton("Add") { _, _ ->
+                            val n = pName.text.toString().trim()
+                            val f = Ui.num(pFactor.text.toString())
+                            if (n.isEmpty() || f <= 0.0) {
+                                Ui.toast(this, "A pack needs a name and a size")
+                                return@setPositiveButton
+                            }
+                            db.addPack(Pack(itemId = item.id, name = n, unit = item.unit,
+                                factor = f, rate = Ui.num(pRate.text.toString())))
+                            renderPacks()
+                        }.setNegativeButton("Cancel", null).show()
+                }
+                root.addView(addPackBtn)
+                root.addView(Ui.gap(this, 10f))
+                renderPacks()
+            }
 
             val save = Ui.btn(this, "Save item", true)
             save.setOnClickListener {

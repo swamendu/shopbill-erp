@@ -72,6 +72,19 @@ class ScreenshotTest {
         }
     }
 
+    private fun launchWithId(name: String, cls: Class<out Activity>, id: Long) {
+        try {
+            val i = android.content.Intent(ApplicationProvider.getApplicationContext<Context>(), cls)
+            i.putExtra("id", id)
+            val activity = Robolectric.buildActivity(cls, i).setup().get()
+            idle()
+            shoot(name, activity)
+        } catch (e: Throwable) {
+            failed.append(name).append(": launch failed: ")
+                .append(e.message ?: e.toString()).append('\n')
+        }
+    }
+
     private fun idle() {
         repeat(3) { if (Looper.myLooper() == null) Looper.prepare() ; Looper.getMainLooper().let { } }
         android.os.SystemClock.sleep(50)
@@ -105,8 +118,17 @@ class ScreenshotTest {
         }
         launch("06-billing-f2", BillingActivity::class.java)
 
-        // the item form, where the GST slab picker lives: the place this stage changed
+        // the item form, where the GST slab picker lives
         launch("07-new-item", ItemEditActivity::class.java)
+
+        // an existing item, which is the only way to see the packs section added in P1S11
+        try {
+            val firstId = Db.get(ctx).items("", 0, false, 5).firstOrNull()?.id ?: 0L
+            if (firstId > 0L) launchWithId("08-item-packs", ItemEditActivity::class.java, firstId)
+            else failed.append("08-item-packs: no seeded item to open\n")
+        } catch (e: Throwable) {
+            failed.append("08-item-packs: ").append(e.message ?: e.toString()).append('\n')
+        }
 
         File(outDir, "RENDERED.txt").writeText(
             "rendered: " + (rendered.toString().ifBlank { "(none)" }) + "\n" +
