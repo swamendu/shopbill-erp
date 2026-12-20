@@ -153,20 +153,22 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         }
         if (seeded == 0) {
             // the slabs in force from 22 September 2025, and the apparel rule with its threshold
-            val rows = listOf(
-                arrayOf("", 0, 0, 0, "2025-09-22", "Nil"),
-                arrayOf("7113", 300, 0, 0, "2025-09-22", "Gold, silver and jewellery"),
-                arrayOf("", 500, 0, 0, "2025-09-22", "Merit rate"),
-                arrayOf("", 1800, 0, 0, "2025-09-22", "Standard rate"),
-                arrayOf("", 4000, 0, 0, "2025-09-22", "De-merit rate"),
-                arrayOf("61,62,64", 500, 250000, 1800, "2025-09-22", "Apparel and footwear above 2500 a piece")
-            )
-            for (r in rows) {
+            fun seedRate(hsn: String, bps: Int, threshold: Int, above: Int, note: String) {
                 val cv = android.content.ContentValues()
-                cv.put("hsn", r[0]); cv.put("gstBps", r[1]); cv.put("thresholdPaise", r[2])
-                cv.put("aboveBps", r[3]); cv.put("effectiveFrom", r[4]); cv.put("note", r[5])
+                cv.put("hsn", hsn)
+                cv.put("gstBps", bps)
+                cv.put("thresholdPaise", threshold)
+                cv.put("aboveBps", above)
+                cv.put("effectiveFrom", "2025-09-22")
+                cv.put("note", note)
                 db.insert("tax_rates", null, cv)
             }
+            seedRate("", 0, 0, 0, "Nil")
+            seedRate("7113", 300, 0, 0, "Gold, silver and jewellery")
+            seedRate("", 500, 0, 0, "Merit rate")
+            seedRate("", 1800, 0, 0, "Standard rate")
+            seedRate("", 4000, 0, 0, "De-merit rate")
+            seedRate("61,62,64", 500, 250000, 1800, "Apparel and footwear above 2500 a piece")
         }
     }
 
@@ -1931,7 +1933,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun rateFor(hsn: String, valuePaise: Long): Int {
         val key = hsn.trim()
         readableDatabase.rawQuery(
-            "SELECT gstBps, thresholdPaise, aboveBps FROM tax_rates WHERE hsn=? ORDER BY effectiveFrom DESC LIMIT 1",
+            "SELECT gstBps, thresholdPaise, aboveBps FROM tax_rates WHERE hsn=? AND hsn<>'' ORDER BY effectiveFrom DESC LIMIT 1",
             arrayOf(key)).use { c ->
             if (c.moveToFirst()) {
                 val base = c.getInt(0)

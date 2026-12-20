@@ -35,66 +35,7 @@ Daemon will be stopped at the end of the build
 > Task :app:processRealReleaseManifestForPackage
 > Task :app:processRealReleaseResources
 > Task :app:compileRealReleaseKotlin
-e: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/data/Db.kt:166:20 None of the following functions can be called with the arguments supplied: 
-public open fun put(p0: String!, p1: Boolean!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Byte!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: ByteArray!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Double!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Float!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Int!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Long!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Short!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: String!): Unit defined in android.content.ContentValues
-e: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/data/Db.kt:166:41 None of the following functions can be called with the arguments supplied: 
-public open fun put(p0: String!, p1: Boolean!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Byte!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: ByteArray!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Double!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Float!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Int!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Long!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Short!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: String!): Unit defined in android.content.ContentValues
-e: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/data/Db.kt:166:65 None of the following functions can be called with the arguments supplied: 
-public open fun put(p0: String!, p1: Boolean!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Byte!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: ByteArray!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Double!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Float!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Int!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Long!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Short!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: String!): Unit defined in android.content.ContentValues
-e: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/data/Db.kt:167:20 None of the following functions can be called with the arguments supplied: 
-public open fun put(p0: String!, p1: Boolean!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Byte!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: ByteArray!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Double!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Float!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Int!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Long!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Short!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: String!): Unit defined in android.content.ContentValues
-e: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/data/Db.kt:167:46 None of the following functions can be called with the arguments supplied: 
-public open fun put(p0: String!, p1: Boolean!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Byte!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: ByteArray!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Double!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Float!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Int!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Long!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Short!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: String!): Unit defined in android.content.ContentValues
-e: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/data/Db.kt:167:77 None of the following functions can be called with the arguments supplied: 
-public open fun put(p0: String!, p1: Boolean!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Byte!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: ByteArray!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Double!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Float!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Int!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Long!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: Short!): Unit defined in android.content.ContentValues
-public open fun put(p0: String!, p1: String!): Unit defined in android.content.ContentValues
+e: file:///home/runner/work/shopbill-erp/shopbill-erp/app/src/main/java/com/shopbill/erp/ui/PurchaseActivity.kt:105:36 Unresolved reference: scanLauncher
 
 > Task :app:compileRealReleaseKotlin FAILED
 
@@ -370,5 +311,5 @@ Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Compilat
 	... 2 more
 
 
-BUILD FAILED in 1m 36s
+BUILD FAILED in 1m 47s
 19 actionable tasks: 19 executed
