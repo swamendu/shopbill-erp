@@ -1232,18 +1232,28 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         audit("Ledger opened", "$n document(s) posted from the bills already on file")
     }
 
-    /** Trial balance: code, name, kind, debit, credit, balance. Totals must cancel. */
+    /**
+     * Trial balance: code, name, kind, debit, credit, balance. Totals must cancel.
+     *
+     * The balance is shown in the account's own direction — a sale is money coming in,
+     * so Sales reads as a positive figure rather than minus what it earned. Assets and
+     * expenses are debit-natural; liabilities, income and equity are credit-natural.
+     */
     fun ledgerTrial(): List<Array<String>> {
         val out = ArrayList<Array<String>>()
         readableDatabase.rawQuery(
             """SELECT a.code, a.name, a.kind,
                       IFNULL(SUM(p.debit),0), IFNULL(SUM(p.credit),0)
                FROM ledger_accounts a LEFT JOIN ledger_postings p ON p.accountCode = a.code
-               GROUP BY a.code ORDER BY a.kind, a.code""", null).use { c ->
+               GROUP BY a.code
+               ORDER BY CASE a.kind WHEN 'ASSET' THEN 1 WHEN 'LIABILITY' THEN 2
+                                    WHEN 'INCOME' THEN 3 ELSE 4 END, a.code""", null).use { c ->
             while (c.moveToNext()) {
                 val d = c.getLong(3); val cr = c.getLong(4)
-                out.add(arrayOf(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "",
-                    Money.fmt(d), Money.fmt(cr), Money.fmt(d - cr)))
+                val kind = c.getString(2) ?: ""
+                val natural = if (kind == "LIABILITY" || kind == "INCOME" || kind == "EQUITY") cr - d else d - cr
+                out.add(arrayOf(c.getString(0) ?: "", c.getString(1) ?: "", kind,
+                    Money.fmt(d), Money.fmt(cr), Money.fmt(natural)))
             }
         }
         return out
