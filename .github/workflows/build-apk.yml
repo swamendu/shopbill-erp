@@ -35,6 +35,15 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Name this build's APK
+        id: apk
+        run: |
+          STAGE=$(grep '^appStage=' gradle.properties | cut -d= -f2 | tr -d ' ')
+          VER=$(grep -m1 'versionName' app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
+          CODE=$(grep -m1 'versionCode' app/build.gradle | tr -dc '0-9')
+          echo "apk=ShopBill-ERP-v${VER}-code${CODE}-real-release.apk" >> $GITHUB_OUTPUT
+          echo "APK will be ShopBill-ERP-v${VER}-code${CODE}-real-release.apk for stage $STAGE"
+
       - name: Build the main app
         env:
           KEYSTORE_PROPS: ${{ github.workspace }}/keystore.properties
@@ -85,7 +94,7 @@ jobs:
         if: success()
         run: |
           mkdir -p builds
-          cp app/build/outputs/apk/real/release/*.apk builds/ShopBill-${{ env.STAGE }}-real-release.apk
+          cp app/build/outputs/apk/real/release/*.apk "builds/${{ steps.apk.outputs.apk }}"
           git config user.name "build-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -f builds/
@@ -140,7 +149,7 @@ jobs:
             echo "=== stage ${{ env.STAGE }} capture into $SHOT ===" >> builds/emulator.log
             adb devices >> builds/emulator.log 2>&1 || true
             ls -l app/build/outputs/apk/real/release/ >> builds/emulator.log 2>&1 || true
-            adb install -r app/build/outputs/apk/real/release/ShopBill-${{ env.STAGE }}-real-release.apk >> builds/emulator.log 2>&1 || true
+            adb install -r "app/build/outputs/apk/real/release/$(ls app/build/outputs/apk/real/release/)" >> builds/emulator.log 2>&1 || true
             if ! adb shell pm path com.shopbill.erp >> builds/emulator.log 2>&1; then
               echo "install failed, no screenshots this run" > $SHOT/INSTALL-FAILED.txt
               exit 0
