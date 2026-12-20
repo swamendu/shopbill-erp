@@ -44,7 +44,7 @@ class TaxRatesActivity : BaseActivity() {
                 if (threshold > 0) {
                     card.addView(Ui.tv(this,
                         "Above \u20B9" + (threshold / 100) + " a piece the rate becomes " + (above / 100) + "%",
-                        11f, Ui.WARN))
+                        11f, com.shopbill.erp.ui.design.Tokens.WARN))
                 }
                 card.addView(Ui.tv(this, "From " + r[4], 11f, Ui.MUTED))
                 root.addView(card)
