@@ -38,4 +38,7 @@ supplier dues (P2S4):
   the payment took 50.00 off the supplier account in the ledger
   the statement adds up to the same figure
 
-ageing: FAILED — and the total is the two together expected:<1[]100.00> but was:<1[,]100.00>
+ageing (P2S5):
+  1,000 from 100 days ago and 500 from 10 days ago, 400 paid
+  the payment cleared the oldest first: 600 left over 90 days, 500 in 0-30, total 1,100.00
+  a distributor's fresh dues: 68.00 in 0-30
