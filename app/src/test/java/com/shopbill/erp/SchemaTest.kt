@@ -95,6 +95,7 @@ class SchemaTest {
         out.appendText(section("reconciliation") { reconciles() })
         out.appendText(section("supplier dues") { supplierDues() })
         out.appendText(section("ageing") { ageingBuckets() })
+        out.appendText(section("batches and FEFO") { fefoTakesTheOldest() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -539,6 +540,47 @@ class SchemaTest {
             "  1,000 from 100 days ago and 500 from 10 days ago, 400 paid\n" +
             "  the payment cleared the oldest first: 600 left over 90 days, 500 in 0-30, total 1,100.00\n" +
             "  a distributor's fresh dues: 68.00 in 0-30\n"
+    }
+
+    /**
+     * P3S1: a sale must leave the earliest expiry first, and the expiry list must be what
+     * the shelf will try to move next.
+     */
+    private fun fefoTakesTheOldest(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val id = db.saveItem(Item(name = "Test Medicine", unit = "strip", rate = 5000,
+            cost = 3000, taxRate = 12.0, stock = 30.0, lowStock = 0.0, active = true))
+        val later = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(System.currentTimeMillis() + 200L * 24 * 3600 * 1000))
+        val sooner = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(System.currentTimeMillis() + 20L * 24 * 3600 * 1000))
+        // entered out of order on purpose: the later date is added first
+        db.addBatchFromPurchase(id, "LATER", later, 10.0, 3000)
+        db.addBatchFromPurchase(id, "SOONER", sooner, 10.0, 3000)
+
+        val early = db.expiringSoon(30)
+        assertTrue("the sooner batch should be in the 30-day list", early.any { it[0] == "SOONER" })
+        assertTrue("the later batch must not be", early.none { it[0] == "LATER" })
+
+        // sell 15: the sooner batch goes first, then the later one
+        db.saveInvoice(
+            Invoice(number = "T/FEFO", ts = System.currentTimeMillis(), paymentMode = "Cash",
+                subtotal = 75000, taxable = 66964, cgst = 4018, sgst = 4018, grandTotal = 75000,
+                payments = listOf(Payment("Cash", 75000, "")), status = "PAID", createdBy = "Test"),
+            listOf(InvoiceLine(descr = "Test Medicine", qty = 15.0, unit = "strip", rate = 5000,
+                amount = 75000, taxRate = 12.0, taxAmount = 8036, itemId = id))
+        )
+        val left = HashMap<String, Double>()
+        db.batches(id).forEach { left[it.batchNo] = it.qty }
+        assertEquals("the sooner batch is used up first", 0.0, left["SOONER"] ?: -1.0, 0.0001)
+        assertEquals("and the later one takes the rest", 5.0, left["LATER"] ?: -1.0, 0.0001)
+        assertTrue("nothing expiring in 30 days any more", db.expiringSoon(30).none { it[0] == "SOONER" })
+
+        return "\nbatches and FEFO (P3S1):\n" +
+            "  two batches, expiring in 20 and 200 days, entered out of order\n" +
+            "  a sale of 15 took the 20-day batch first and left 5 in the 200-day one\n" +
+            "  the expiry list held the sooner batch and never the later one\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

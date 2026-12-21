@@ -990,6 +990,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     put("serial", l.serial); put("overriddenBy", l.overriddenBy)
                 }
                 db.insert("invoice_items", null, lc)
+                consumeBatches(db, l.itemId, l.qty)
                 if (l.itemId > 0) {
                     var made = false
                     readableDatabase.rawQuery("SELECT IFNULL(itemType,'RESALE') FROM items WHERE id=?",
@@ -1768,6 +1769,66 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return out
     }
 
+
+
+    // ---------------- batches and FEFO (P3S1) ----------------
+
+    /**
+     * Takes a quantity out of an item's batches, earliest expiry first.
+     *
+     * Only runs for an item that actually has batches: an item nobody gave an expiry to
+     * is sold from stock as before, untouched. When the batches cannot cover the sale the
+     * shortfall is left alone rather than invented — the shelf figure is already the
+     * authority on whether the shop had the goods.
+     */
+    private fun consumeBatches(db: SQLiteDatabase, itemId: Long, qty: Double) {
+        if (itemId <= 0L || qty <= 0.0) return
+        val rows = ArrayList<Pair<Long, Double>>()   // batch id, remaining qty
+        db.rawQuery("SELECT id, qty FROM item_batches WHERE itemId=? AND qty > 0 " +
+            "ORDER BY CASE WHEN IFNULL(expiry,'')='' THEN 1 ELSE 0 END, expiry, id",
+            arrayOf(itemId.toString())).use { c ->
+            while (c.moveToNext()) rows.add(c.getLong(0) to c.getDouble(1))
+        }
+        if (rows.isEmpty()) return
+        var left = qty
+        for ((id, have) in rows) {
+            if (left <= 0.0) break
+            val used = Math.min(left, have)
+            db.execSQL("UPDATE item_batches SET qty = qty - ? WHERE id=?", arrayOf<Any>(used, id))
+            left -= used
+        }
+    }
+
+    /** Batches that are close to their date, soonest first: batch, item, expiry, qty, value. */
+    fun expiringSoon(days: Int = 30): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        val until = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, days) }
+        val untilText = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(until.time)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        readableDatabase.rawQuery(
+            """SELECT b.batchNo, it.name, it.unit, b.expiry, b.qty, b.cost
+               FROM item_batches b JOIN items it ON it.id = b.itemId
+               WHERE b.qty > 0 AND IFNULL(b.expiry,'') <> '' AND b.expiry <= ?
+               ORDER BY b.expiry, it.name""", arrayOf(untilText)).use { c ->
+            while (c.moveToNext()) {
+                val expiry = c.getString(3) ?: ""
+                val qty = c.getDouble(4)
+                val cost = c.getLong(5)
+                out.add(arrayOf(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "",
+                    expiry, Money.qty(qty), Money.fmt(Money.mul(cost, qty)),
+                    if (expiry < today) "EXPIRED" else "soon"))
+            }
+        }
+        return out
+    }
+
+    /** Records one batch against an item, from a purchase line that carried a date. */
+    fun addBatchFromPurchase(itemId: Long, batchNo: String, expiry: String, qty: Double, cost: Long): Long {
+        if (itemId <= 0L || qty <= 0.0) return 0L
+        return addBatch(Batch(outletId = com.shopbill.erp.ui.Session.outletId, itemId = itemId,
+            batchNo = batchNo.ifBlank { "B" + System.currentTimeMillis().toString().takeLast(6) },
+            expiry = expiry, qty = qty, cost = cost))
+    }
 
     // ---------------- ageing (P2S5) ----------------
 

@@ -11,7 +11,8 @@ import com.shopbill.erp.util.Money
  */
 class PurchaseActivity : BaseActivity() {
 
-    private data class Line(val item: Item, val qty: Double, val cost: Long, val serials: List<String> = emptyList()) {
+    private data class Line(val item: Item, val qty: Double, val cost: Long, val serials: List<String> = emptyList(),
+                            val expiry: String = "", val batchNo: String = "") {
         val amount: Long get() = Money.mul(cost, qty)
     }
 
@@ -111,6 +112,9 @@ class PurchaseActivity : BaseActivity() {
         box.addView(Ui.tv(this, "Book stock now: " + Money.qty(item.stock) + " " + item.unit, 11f, Ui.MUTED))
         val qty = Ui.field(this, box, "Units on the bill (" + item.unit + ")", "1", decimal = true)
         val cost = Ui.field(this, box, "Cost per " + item.unit, if (item.cost > 0L) Money.rupees(item.cost).toString() else "", decimal = true)
+        val expiry = Ui.field(this, box, "Expiry date, if the pack has one (yyyy-MM-dd)", "")
+        val batchNo = Ui.field(this, box, "Batch number (optional)", "")
+        box.addView(Ui.tv(this, "Filling the date creates a batch: sales then leave the earliest expiry first.", 11f, Ui.MUTED))
         val amount = Ui.tv(this, "", 13f, Ui.BRAND, true)
         box.addView(amount)
         val recompute = {
@@ -133,7 +137,11 @@ class PurchaseActivity : BaseActivity() {
                 val q = Ui.num(qty.text.toString()); val c = Money.p(cost.text.toString())
                 if (q <= 0.0) { Ui.toast(this, "Units must be more than zero"); return@setPositiveButton }
                 if (c <= 0L) { Ui.toast(this, "Enter what one unit cost"); return@setPositiveButton }
-                lines.add(Line(item, q, c))
+                val exp = expiry.text.toString().trim()
+                if (exp.isNotBlank() && !Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(exp)) {
+                    Ui.toast(this, "Expiry must look like 2026-08-31"); return@setPositiveButton
+                }
+                lines.add(Line(item, q, c, emptyList(), exp, batchNo.text.toString().trim()))
                 fillSupplierFor(item)
                 renderLines()
             }.setNegativeButton("Cancel", null).show()
@@ -149,6 +157,8 @@ class PurchaseActivity : BaseActivity() {
             c.addView(Ui.tv(this, l.item.fullName(), 13f, Ui.INK, true))
             c.addView(Ui.tv(this, Money.qty(l.qty) + " " + l.item.unit + " \u00D7 \u20B9" + Money.fmt(l.cost) +
                 "  =  \u20B9" + Money.fmt(l.amount), 12f, Ui.MUTED))
+            if (l.expiry.isNotBlank()) c.addView(Ui.tv(this, "Expires " + l.expiry +
+                (if (l.batchNo.isNotBlank()) "  \u00b7  batch " + l.batchNo else ""), 11f, Ui.BRAND))
             val del = Ui.btn(this, "Remove this line", false)
             del.setOnClickListener { lines.removeAt(idx); renderLines() }
             c.addView(del)
@@ -198,6 +208,12 @@ class PurchaseActivity : BaseActivity() {
         db.saveSupplier(com.shopbill.erp.data.Supplier(name = supplier, gstin = gstin))
         db.savePurchase(supplier, billNo, lines.map { it.item to (it.qty to it.cost) }, gstin,
             System.currentTimeMillis(), billTotal)
+        // a line with a date becomes a batch, so the sale that follows can leave the
+        // earliest expiry first
+        for (l in lines) {
+            if (l.expiry.isBlank()) continue
+            db.addBatchFromPurchase(l.item.id, l.batchNo, l.expiry, l.qty, l.cost)
+        }
         Ui.toast(this, "Purchase saved \u2014 stock updated")
         finish()
     }

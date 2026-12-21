@@ -143,6 +143,7 @@ class HomeActivity : BaseActivity() {
                     Triple("Day book", "Every entry, by day") { DayBookActivity::class.java },
                     Triple("Reconcile", "Books vs bills") { ReconcileActivity::class.java },
                     Triple("Ageing", "How old the dues are") { AgeingActivity::class.java },
+                    Triple("Expiry", "What goes off first") { ExpiryActivity::class.java },
                     Triple("Cash book", "The drawer, line by line") { CashBookActivity::class.java },
                     Triple("Margin", "Discount & profit") { MarginActivity::class.java },
                     Triple("Khata", "Customer credit") { KhataActivity::class.java },
