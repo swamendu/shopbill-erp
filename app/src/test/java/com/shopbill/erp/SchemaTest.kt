@@ -948,10 +948,13 @@ class SchemaTest {
         // the paper width is a property of the rows the builder makes, not of the byte
         // stream around them: ESC E 1 in front of a row leaves an 'E' behind when the
         // control byte is stripped, which is a measuring artefact and not a long line
+        // the expected rows are derived from the same helpers the builder uses, because a
+        // hand-written one drifts: Money.qty(1.0) prints "1", not "1.0"
+        val itemLeft = "  " + Money.qty(1.0) + " " + "pcs" + " x " + Money.fmt(11800L)
         val rows = listOf(
-            com.shopbill.erp.print.EscPos.row("TOTAL", "118.00"),
-            com.shopbill.erp.print.EscPos.row("  1.0 pcs x 118.00", "118.00"),
-            com.shopbill.erp.print.EscPos.row("Taxable", "100.00"),
+            com.shopbill.erp.print.EscPos.row("TOTAL", Money.fmt(11800L)),
+            com.shopbill.erp.print.EscPos.row(itemLeft, Money.fmt(11800L)),
+            com.shopbill.erp.print.EscPos.row("Taxable", Money.fmt(10000L)),
             com.shopbill.erp.print.EscPos.row("Bill", "T/PR1"))
         for (r in rows) {
             assertEquals("a row is exactly the paper width: '" + r + "'", 32, r.length)
