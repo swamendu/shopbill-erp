@@ -104,7 +104,14 @@ class SchemaTest {
         out.appendText(section("routes") { routeKeepsOrder() })
         out.appendText(section("dashboard") { dashboardAgrees() })
         out.appendText(section("stated limits") { limitsAreHonest() })
-        if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
+        // the first line is a verdict, so it must be written after the sections have run:
+        // a file that says PASSED at the top and FAILED halfway down is worse than no file
+        if (failures.isNotEmpty()) {
+            val text = out.readText()
+            out.writeText(text.replaceFirst("schema check: PASSED",
+                "schema check: FAILED \u2014 " + failures.size + " section(s)"))
+            throw AssertionError(failures.joinToString(" | "))
+        }
     }
 
     /**
@@ -445,7 +452,7 @@ class SchemaTest {
         db.unlockMonth(pastMonth, "Test")
 
         val wb = db.reconcileWorkbook(month)
-        assertEquals("the workbook has two sheets", 2, wb.size)
+        assertEquals("the workbook carries the tax sheet and the two party sheets", 3, wb.size)
 
         return "\nreconciliation (P2S3):\n" +
             "  output tax: bills " + Money.fmt(r[0]) + ", ledger " + Money.fmt(r[1]) + " (agree)\n" +
