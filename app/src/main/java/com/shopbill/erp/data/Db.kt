@@ -68,6 +68,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             Triple("DISCOUNT", "Discount given", "EXPENSE"),
             Triple("CASH_VAR", "Cash over or short", "EXPENSE"),
             Triple("ROUNDOFF", "Round off", "INCOME"),
+            Triple("WASTAGE", "Wastage written off", "EXPENSE"),
             Triple("OPENING", "Opening balances", "EQUITY")
         )
 
@@ -222,6 +223,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("CREATE TABLE IF NOT EXISTS repacks(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "ts INTEGER, fromItemId INTEGER, fromName TEXT, fromQty REAL, toItemId INTEGER, " +
             "toName TEXT, toQty REAL, unitCost INTEGER, value INTEGER, wastage REAL, byUser TEXT, note TEXT)")
+        // P3S3: goods that left the shelf without a sale, with a reason on the record
+        db.execSQL("CREATE TABLE IF NOT EXISTS wastage(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "ts INTEGER, itemId INTEGER, itemName TEXT, batchId INTEGER, batchNo TEXT, " +
+            "qty REAL, value INTEGER, reason TEXT, byUser TEXT, note TEXT)")
         // P2S4: what was paid to a distributor, so "you owe" is a fact and not a guess
         db.execSQL("CREATE TABLE IF NOT EXISTS supplier_payments(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "ts INTEGER, supplierKey TEXT, supplierName TEXT, amount INTEGER, mode TEXT, note TEXT, byUser TEXT)")
@@ -1849,6 +1854,95 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return addBatch(Batch(outletId = com.shopbill.erp.ui.Session.outletId, itemId = itemId,
             batchNo = batchNo.ifBlank { "B" + System.currentTimeMillis().toString().takeLast(6) },
             expiry = expiry, qty = qty, cost = cost))
+    }
+
+
+    // ---------------- wastage and batch stock (P3S3) ----------------
+
+    /**
+     * Writes stock off, from a named batch, with the value going out of the books.
+     *
+     * A write-off is not a quiet stock edit: it takes the quantity off the batch and the
+     * item, posts Dr Wastage / Cr Stock for what those units cost, and leaves a document
+     * with a reason. Expired goods are a cost the shop has already paid; hiding them in a
+     * stock adjustment is how that cost goes missing.
+     */
+    fun writeOffWastage(itemId: Long, batchId: Long, qty: Double, reason: String,
+                        note: String = "", by: String = ""): String? {
+        if (itemId <= 0L) return "Pick the item"
+        if (qty <= 0.0) return "How much is being thrown away?"
+        val it = item(itemId) ?: return "That item is no longer in the list"
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            var batchNo = ""
+            var have = it.stock
+            if (batchId > 0L) {
+                db.rawQuery("SELECT IFNULL(batchNo,''), qty FROM item_batches WHERE id=?",
+                    arrayOf(batchId.toString())).use { c ->
+                    if (c.moveToNext()) { batchNo = c.getString(0) ?: ""; have = c.getDouble(1) }
+                }
+                if (have + 0.0001 < qty) {
+                    return "That batch holds only " + Money.qty(have) + " " + it.unit
+                }
+                db.execSQL("UPDATE item_batches SET qty = qty - ? WHERE id=?", arrayOf<Any>(qty, batchId))
+            }
+            val value = Money.mul(it.cost, qty)
+            db.execSQL("UPDATE items SET stock = stock - ? WHERE id=?", arrayOf<Any>(qty, itemId))
+            val now = System.currentTimeMillis()
+            val cv = ContentValues()
+            cv.put("ts", now); cv.put("itemId", itemId); cv.put("itemName", it.fullName())
+            cv.put("batchId", batchId); cv.put("batchNo", batchNo)
+            cv.put("qty", qty); cv.put("value", value); cv.put("reason", reason)
+            cv.put("byUser", by.ifBlank { com.shopbill.erp.ui.Session.user }); cv.put("note", note)
+            val id = db.insert("wastage", null, cv)
+            val ref = id.toString()
+            clearPostings(db, "WASTAGE", ref)
+            postRaw(db, now, "WASTAGE", value, 0L, "WASTAGE", ref,
+                "Wastage " + it.fullName() + " " + reason)
+            postRaw(db, now, "STOCK", 0L, value, "WASTAGE", ref, "Wastage " + it.fullName())
+            val sm = ContentValues()
+            sm.put("itemId", itemId); sm.put("ts", now); sm.put("qty", -qty)
+            sm.put("type", "WASTAGE"); sm.put("ref", reason)
+            sm.put("note", if (batchNo.isNotBlank()) "batch " + batchNo else "")
+            db.insert("stock_moves", null, sm)
+            db.setTransactionSuccessful()
+            audit("Wastage", it.fullName() + " " + Money.qty(qty) + " " + it.unit +
+                " \u2014 " + reason + ", \u20B9" + Money.fmt(value))
+            return null
+        } catch (e: Exception) {
+            return "Could not write it off: " + (e.message ?: "")
+        } finally { db.endTransaction() }
+    }
+
+    /** Recent write-offs: when, item, batch, qty, value, reason, by whom. */
+    fun wastage(limit: Int = 20): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT ts, IFNULL(itemName,''), IFNULL(batchNo,''), qty, value, IFNULL(reason,''), IFNULL(byUser,'') " +
+                "FROM wastage ORDER BY ts DESC LIMIT $limit", null).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(tsDateTime(c.getLong(0)), c.getString(1) ?: "", c.getString(2) ?: "",
+                    Money.qty(c.getDouble(3)), Money.fmt(c.getLong(4)), c.getString(5) ?: "", c.getString(6) ?: ""))
+            }
+        }
+        return out
+    }
+
+    /** Stock as the shelf actually holds it: item, batch, expiry, qty, value — batches first. */
+    fun stockByBatch(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT it.name, it.unit, IFNULL(b.batchNo,''), IFNULL(b.expiry,''), b.qty, b.cost
+               FROM item_batches b JOIN items it ON it.id = b.itemId
+               WHERE b.qty > 0 ORDER BY it.name, b.expiry""", null).use { c ->
+            while (c.moveToNext()) {
+                val qty = c.getDouble(4); val cost = c.getLong(5)
+                out.add(arrayOf(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "",
+                    c.getString(3) ?: "", Money.qty(qty), Money.fmt(Money.mul(cost, qty))))
+            }
+        }
+        return out
     }
 
     // ---------------- ageing (P2S5) ----------------

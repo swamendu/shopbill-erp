@@ -97,6 +97,7 @@ class SchemaTest {
         out.appendText(section("ageing") { ageingBuckets() })
         out.appendText(section("batches and FEFO") { fefoTakesTheOldest() })
         out.appendText(section("labels") { labelSheet() })
+        out.appendText(section("wastage") { wastageComesOutOfTheBooks() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -617,6 +618,47 @@ class SchemaTest {
             "  two batches make two labels, the sooner expiry first\n" +
             "  an item with no batches makes one label with no batch line\n" +
             "  every label carries rate, MRP and the barcode the till scans\n"
+    }
+
+    /**
+     * P3S3: a write-off takes the quantity off the batch and the value out of the books.
+     * If the value stayed in stock, a shop that threw away a crate would look richer than
+     * it is.
+     */
+    private fun wastageComesOutOfTheBooks(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val id = db.saveItem(Item(name = "Wastage Item", unit = "kg", rate = 5000,
+            cost = 3000, taxRate = 0.0, stock = 10.0, lowStock = 0.0, active = true))
+        val exp = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(System.currentTimeMillis() + 5L * 24 * 3600 * 1000))
+        db.addBatchFromPurchase(id, "W1", exp, 10.0, 3000)
+        val batchId = db.batches(id).first().id
+
+        val stockBefore = db.stockValue()
+        val totalsBefore = db.ledgerTotals()
+        val err = db.writeOffWastage(id, batchId, 3.0, "Expired", "test", "Test")
+        assertTrue("the write-off was refused: " + (err ?: ""), err == null)
+
+        assertEquals("the batch lost 3", 7.0, db.batches(id).first().qty, 0.0001)
+        assertEquals("the item lost 3", 7.0, db.item(id)!!.stock, 0.0001)
+        assertEquals("stock value fell by 3 x 30.00", stockBefore - 9000, db.stockValue())
+        val totalsAfter = db.ledgerTotals()
+        assertEquals("the write-off posted both sides", totalsBefore[0] + 9000, totalsAfter[0])
+        assertEquals("and the books still balance", totalsAfter[0], totalsAfter[1])
+        val wasteRow = db.ledgerTrial().firstOrNull { it[0] == "WASTAGE" }
+        assertTrue("wastage account exists", wasteRow != null)
+        assertEquals("wastage carries the value", 9000L, Money.p(wasteRow!![5]))
+
+        // more than the batch holds is refused, and nothing moves
+        val refused = db.writeOffWastage(id, batchId, 20.0, "Expired", "too much", "Test")
+        assertTrue("writing off more than the batch holds must be refused", refused != null)
+        assertEquals("and the batch is untouched", 7.0, db.batches(id).first().qty, 0.0001)
+
+        return "\nwastage (P3S3):\n" +
+            "  3 of 10 written off a batch at 30.00 a unit: batch 7, item 7\n" +
+            "  stock value fell 90.00 and wastage carries 90.00, books still balance\n" +
+            "  writing off 20 against a batch of 7 was refused: " + refused + "\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

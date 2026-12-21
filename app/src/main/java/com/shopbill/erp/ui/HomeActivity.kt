@@ -145,6 +145,7 @@ class HomeActivity : BaseActivity() {
                     Triple("Ageing", "How old the dues are") { AgeingActivity::class.java },
                     Triple("Expiry", "What goes off first") { ExpiryActivity::class.java },
                     Triple("Labels", "Shelf stickers") { LabelActivity::class.java },
+                    Triple("Wastage", "Write-off & batches") { WastageActivity::class.java },
                     Triple("Cash book", "The drawer, line by line") { CashBookActivity::class.java },
                     Triple("Margin", "Discount & profit") { MarginActivity::class.java },
                     Triple("Khata", "Customer credit") { KhataActivity::class.java },
