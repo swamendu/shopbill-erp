@@ -1,4 +1,4 @@
-schema check: FAILED — 1 section(s)
+schema check: PASSED
 item_packs: row 1, factor 50.0
 item_variants: row 1, L/Navy
 item_batches: row 1, B2411 exp 2027-08-31
@@ -96,4 +96,7 @@ self check (P6S4):
   Batches do not exceed the shelf: ok — 0 batches over
   Every bill entry has its bill: ok — 0 orphans
 
-escpos receipt: FAILED — and it is in the payload: '  1.0 pcs x 118.00        118.00'
+escpos receipt (P7S1):
+  409 bytes: reset, text, totals, feed, cut
+  the bill number, 118.00, CGST and SGST are all in the payload
+  no line exceeds 32 characters, and long text wraps instead of being cut
