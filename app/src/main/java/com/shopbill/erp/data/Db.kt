@@ -223,6 +223,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("CREATE TABLE IF NOT EXISTS repacks(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "ts INTEGER, fromItemId INTEGER, fromName TEXT, fromQty REAL, toItemId INTEGER, " +
             "toName TEXT, toQty REAL, unitCost INTEGER, value INTEGER, wastage REAL, byUser TEXT, note TEXT)")
+        // P5S2: a beat is a list of calls in the order they will be made
+        db.execSQL("CREATE TABLE IF NOT EXISTS routes(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "day TEXT, name TEXT, createdAt INTEGER, byUser TEXT)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS route_stops(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "routeId INTEGER, seq INTEGER, partyKey TEXT, partyName TEXT, address TEXT, done INTEGER)")
         // P5S1: the price a party gets, per item, once they buy enough of it
         db.execSQL("CREATE TABLE IF NOT EXISTS party_slabs(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "partyKey TEXT, itemId INTEGER, minQty REAL, rate INTEGER, updatedAt INTEGER)")
@@ -1868,6 +1873,71 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
 
 
+
+
+    // ---------------- routes and beats (P5S2) ----------------
+
+    /** The route for a day, made fresh each time: stops in the order they were added. */
+    fun saveRoute(day: String, name: String, stops: List<Triple<String, String, String>>, by: String = ""): Long {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("route_stops", "routeId IN (SELECT id FROM routes WHERE day=? AND name=?)", arrayOf(day, name))
+            db.delete("routes", "day=? AND name=?", arrayOf(day, name))
+            val cv = ContentValues()
+            cv.put("day", day); cv.put("name", name); cv.put("createdAt", System.currentTimeMillis())
+            cv.put("byUser", by.ifBlank { com.shopbill.erp.ui.Session.user })
+            val id = db.insert("routes", null, cv)
+            stops.forEachIndexed { i, st ->
+                val sc = ContentValues()
+                sc.put("routeId", id); sc.put("seq", i + 1); sc.put("partyKey", st.first)
+                sc.put("partyName", st.second); sc.put("address", st.third); sc.put("done", 0)
+                db.insert("route_stops", null, sc)
+            }
+            db.setTransactionSuccessful()
+            return id
+        } finally { db.endTransaction() }
+    }
+
+    /** Routes on file for a day: id, name, stops, done. */
+    fun routes(day: String): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT r.id, r.name, COUNT(s.id), IFNULL(SUM(CASE WHEN s.done=1 THEN 1 ELSE 0 END),0)
+               FROM routes r LEFT JOIN route_stops s ON s.routeId = r.id
+               WHERE r.day=? GROUP BY r.id ORDER BY r.id""", arrayOf(day)).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getLong(0).toString(), c.getString(1) ?: "", c.getInt(2).toString(),
+                    c.getInt(3).toString()))
+            }
+        }
+        return out
+    }
+
+    /** The calls on a route, in order: seq, party, name, address, done. */
+    fun routeStops(routeId: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT seq, partyKey, partyName, IFNULL(address,''), IFNULL(done,0) FROM route_stops " +
+                "WHERE routeId=? ORDER BY seq", arrayOf(routeId.toString())).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getInt(0).toString(), c.getString(1) ?: "", c.getString(2) ?: "",
+                    c.getString(3) ?: "", if (c.getInt(4) == 1) "done" else "open"))
+            }
+        }
+        return out
+    }
+
+    fun markStopDone(stopId: Long, done: Boolean) {
+        writableDatabase.execSQL("UPDATE route_stops SET done=? WHERE id=?",
+            arrayOf<Any>(if (done) 1 else 0, stopId))
+    }
+
+    /** What each stop on a route still owes, so the call has a reason. */
+    fun routeStopDue(partyKey: String): Long {
+        val row = customerBalances().firstOrNull { it[0] == partyKey } ?: return 0L
+        return Money.p(row[4])
+    }
 
     // ---------------- party price slabs (P5S1) ----------------
 

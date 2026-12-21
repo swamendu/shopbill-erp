@@ -101,6 +101,7 @@ class SchemaTest {
         out.appendText(section("batch workbook") { batchWorkbook() })
         out.appendText(section("recipes") { recipeMakesTheStock() })
         out.appendText(section("party slabs") { partyRates() })
+        out.appendText(section("routes") { routeKeepsOrder() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -799,6 +800,38 @@ class SchemaTest {
         return "\nparty slabs (P5S1):\n" +
             "  1 pc 100.00, from 10 pcs 90.00, from 50 pcs 82.00\n" +
             "  a tier dearer than the shop rate is ignored; above MRP is refused\n"
+    }
+
+    /** P5S2: a route keeps its order, counts what is done, and can be rebuilt without doubling. */
+    private fun routeKeepsOrder(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(System.currentTimeMillis()))
+        val stops = listOf(
+            Triple("9000000001", "First Shop", "Main road"),
+            Triple("9000000002", "Second Shop", "Market"),
+            Triple("9000000003", "Third Shop", "Station road")
+        )
+        val id = db.saveRoute(day, "Beat", stops, "Test")
+        assertTrue("the route did not save", id > 0)
+        val read = db.routeStops(id)
+        assertEquals("three calls", 3, read.size)
+        assertEquals("in the order they were given", "First Shop", read[0][2])
+        assertEquals("and the third stays third", "Third Shop", read[2][2])
+
+        val rows = db.routes(day)
+        assertEquals("one route on the day", 1, rows.size)
+        assertEquals("three stops counted", "3", rows[0][2])
+        assertEquals("none done yet", "0", rows[0][3])
+
+        // building the same route again replaces it rather than doubling it
+        db.saveRoute(day, "Beat", stops.take(2), "Test")
+        assertEquals("still one route", 1, db.routes(day).size)
+        assertEquals("with two calls now", 2, db.routeStops(db.routes(day)[0][0].toLong()).size)
+
+        return "\nroutes (P5S2):\n" +
+            "  three calls kept their order, rebuilt with two without doubling\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {
