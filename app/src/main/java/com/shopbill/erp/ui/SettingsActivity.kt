@@ -91,6 +91,20 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
+    /**
+     * P7S2: a section starts with a rule and a heading.
+     *
+     * Without the rule this was one long form: "Backup & data" sat forty lines below the
+     * letterhead with nothing between them but a gap, so the encryption and erase controls
+     * read as part of the invoice layout. They were always separate sections; now they look
+     * like it.
+     */
+    private fun section(root: LinearLayout, title: String) {
+        root.addView(Ui.rule(this))
+        root.addView(Ui.gap(this, 12f))
+        root.addView(Ui.tv(this, title, 15f, Ui.INK, true))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val p = profile
@@ -131,7 +145,7 @@ class SettingsActivity : BaseActivity() {
             }
 
             // ---- appearance
-            root.addView(Ui.tv(this, "Appearance", 15f, Ui.INK, true))
+            section(root, "Appearance")
             root.addView(Ui.gap(this, 4f))
             root.addView(Ui.tv(this, "Pick an accent colour and switch night mode on for a dark screen.", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 8f))
@@ -166,7 +180,7 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 18f))
 
             if (!Session.isOwner()) {
-                root.addView(Ui.tv(this, "Staff access", 15f, Ui.INK, true))
+                section(root, "Staff access")
                 root.addView(Ui.gap(this, 4f))
                 root.addView(Ui.tv(this, "You can bill, look at stock and take a backup. Shop settings, users, categories, restoring a backup and erasing data belong to the owner.", 12f, Ui.MUTED))
                 root.addView(Ui.gap(this, 10f))
@@ -191,7 +205,7 @@ class SettingsActivity : BaseActivity() {
 
             // ---- online sync
             // ---- advanced: server sync, hidden unless the owner asks for it
-            root.addView(Ui.tv(this, "Advanced", 15f, Ui.INK, true))
+            section(root, "Advanced")
             val adv = getSharedPreferences("advanced", MODE_PRIVATE)
             val showSync = adv.getBoolean("showSync", false) || p.syncUrl.isNotBlank()
             val cbSync = android.widget.CheckBox(this).apply {
@@ -236,7 +250,7 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 16f))
 
             // ---- shop profile
-            root.addView(Ui.tv(this, "Shop profile", 15f, Ui.INK, true))
+            section(root, "Shop profile")
             root.addView(Ui.gap(this, 6f))
             val fName = Ui.field(this, root, "Shop name", p.name)
             val fAddr1 = Ui.field(this, root, "Address line 1", p.addr1)
@@ -253,7 +267,7 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 14f))
 
             // ---- invoice settings
-            root.addView(Ui.tv(this, "Invoice settings", 15f, Ui.INK, true))
+            section(root, "Letterhead & invoice")
             root.addView(Ui.gap(this, 6f))
             val fPrefix = Ui.field(this, root, "Number prefix", p.invoicePrefix)
             val fTemplate = Ui.field(this, root, "Number format", p.invoiceTemplate)
@@ -321,7 +335,7 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 18f))
 
             // ---- phones
-            root.addView(Ui.tv(this, "Staff phones", 15f, Ui.INK, true))
+            section(root, "Staff phones")
             root.addView(Ui.gap(this, 6f))
             root.addView(Ui.tv(this, "This phone is set up as: " + (if (p.deviceRole == "STAFF") "Staff phone" else "Owner / manager phone"), 12f, Ui.MUTED))
             val syncBtn = Ui.btn(this, "Connect phones (share items, receive bills)", false)
@@ -330,7 +344,7 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 18f))
 
             // ---- categories
-            root.addView(Ui.tv(this, "Categories", 15f, Ui.INK, true))
+            section(root, "Categories")
             root.addView(Ui.gap(this, 4f))
             root.addView(Ui.tv(this, "Groups for your items. Add, rename or remove them at any time.", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 6f))
@@ -357,7 +371,7 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 18f))
 
             // ---- users
-            root.addView(Ui.tv(this, "Users & PIN", 15f, Ui.INK, true))
+            section(root, "Users & PIN")
             root.addView(Ui.gap(this, 4f))
             root.addView(Ui.tv(this, "Add a profile for each staff member. Their name is stamped on every bill they make.", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 6f))
@@ -405,7 +419,7 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 18f))
 
             // ---- data
-            root.addView(Ui.tv(this, "Backup & data", 15f, Ui.INK, true))
+            section(root, "Backup & data")
             root.addView(Ui.gap(this, 6f))
             root.addView(Ui.tv(this, "The app is fully offline. Backups are encrypted with a passphrase you choose \u2014 without it the file cannot be opened, even by us. Keep the passphrase somewhere safe: a lost passphrase means a lost backup.", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 6f))
