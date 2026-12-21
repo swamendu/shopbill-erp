@@ -1,0 +1,3 @@
+rendered: 01-setup 02-home 03-billing 04-items 05-settings 06-billing-f2 07-new-item 10-day-close 12-ledger 13-day-book 14-cash-book 15-repack 16-books-setup 17-reconcile 18-ageing 19-expiry 20-labels 11-tax-rates 08-item-packs 09-billing-f5 
+failed:
+  (none)
