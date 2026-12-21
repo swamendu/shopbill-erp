@@ -1,7 +1,8 @@
 # ShopBill ERP
 
-An offline-first Android billing and light-ERP app for Indian retail shops — mobile & electronics,
-grocery/kirana, vegetables, chaat counters, hardware, pharmacy, apparel and general stores.
+An offline-first Android billing and light-ERP app for Indian retail shops — grocery/kirana,
+sweet and chaat counters, variety and general stores, gift shops and hardware. Six trades are
+offered when the app is set up.
 
 The printed **A4 tax invoice is a pixel-level reproduction of the reference layout** the shop already
 uses (595×842 pt, border 20/575/820, identity block to y=240, columns at 50/250/300/360/430/480,

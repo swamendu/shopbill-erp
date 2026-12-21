@@ -11,10 +11,10 @@ import android.widget.TextView
 /** Shown while the demo builds itself, so the screen never goes white. */
 class DemoBuildActivity : BaseActivity() {
 
-    private val trades = arrayOf("Mobile shop", "Electronics & appliances", "Grocery / kirana",
+    private val trades = arrayOf("Grocery / kirana",
         "Chaat & food counter", "Sweet shop", "Variety / general store",
         "Gift & fancy shop", "Hardware", "Computer peripherals")
-    private val tradeKeys = arrayOf("mobile", "electronics", "grocery", "chaat", "sweet", "variety", "gift", "hardware", "computers")
+    private val tradeKeys = arrayOf("grocery", "chaat", "sweet", "variety", "gift", "hardware")
     private val roleNames = arrayOf("Owner", "Area manager", "Outlet manager",
         "Sales user", "Duty manager", "Stock manager")
     private val roleKeys = arrayOf("OWNER", "AREA", "MANAGER", "CASHIER", "DUTY", "STOCK")
@@ -59,7 +59,7 @@ class DemoBuildActivity : BaseActivity() {
                                 bar.progress = (bar.progress + 11).coerceAtMost(95)
                             }
                         }
-                        db.seedDemo(tradeKeys.getOrElse(trade) { "mobile" })
+                        db.seedDemo(tradeKeys.getOrElse(trade) { "grocery" })
                         com.shopbill.erp.data.Db.seedStep = null
                     } catch (e: Throwable) {
                         failure = e.message ?: e.toString()
@@ -70,7 +70,7 @@ class DemoBuildActivity : BaseActivity() {
                         if (failure == null) {
                             Session.role = roleKeys.getOrElse(role) { "OWNER" }
                             Session.user = roleNames.getOrElse(role) { "Owner" }
-                            Session.brand = if (roleKeys.getOrElse(role) { "" } == "CASHIER" && tradeKeys.getOrElse(trade) { "" } == "mobile") "SAMSUNG" else ""
+                            Session.brand = ""
                             Session.outletId = 0
                             bar.progress = 100
                             startActivity(Intent(this, HomeActivity::class.java).apply {

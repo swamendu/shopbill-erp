@@ -126,7 +126,7 @@ class SettingsActivity : BaseActivity() {
                 root.addView(change, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 root.addView(Ui.gap(this, 14f))
             }
-            if (!com.shopbill.erp.BuildConfig.DEMO_APP && (p.demoMode || p.name == "Demo Mobile Shop")) {
+            if (!com.shopbill.erp.BuildConfig.DEMO_APP && (p.demoMode || p.name.startsWith("Demo "))) {
                 root.addView(Ui.tv(this, "Demo mode", 15f, Ui.DANGER, true))
                 root.addView(Ui.tv(this, "You are exploring sample data. Nothing here is your shop.", 12f, Ui.MUTED))
                 root.addView(Ui.gap(this, 6f))

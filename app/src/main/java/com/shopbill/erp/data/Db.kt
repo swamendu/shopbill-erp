@@ -4660,27 +4660,6 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     S("Scented Candle Set", "Gifts", "3406", "set", 499.0, 300.0, 18.0, 9.0),
                     S("Photo Frame", "Gifts", "8306", "pc", 349.0, 200.0, 18.0, 14.0))
             }
-            "computers" -> {
-                cats = listOf("Monitors", "Peripherals", "Storage & memory", "Printing", "Networking")
-                units = "pcs,set,box"
-                rows = listOf(
-                    S("Dell 24in Monitor", "Monitors", "8528", "pcs", 12500.0, 10200.0, 18.0, 8.0),
-                    S("LG 22in Monitor", "Monitors", "8528", "pcs", 8900.0, 7300.0, 18.0, 6.0),
-                    S("Logitech Keyboard K120", "Peripherals", "8471", "pcs", 650.0, 470.0, 18.0, 25.0),
-                    S("HP Optical Mouse", "Peripherals", "8471", "pcs", 420.0, 290.0, 18.0, 40.0),
-                    S("Mechanical Keyboard", "Peripherals", "8471", "pcs", 3200.0, 2450.0, 18.0, 8.0),
-                    S("Webcam 1080p", "Peripherals", "8525", "pcs", 2100.0, 1550.0, 18.0, 10.0),
-                    S("Headset with mic", "Peripherals", "8518", "pcs", 1450.0, 1050.0, 18.0, 12.0),
-                    S("SSD 512GB NVMe", "Storage & memory", "8523", "pcs", 4200.0, 3450.0, 18.0, 15.0),
-                    S("RAM 8GB DDR4", "Storage & memory", "8473", "pcs", 2100.0, 1680.0, 18.0, 20.0),
-                    S("Pen Drive 64GB", "Storage & memory", "8523", "pcs", 620.0, 430.0, 18.0, 30.0),
-                    S("External HDD 1TB", "Storage & memory", "8471", "pcs", 4100.0, 3350.0, 18.0, 9.0),
-                    S("HP LaserJet 108w", "Printing", "8443", "pcs", 15400.0, 12900.0, 18.0, 4.0),
-                    S("Epson Ink Bottle", "Printing", "3215", "box", 480.0, 360.0, 18.0, 20.0),
-                    S("A4 Paper Ream", "Printing", "4802", "box", 320.0, 265.0, 18.0, 25.0),
-                    S("TP-Link Router N300", "Networking", "8517", "pcs", 1650.0, 1220.0, 18.0, 12.0),
-                    S("Cat6 Cable 5m", "Networking", "8544", "pcs", 220.0, 140.0, 18.0, 35.0))
-            }
             "hardware" -> {
                 cats = listOf("Building material", "Paint", "Plumbing", "Electrical", "Fasteners", "Tools", "Sanitaryware")
                 units = "bag,kg,mtr,pc,box,bundle,litre,sqft"
@@ -4708,19 +4687,6 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                     S("Wash Basin", "Sanitaryware", "6910", "pc", 2200.0, 1750.0, 18.0, 6.0),
                     S("Fevicol 1kg", "Fasteners", "3506", "pc", 320.0, 265.0, 18.0, 15.0))
             }
-            "electronics" -> { // televisions and appliances
-                cats = listOf("Televisions", "Appliances", "Accessories")
-                units = "pcs,set"
-                rows = listOf(
-                    S("Samsung 43in Smart TV", "Televisions", "8528", "pcs", 32990.0, 27500.0, 18.0, 4.0),
-                    S("LG 1.5 Ton Split AC", "Appliances", "8415", "pcs", 38990.0, 32500.0, 18.0, 3.0),
-                    S("Whirlpool 265L Fridge", "Appliances", "8418", "pcs", 28990.0, 24000.0, 18.0, 4.0),
-                    S("IFB 7kg Washing Machine", "Appliances", "8450", "pcs", 26490.0, 21800.0, 18.0, 3.0),
-                    S("Voltas 1.5 Ton Window AC", "Appliances", "8415", "pcs", 27990.0, 23000.0, 18.0, 2.0),
-                    S("Stabiliser 5KVA", "Accessories", "8504", "pcs", 3499.0, 2450.0, 18.0, 8.0),
-                    S("HDMI Cable 2m", "Accessories", "8544", "pcs", 499.0, 210.0, 18.0, 20.0),
-                    S("Wall Mount Bracket", "Accessories", "8302", "set", 899.0, 480.0, 18.0, 12.0))
-            }
             else -> {
                 cats = listOf("General")
                 units = "pcs,kg,mtr,box"
@@ -4746,14 +4712,6 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     private fun seedTradeExtras(type: String) {
         data class Sup(val name: String, val gstin: String, val phone: String, val addr: String, val brand: String = "")
         val sups: List<Sup> = when (type) {
-            "mobile" -> listOf(
-                Sup("Sai Communication \u2014 Samsung Distributor", "21DEMO1001A1Z5", "9800000101", "Unit 4, Saheed Nagar, Bhubaneswar", "SAMSUNG"),
-                Sup("Tirupati Mobiles \u2014 Oppo & Vivo", "21DEMO1002B1Z4", "9800000102", "Janpath, Bhubaneswar", "REALME"),
-                Sup("Sunrise Mobile Spares", "21DEMO1003C1Z3", "9800000103", "Ashok Nagar, Bhubaneswar"))
-            "electronics" -> listOf(
-                Sup("Utkal Appliances Distributors", "21DEMO2001A1Z5", "9800000201", "Industrial Estate, Bhubaneswar"),
-                Sup("East Coast Television Supply", "21DEMO2002B1Z4", "9800000202", "Cuttack Road, Bhubaneswar"),
-                Sup("Metro Accessories Wholesale", "21DEMO2003C1Z3", "9800000203", "Unit 9, Bhubaneswar"))
             "chaat" -> listOf(
                 Sup("Bharat Provision Store", "21DEMO3001A1Z5", "9800000301", "Unit 2 Market, Bhubaneswar"),
                 Sup("Kakatpur Vegetables", "21DEMO3002B1Z4", "9800000302", "Kakatpur, Puri"),
@@ -4770,10 +4728,6 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 Sup("Vidya Stationery Wholesale", "21DEMO6001A1Z5", "9800000601", "College Square, Cuttack"),
                 Sup("Jyoti Plastic House", "21DEMO6002B1Z4", "9800000602", "Buxi Bazaar, Cuttack"),
                 Sup("Colour Craft Gift Wrap", "21DEMO6003C1Z3", "9800000603", "Unit 3, Bhubaneswar"))
-            "computers" -> listOf(
-                Sup("CompuWorld IT Distributors", "21DEMO1101A1Z5", "9800001101", "Saheed Nagar, Bhubaneswar"),
-                Sup("Eastern Peripherals Wholesale", "21DEMO1102B1Z4", "9800001102", "Janpath, Bhubaneswar"),
-                Sup("Ink & Paper Traders", "21DEMO1103C1Z3", "9800001103", "Unit 3, Bhubaneswar"))
             "hardware" -> listOf(
                 Sup("Utkal Cement & Steel Stockist", "21DEMO8001A1Z5", "9800000801", "Industrial Estate, Bhubaneswar"),
                 Sup("Berger Paint Distributor \u2014 Cuttack", "21DEMO8002B1Z4", "9800000802", "Buxi Bazaar, Cuttack"),
@@ -4796,38 +4750,20 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         }
 
         // company schemes, only where the trade actually gets them
-        if (type == "mobile" || type == "electronics") {
-            val first = items("", 0, false, 50).firstOrNull() ?: return
-            val now = System.currentTimeMillis()
-            val day = 24L * 3600 * 1000
-            saveScheme(Scheme(company = if (type == "mobile") "Samsung" else "Voltas",
-                itemId = first.id, modelName = first.fullName(),
-                name = "Demo scheme 3", startTs = now - 3 * day, endTs = now + 12 * day,
-                cashBrand = rupees(1000.0), cashDealer = rupees(700.0),
-                finBrand = rupees(800.0), finDealer = rupees(500.0)))
-            val second = items("", 0, false, 50).getOrNull(1)
-            if (second != null) {
-                saveIncentive(Incentive(company = if (type == "mobile") "Samsung" else "Voltas",
-                    itemId = second.id, modelName = second.fullName(), name = "Volume scheme",
-                    startTs = now - 3 * day, endTs = now + 12 * day, perUnit = rupees(200.0), slabFrom = 0, slabTo = 5))
-            }
-        }
     }
 
-    fun seedDemo(type: String = "mobile") {
+    fun seedDemo(type: String = "grocery") {
         seedStep?.invoke("Clearing the old sample shop")
         wipeAll()
-        // each trade gets its own name, units and capabilities \u2014 no demo is a renamed mobile shop
+        // each trade gets its own name, units and capabilities
         val name = when (type) {
-            "electronics" -> "Demo Electronics & Appliances"
             "grocery" -> "Demo Kirana Store"
             "chaat" -> "Demo Chaat Corner"
             "sweet" -> "Demo Sweet Shop"
             "variety" -> "Demo Variety Store"
             "gift" -> "Demo Gift Shop"
             "hardware" -> "Demo Hardware Store"
-            "computers" -> "Demo Computer Peripherals"
-            else -> "Demo Mobile Shop"
+            else -> "Demo Kirana Store"
         }
         val units = when (type) {
             "grocery" -> "pcs,kg,g,litre,ml,packet,dozen,bag"
@@ -4836,10 +4772,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "variety" -> "pc,packet,set,dozen"
             "gift" -> "pc,set,packet"
             "hardware" -> "pcs,kg,mtr,soft,box,bundle,bag"
-            "computers" -> "pcs,set,box"
-            else -> "pcs,set,box,service"
+            else -> "pcs,kg,g,litre,ml,packet,dozen,bag"
         }
-        val brandTrade = type == "mobile" || type == "electronics" || type == "computers"
         val p = ShopProfile(
             name = name,
             addr1 = "12, MG Road", addr2 = "Near Bus Stand",
@@ -4847,120 +4781,31 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             phone = "9000000000", email = "demo@example.com",
             gstin = "21DEMO1234A1Z5",
             businessType = when (type) {
-                "electronics" -> "Electronics & Appliances"
                 "grocery" -> "Grocery / Kirana"
                 "chaat" -> "Chaat / Food Counter"
                 "sweet" -> "Bakery & Sweets"
                 "variety" -> "General / Variety"
                 "gift" -> "Gift & Fancy Shop"
                 "hardware" -> "Hardware"
-                "computers" -> "Computer Peripherals"
-                else -> "Mobile & Electronics"
+                else -> "Grocery / Kirana"
             },
             taxMode = "GST", jurisdiction = "BHUBANESWAR",
             invoicePrefix = "DEMO", invoiceTemplate = "{PREFIX}/{YYYY}/{SEQ}",
             nextNumber = 1, enabledUnits = units,
             rateIncludesTax = true, demoMode = true,
-            useFinance = brandTrade, useKycPhoto = brandTrade
+            useFinance = false, useKycPhoto = false
         )
         seedStep?.invoke("Creating the shop and its GST registration")
         saveProfile(p)
         seedCompanyStructure()
         seedStep?.invoke("Adding the outlets")
         seedExtraOutlets()
-        if (type != "mobile") {
-            seedStep?.invoke("Stocking the shelves")
-            seedSample(type)
-            seedStep?.invoke("Adding suppliers and a purchase bill")
-            seedTradeExtras(type)
-            finishDemoSeed(type)
-            return
-        }
-        val mob = addCategory("Mobiles")
-        val acc = addCategory("Accessories")
-        val spares = addCategory("Spares")
+        seedStep?.invoke("Stocking the shelves")
+        seedSample(type)
+        seedStep?.invoke("Adding suppliers and a purchase bill")
+        seedTradeExtras(type)
+        finishDemoSeed(type)
 
-        val items = listOf(
-            Item(name = "Galaxy A25 5G", brand = "SAMSUNG", variant = "8/128", categoryId = mob,
-                hsn = "8517", barcode = "8901001", unit = "pcs", rate = rupees(24999.0), mrp = rupees(24999.0),
-                cost = rupees(20100.0), taxRate = 18.0, stock = 4.0, lowStock = 1.0, trackSerial = true),
-            Item(name = "Narzo 60x 5G", brand = "REALME", variant = "6/128", categoryId = mob,
-                hsn = "8517", barcode = "8901002", unit = "pcs", rate = rupees(15999.0), mrp = rupees(15999.0),
-                cost = rupees(12650.0), taxRate = 18.0, stock = 3.0, lowStock = 1.0, trackSerial = true),
-            Item(name = "45W Fast Charger", brand = "SAMSUNG", variant = "", categoryId = acc,
-                hsn = "8504", barcode = "8901003", unit = "pcs", rate = rupees(1799.0), mrp = rupees(1799.0),
-                cost = rupees(900.0), taxRate = 18.0, stock = 8.0, lowStock = 3.0),
-            Item(name = "Tempered Glass", brand = "Generic", variant = "", categoryId = acc,
-                hsn = "7007", barcode = "8901004", unit = "pcs", rate = rupees(199.0), mrp = rupees(399.0),
-                cost = rupees(60.0), taxRate = 18.0, stock = 25.0, lowStock = 5.0),
-            Item(name = "Back Cover", brand = "Generic", variant = "", categoryId = acc,
-                hsn = "3926", barcode = "8901005", unit = "pcs", rate = rupees(299.0), mrp = rupees(499.0),
-                cost = rupees(110.0), taxRate = 18.0, stock = 12.0, lowStock = 4.0, favourite = true),
-            Item(name = "Display Replacement", brand = "Service", variant = "", categoryId = spares,
-                hsn = "8517", barcode = "", unit = "service", rate = rupees(2500.0), mrp = 0L,
-                cost = rupees(1800.0), taxRate = 18.0, stock = 0.0, lowStock = 0.0)
-        )
-        val ids = ArrayList<Long>()
-        for (i in items) ids.add(saveItem(i))
-
-        val c1 = Customer(name = "Rakesh Mishra", phone = "9876500011",
-            address = "Plot 45, Saheed Nagar, Bhubaneswar 751007", gstin = "")
-        c1.id = saveCustomer(c1)
-        val c2 = Customer(name = "Sunita Das", phone = "9876500022",
-            address = "Flat 3B, Patia, Bhubaneswar 751024", gstin = "")
-        c2.id = saveCustomer(c2)
-
-        fun sell(number: String, mode: String, cust: Customer?, lines: List<InvoiceLine>,
-                 upi: String = "", company: String = "", down: Long = 0L, downMode: String = "",
-                 emi: Long = 0L, months: Int = 0) {
-            var taxable = 0L
-            var tax = 0L
-            for (l in lines) {
-                // the line rate already includes GST: split it back out, once, to the paisa
-                val t = if (l.taxRate > 0) Money.pct(l.amount, l.taxRate * 100.0 / (100.0 + l.taxRate)) else 0L
-                taxable += l.amount - t
-                tax += t
-            }
-            val exact = taxable + tax
-            val rounded = Money.roundRupee(exact)
-            val half = Money.half(tax)
-            val inv = Invoice(
-                number = number, ts = System.currentTimeMillis() - (3 - DB_SEQ) * 3600000L,
-                customerName = cust?.name ?: "", customerPhone = cust?.phone ?: "",
-                customerAddress = cust?.address ?: "", customerId = cust?.id ?: 0,
-                paymentMode = mode, subtotal = taxable + tax, discount = 0L,
-                taxable = taxable, cgst = half, sgst = tax - half,
-                igst = 0L, roundOff = rounded - exact, grandTotal = rounded,
-                status = "PAID", createdBy = "Demo Owner", upiRef = upi,
-                financeCompany = company, downPayment = down, downPaymentMode = downMode,
-                financeAmount = if (company.isNotBlank()) rounded - down else 0L,
-                emiAmount = emi, emiMonths = months,
-                emiStart = if (months > 0) System.currentTimeMillis() + 30L * 86400000L else 0L
-            )
-            saveInvoice(inv, lines)
-            DB_SEQ++
-        }
-        DB_SEQ = 1
-        sell("DEMO/2026/001", "Cash", null, listOf(InvoiceLine(descr = "Tempered Glass", hsn = "7007",
-            qty = 2.0, unit = "pcs", rate = rupees(199.0), amount = rupees(398.0), taxRate = 18.0,
-            taxAmount = rupees(71.64), itemId = ids[3])))
-        DB_SEQ = 2
-        sell("DEMO/2026/002", "UPI", c2, listOf(
-            InvoiceLine(descr = "SAMSUNG Back Cover", hsn = "3926", qty = 1.0, unit = "pcs",
-                rate = rupees(299.0), amount = rupees(299.0), taxRate = 18.0, taxAmount = rupees(53.82), itemId = ids[4]),
-            InvoiceLine(descr = "SAMSUNG 45W Fast Charger", hsn = "8504", qty = 1.0, unit = "pcs",
-                rate = rupees(1299.0), amount = rupees(1299.0), taxRate = 18.0, taxAmount = rupees(233.82), itemId = ids[2])
-        ), upi = "412345678901")
-        DB_SEQ = 3
-        sell("DEMO/2026/003", "Finance", c1, listOf(InvoiceLine(
-            descr = "SAMSUNG Galaxy A25 5G 8/128", hsn = "8517", qty = 1.0, unit = "pcs",
-            rate = rupees(24999.0), amount = rupees(24999.0), taxRate = 18.0, taxAmount = rupees(3813.36),
-            serial = "352135551600001", itemId = ids[0])),
-            company = "Bajaj Finserv", down = rupees(4000.0), downMode = "Cash",
-            emi = rupees(2015.0), months = 10)
-        DB_SEQ = 4
-        seedTradeExtras("mobile")
-        finishDemoSeed("mobile")
     }
 
     /** The demo team: one of each role, all on the PIN 0000. */
@@ -4969,7 +4814,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             Triple("Owner", "OWNER", ""),
             Triple("Area Manager", "AREA", ""),
             Triple("Outlet Manager", "MANAGER", ""),
-            Triple("Sales User", "CASHIER", "SAMSUNG"),
+            Triple("Sales User", "CASHIER", ""),
             Triple("Duty Manager", "DUTY", ""),
             Triple("Stock Manager", "STOCK", ""))
         for ((name, role, brand) in team) {
@@ -5084,9 +4929,6 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         // a company scheme and an incentive that suit the trade
         try {
             val brand = when (type) {
-                "mobile" -> "Samsung"
-                "electronics" -> "Voltas"
-                "computers" -> "HP"
                 "hardware" -> "Asian Paints"
                 "grocery" -> "Hindustan Unilever"
                 "sweet", "chaat" -> "Amul"
@@ -5162,15 +5004,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     /** Rebuilds the demo from its own business type, used if a seed was interrupted. */
     fun repairDemo() {
         val type = when (profile().businessType) {
-            "Electronics & Appliances" -> "electronics"
             "Grocery / Kirana" -> "grocery"
             "Chaat / Food Counter" -> "chaat"
             "Bakery & Sweets" -> "sweet"
             "General / Variety" -> "variety"
             "Gift & Fancy Shop" -> "gift"
             "Hardware" -> "hardware"
-            "Computer Peripherals" -> "computers"
-            else -> "mobile"
+            else -> "grocery"
         }
         seedDemo(type)
     }

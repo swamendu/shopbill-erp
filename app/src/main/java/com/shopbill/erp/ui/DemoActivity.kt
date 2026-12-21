@@ -7,10 +7,10 @@ import android.widget.LinearLayout
 /** The demo picker: choose a trade, choose the role you want to see, start. */
 class DemoActivity : BaseActivity() {
 
-    private val trades = arrayOf("Mobile shop", "Electronics & appliances", "Grocery / kirana",
+    private val trades = arrayOf("Grocery / kirana",
         "Chaat & food counter", "Sweet shop", "Variety / general store",
         "Gift & fancy shop", "Hardware", "Computer peripherals")
-    private val tradeKeys = arrayOf("mobile", "electronics", "grocery", "chaat", "sweet", "variety", "gift", "hardware", "computers")
+    private val tradeKeys = arrayOf("grocery", "chaat", "sweet", "variety", "gift", "hardware")
     private val roleNames = arrayOf("Owner", "Area manager", "Outlet manager",
         "Sales user", "Duty manager", "Stock manager")
     private val roleKeys = arrayOf("OWNER", "AREA", "MANAGER", "CASHIER", "DUTY", "STOCK")
@@ -52,7 +52,7 @@ class DemoActivity : BaseActivity() {
             ShopBill Demo is a practice copy of ShopBill ERP. It is filled with sample shops, sample items and sample bills. Nothing you do here touches a real shop, and no bill can be printed, downloaded or shared.
 
             HOW TO USE IT
-            1. Pick a trade at the top - mobile, electronics, grocery, chaat, sweet, variety, gift or hardware.
+            1. Pick a trade at the top - grocery, chaat, sweet, variety, gift or hardware.
             2. Pick who you want to see the app as. The app changes completely: a sales user sees seven tiles, an owner sees everything.
             3. Press Start the demo. It builds a fresh sample shop for that trade and that role.
             4. A "?" appears at the top of every screen. Tap it any time to read what that screen does.
