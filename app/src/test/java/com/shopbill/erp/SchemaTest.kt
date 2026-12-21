@@ -392,7 +392,8 @@ class SchemaTest {
 
         // a customer on credit: 1,000 billed, 400 paid, 600 still owed
         db.saveInvoice(
-            Invoice(number = "T/C1", ts = now, paymentMode = "Credit", subtotal = 100000,
+            Invoice(number = "T/C1", ts = now, paymentMode = "Credit",
+                customerName = "Test Customer", customerPhone = "9876500000", subtotal = 100000,
                 taxable = 84746, cgst = 7627, sgst = 7627, grandTotal = 100000,
                 payments = listOf(Payment("Credit", 100000, "")), status = "CREDIT", createdBy = "Test"),
             listOf(InvoiceLine(descr = "Credit sale", qty = 1.0, unit = "pcs", rate = 100000,
