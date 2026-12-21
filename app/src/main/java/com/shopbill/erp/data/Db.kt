@@ -1918,11 +1918,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun routeStops(routeId: Long): List<Array<String>> {
         val out = ArrayList<Array<String>>()
         readableDatabase.rawQuery(
-            "SELECT seq, partyKey, partyName, IFNULL(address,''), IFNULL(done,0) FROM route_stops " +
+            "SELECT seq, partyKey, partyName, IFNULL(address,''), IFNULL(done,0), id FROM route_stops " +
                 "WHERE routeId=? ORDER BY seq", arrayOf(routeId.toString())).use { c ->
             while (c.moveToNext()) {
                 out.add(arrayOf(c.getInt(0).toString(), c.getString(1) ?: "", c.getString(2) ?: "",
-                    c.getString(3) ?: "", if (c.getInt(4) == 1) "done" else "open"))
+                    c.getString(3) ?: "", if (c.getInt(4) == 1) "done" else "open",
+                    c.getLong(5).toString()))
             }
         }
         return out
@@ -1931,6 +1932,44 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun markStopDone(stopId: Long, done: Boolean) {
         writableDatabase.execSQL("UPDATE route_stops SET done=? WHERE id=?",
             arrayOf<Any>(if (done) 1 else 0, stopId))
+    }
+
+
+    /** Stops, stops done and money collected from the route's parties today. */
+    fun routeSummary(day: String): Array<Long> {
+        var stops = 0L; var done = 0L
+        readableDatabase.rawQuery(
+            """SELECT COUNT(s.id), IFNULL(SUM(CASE WHEN s.done=1 THEN 1 ELSE 0 END),0)
+               FROM route_stops s JOIN routes r ON r.id = s.routeId WHERE r.day=?""", arrayOf(day)).use { c ->
+            if (c.moveToFirst()) { stops = c.getLong(0); done = c.getLong(1) }
+        }
+        var collected = 0L
+        val start = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day)?.time ?: 0L
+        val end = start + 24L * 3600 * 1000
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(SUM(p.amount),0) FROM khata_payments p
+               WHERE p.ts >= ? AND p.ts < ? AND p.customerKey IN
+                 (SELECT s.partyKey FROM route_stops s JOIN routes r ON r.id = s.routeId WHERE r.day=?)""",
+            arrayOf(start.toString(), end.toString(), day)).use { c ->
+            if (c.moveToFirst()) collected = c.getLong(0)
+        }
+        return arrayOf(stops, done, collected)
+    }
+
+    /** The route workbook: every call, in order, with what it was worth and whether it happened. */
+    fun routeWorkbook(day: String): List<com.shopbill.erp.util.Xlsx.Sheet> {
+        val rows = ArrayList<List<Any?>>()
+        val sum = routeSummary(day)
+        for (r in routes(day)) {
+            for (s in routeStops(r[0].toLong())) {
+                rows.add(listOf(r[1], s[0], s[2], s[3], s[4],
+                    routeStopDue(s[1]), if (s[4] == "done") "yes" else "no"))
+            }
+        }
+        rows.add(listOf("", "", "Total", "", "", "", sum[1].toString() + " of " + sum[0] + " done, collected " + Money.fmt(sum[2])))
+        return listOf(com.shopbill.erp.util.Xlsx.Sheet("Route $day",
+            listOf("Route", "#", "Party", "Address", "Status", "Owes", "Called"), rows,
+            listOf(14, 6, 26, 30, 10, 14, 12)))
     }
 
     /** What each stop on a route still owes, so the call has a reason. */

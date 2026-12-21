@@ -830,8 +830,21 @@ class SchemaTest {
         assertEquals("still one route", 1, db.routes(day).size)
         assertEquals("with two calls now", 2, db.routeStops(db.routes(day)[0][0].toLong()).size)
 
+        // P5S3: a call can be ticked off, and the day's beat counts what it collected
+        val stops2 = db.routeStops(db.routes(day)[0][0].toLong())
+        val stopId = stops2[0][5].toLong()
+        db.markStopDone(stopId, true)
+        val after = db.routeStops(db.routes(day)[0][0].toLong())
+        assertEquals("the call is ticked", "done", after[0][4])
+        val sum = db.routeSummary(day)
+        assertEquals("two calls on the day", 2L, sum[0])
+        assertEquals("one done", 1L, sum[1])
+        val wb = db.routeWorkbook(day)
+        assertEquals("one sheet", 1, wb.size)
+
         return "\nroutes (P5S2):\n" +
-            "  three calls kept their order, rebuilt with two without doubling\n"
+            "  three calls kept their order, rebuilt with two without doubling\n" +
+            "  one ticked off: the day reads 1 of 2 done\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {
