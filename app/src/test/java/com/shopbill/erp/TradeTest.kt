@@ -31,8 +31,7 @@ import java.io.File
 @Config(sdk = [33], qualifiers = "w360dp-h640dp-xhdpi")
 class TradeTest {
 
-    private val trades = listOf("mobile", "electronics", "grocery", "chaat", "sweet",
-        "variety", "gift", "hardware", "computers")
+    private val trades = listOf("grocery", "chaat", "sweet", "variety", "gift", "hardware")
 
     @Test
     fun everyTradeCanRunADay() {
@@ -86,8 +85,6 @@ class TradeTest {
                         items.any { it.itemType == "RAW" || it.itemType == "MADE" })
                     "grocery" -> assertTrue("grocery should trade in weight",
                         items.any { it.unit == "kg" || it.unit == "g" || it.unit == "litre" })
-                    "mobile", "electronics", "computers" -> assertTrue(trade + " should track serials",
-                        items.any { it.trackSerial })
                 }
 
                 lines.add("items " + items.size + ", billed " + item.name + " x2 at " + fmt(item.rate) +

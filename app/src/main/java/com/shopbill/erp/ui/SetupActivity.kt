@@ -113,10 +113,10 @@ class SetupActivity : BaseActivity() {
 
     // ---------- step 0 ----------
     private fun demoChooser() {
-        val names = arrayOf("Mobile shop", "Electronics & appliances", "Grocery / kirana",
+        val names = arrayOf("Grocery / kirana",
             "Chaat & food counter", "Sweet shop", "Variety / general store",
             "Gift & fancy shop", "Hardware")
-        val keys = arrayOf("mobile", "electronics", "grocery", "chaat", "sweet", "variety", "gift", "hardware")
+        val keys = arrayOf("grocery", "chaat", "sweet", "variety", "gift", "hardware")
         startActivity(android.content.Intent(this, DemoActivity::class.java))
         finish()
     }
@@ -136,7 +136,7 @@ class SetupActivity : BaseActivity() {
             db.seedDemo(trade)
             Session.role = keys[which]
             Session.user = names[which]
-            Session.brand = if (keys[which] == "CASHIER" && trade == "mobile") "SAMSUNG" else ""
+            Session.brand = ""
             startActivity(android.content.Intent(this, HomeActivity::class.java).apply {
                 flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
             })
