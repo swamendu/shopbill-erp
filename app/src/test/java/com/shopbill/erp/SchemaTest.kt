@@ -945,8 +945,11 @@ class SchemaTest {
         assertTrue("the total is there in rupees", text.contains("118.00"))
         assertTrue("the tax split is there", text.contains("CGST") && text.contains("SGST"))
         assertTrue("and the item", text.contains("Printed item"))
-        assertTrue("no line runs past the paper width",
-            text.split("\n").filter { it.contains("118.00") }.all { it.length <= 32 })
+        // measure what the printer prints, not the command bytes around it: ESC E 1 in
+        // front of a row is three characters of instruction, not three characters of paper
+        val printable = text.replace(Regex("[\\u0000-\\u0009\\u000B-\\u001F]"), "")
+        val long = printable.split("\n").filter { it.length > 32 }
+        assertTrue("these lines run past the paper: " + long.joinToString(" | "), long.isEmpty())
 
         val wrapped = com.shopbill.erp.print.EscPos.wrap(
             "a very long item description that will not fit on one line of paper", 32)
