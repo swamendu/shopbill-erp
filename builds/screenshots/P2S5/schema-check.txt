@@ -1,0 +1,41 @@
+schema check: PASSED
+item_packs: row 1, factor 50.0
+item_variants: row 1, L/Navy
+item_batches: row 1, B2411 exp 2027-08-31
+tax_rates: 6 rows, apparel 2000 -> 500 bps, 3000 -> 1800 bps
+
+paise migration (P1S20), run on a rupee-era database:
+  paise migration: PASSED
+  money columns: 22
+  totals before, in paise: 8237049
+  totals after, in paise: 8237049
+  rows: 6 -> 6
+  checked: 22 money columns, 13 values, 6 rows, every total unchanged
+
+ledger (P1S21):
+  a 398.00 bill posted 398.00 to cash, 337.29 to sales and 60.71 to GST
+  trial balance after the bill: Dr 398.00 = Cr 398.00
+  day close saved: counted 390.00 against 398.00, short 8.00, drawer now 390.00
+  day book and cash book agree: closing 390.00, period debits = credits
+  voided bill removed its entry, books still balanced at Dr 8.00
+
+repack (P2S1):
+  50 kg at 2,000 a kg -> 50 packets at 2,000 each
+  stock value before 1,00,000.00, after 1,00,000.00 (unchanged)
+  a repack beyond the shelf was refused: Only 0 kg of Test Rice Bag in stock
+
+locked months and opening balances (P2S2):
+  opening entry: cash 500.00, bank 200.00, stock 1,000.00, dues in 100.00, dues out 300.00
+  trial balance after the opening entry: Dr 1,808.00 = Cr 1,808.00
+  the running month was refused a lock; 2026-11 was locked
+  cancelling a bill in the locked month was refused: 2026-11 is locked — unlock the month before cancelling a bill in it
+  unlocked again, the month is open
+
+reconciliation: FAILED — the workbook has two sheets expected:<2> but was:<3>
+
+supplier dues (P2S4):
+  billed 118.00, paid 50.00, owed 68.00
+  the payment took 50.00 off the supplier account in the ledger
+  the statement adds up to the same figure
+
+ageing: FAILED — and the total is the two together expected:<1[]100.00> but was:<1[,]100.00>
