@@ -1,4 +1,4 @@
-schema check: FAILED — 1 section(s)
+schema check: PASSED
 item_packs: row 1, factor 50.0
 item_variants: row 1, L/Navy
 item_batches: row 1, B2411 exp 2027-08-31
@@ -21,7 +21,7 @@ ledger (P1S21):
 
 repack (P2S1):
   50 kg at 2,000 a kg -> 50 packets at 2,000 each
-  stock value before 1,00,000.00, after 1,00,000.00 (unchanged)
+  stock value before 1,01,080.00, after 1,01,080.00 (unchanged)
   a repack beyond the shelf was refused: Only 0 kg of Test Rice Bag in stock
 
 locked months and opening balances (P2S2):
@@ -68,7 +68,7 @@ batch workbook (P3S4):
 
 recipes (P4S1):
   10 samosas took 1 kg maida and 2 kg potato, each worth 8.00 to make
-  stock value unchanged at 1,02,874.00 - only the shape moved
+  stock value unchanged at 1,03,954.00 - only the shape moved
   a run of 100 was refused: Not enough Recipe Potato: needs 20 kg, has 18
   a run of 10 with 2 spoiled left 8 on the shelf and 16.00 in wastage
   the month: 20 made, 2 spoiled, 160.00 of cost; maida used 2 kg, recipe says 2
@@ -82,9 +82,16 @@ routes (P5S2):
   one ticked off: the day reads 1 of 2 done
 
 dashboard (P6S1):
-  every figure matches the screen that owns it: stock 1,37,858.00, dues 1,700.00, ledger Dr 6,834.00 = Cr 6,834.00
+  every figure matches the screen that owns it: stock 1,38,938.00, dues 1,700.00, ledger Dr 6,834.00 = Cr 6,834.00
 
 stated limits (P6S2):
   11 gaps listed, each with a way round, none of them already built
 
-self check: FAILED — integrity checks failed: Batches do not exceed the shelf (1 batches over: Recipe Potato batch B2411 holds 24, shelf says 16)
+self check (P6S4):
+  Books balance: ok — Dr 6,834.00 = Cr 6,834.00
+  Every entry balances on its own: ok — 0 unbalanced
+  Money is stored as whole paise: ok — 0 values not integer
+  Stock value adds up: ok — report 1,38,938.00, shelf 1,38,938.00
+  No item is below zero: ok — 0 items negative
+  Batches do not exceed the shelf: ok — 0 batches over
+  Every bill entry has its bill: ok — 0 orphans
