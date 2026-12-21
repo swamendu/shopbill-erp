@@ -15,7 +15,7 @@ on:
         default: 'false'
 
 env:
-  STAGE: P7S2
+  STAGE: P7S3
 
 permissions:
   contents: write
@@ -80,6 +80,7 @@ jobs:
           cp app/build/screenshots/*.png $SHOT/ 2>/dev/null || echo "no PNGs produced"
           cp app/build/screenshots/RENDERED.txt $SHOT/ 2>/dev/null || true
           cp app/build/schema-check.txt $SHOT/ 2>/dev/null || echo "schema check produced no file"
+          cp app/build/trade-check.txt $SHOT/ 2>/dev/null || echo "trade check produced no file"
           ls -l $SHOT
 
       - name: Upload the mapping file
