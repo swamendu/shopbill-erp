@@ -1,0 +1,36 @@
+trade check (P7S3): every trade runs a day
+
+MOBILE
+  FAILED - mobile: self check failed on No item is below zero (1 items negative)
+
+ELECTRONICS
+  FAILED - electronics should track serials
+
+GROCERY
+  items 8, billed Aashirvaad Atta 5kg x2 at 275.00, stock 19 -> 17
+  books Dr 5,912.00 = Cr 5,912.00, self check 7 of 7 ok
+
+CHAAT
+  items 8, billed Besan x2 at 95.00, stock 7 -> 5
+  books Dr 2,325.00 = Cr 2,325.00, self check 7 of 7 ok
+
+SWEET
+  items 8, billed Bhujia x2 at 320.00, stock 6 -> 4
+  books Dr 11,368.00 = Cr 11,368.00, self check 7 of 7 ok
+
+VARIETY
+  items 8, billed A4 Paper Ream x2 at 320.00, stock 9 -> 7
+  books Dr 5,040.00 = Cr 5,040.00, self check 7 of 7 ok
+
+GIFT
+  items 8, billed Building Blocks Set x2 at 649.00, stock 7 -> 5
+  books Dr 13,585.00 = Cr 13,585.00, self check 7 of 7 ok
+
+HARDWARE
+  items 22, billed Brass Tap x2 at 650.00, stock 16 -> 14
+  books Dr 9,222.00 = Cr 9,222.00, self check 7 of 7 ok
+
+COMPUTERS
+  FAILED - computers should track serials
+
+FAILED - 3 trade(s): mobile: mobile: self check failed on No item is below zero (1 items negative); electronics: electronics should track serials; computers: computers should track serials
