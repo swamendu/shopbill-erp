@@ -87,4 +87,4 @@ dashboard (P6S1):
 stated limits (P6S2):
   11 gaps listed, each with a way round, none of them already built
 
-self check: FAILED — integrity checks failed: Batches do not exceed the shelf (1 batches over)
+self check: FAILED — integrity checks failed: Batches do not exceed the shelf (1 batches over: Recipe Potato batch B2411 holds 24, shelf says 16)
