@@ -99,6 +99,7 @@ class SchemaTest {
         out.appendText(section("labels") { labelSheet() })
         out.appendText(section("wastage") { wastageComesOutOfTheBooks() })
         out.appendText(section("batch workbook") { batchWorkbook() })
+        out.appendText(section("recipes") { recipeMakesTheStock() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -696,6 +697,48 @@ class SchemaTest {
             "  every expiry row carries the item and batch id a tap needs\n" +
             "  writing off from the list worked and removed the row\n" +
             "  the workbook carries stock by batch, expiring, written off\n"
+    }
+
+    /**
+     * P4S1: a run moves stock from components to finished goods and the shop is worth the
+     * same afterwards. The cost of the finished unit is the whole point of the recipe.
+     */
+    private fun recipeMakesTheStock(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val maida = db.saveItem(Item(name = "Recipe Maida", unit = "kg", rate = 5000,
+            cost = 4000, taxRate = 0.0, stock = 20.0, lowStock = 0.0, active = true))
+        val potato = db.saveItem(Item(name = "Recipe Potato", unit = "kg", rate = 3000,
+            cost = 2000, taxRate = 0.0, stock = 20.0, lowStock = 0.0, active = true))
+        val samosa = db.saveItem(Item(name = "Recipe Samosa", unit = "pc", rate = 2000,
+            cost = 0, taxRate = 0.0, stock = 0.0, lowStock = 0.0, active = true, itemType = "MADE"))
+
+        val err = db.saveRecipe(samosa, listOf(maida to 0.1, potato to 0.2))
+        assertTrue("recipe refused: " + (err ?: ""), err == null)
+        assertEquals("one samosa costs 0.1 kg maida + 0.2 kg potato",
+            800L, db.recipeCost(samosa))
+
+        val valueBefore = db.stockValue()
+        val runErr = db.makeItem(samosa, 10.0, "test", "Test")
+        assertTrue("the run was refused: " + (runErr ?: ""), runErr == null)
+
+        val m = db.item(maida)!!; val po = db.item(potato)!!; val sa = db.item(samosa)!!
+        assertEquals("1 kg of maida went", 19.0, m.stock, 0.0001)
+        assertEquals("2 kg of potato went", 18.0, po.stock, 0.0001)
+        assertEquals("10 samosas arrived", 10.0, sa.stock, 0.0001)
+        assertEquals("and each is worth 8.00", 800L, sa.cost)
+        assertEquals("the shop is worth the same", valueBefore, db.stockValue())
+
+        // not enough potato for another 100
+        val shortErr = db.makeItem(samosa, 100.0, "too many", "Test")
+        assertTrue("a run beyond the kitchen must be refused", shortErr != null)
+        assertEquals("and nothing moved", 10.0, db.item(samosa)!!.stock, 0.0001)
+        assertEquals("one run on the record", 1, db.productionRuns(10).size)
+
+        return "\nrecipes (P4S1):\n" +
+            "  10 samosas took 1 kg maida and 2 kg potato, each worth 8.00 to make\n" +
+            "  stock value unchanged at " + Money.fmt(valueBefore) + " - only the shape moved\n" +
+            "  a run of 100 was refused: " + shortErr + "\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

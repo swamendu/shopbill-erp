@@ -223,6 +223,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("CREATE TABLE IF NOT EXISTS repacks(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "ts INTEGER, fromItemId INTEGER, fromName TEXT, fromQty REAL, toItemId INTEGER, " +
             "toName TEXT, toQty REAL, unitCost INTEGER, value INTEGER, wastage REAL, byUser TEXT, note TEXT)")
+        // P4S1: a made item is defined by what it eats, and every batch made is a document
+        db.execSQL("CREATE TABLE IF NOT EXISTS recipe_lines(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "itemId INTEGER, componentId INTEGER, qty REAL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS production_runs(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "ts INTEGER, itemId INTEGER, itemName TEXT, batches REAL, unitCost INTEGER, value INTEGER, " +
+            "byUser TEXT, note TEXT)")
         // P3S3: goods that left the shelf without a sale, with a reason on the record
         db.execSQL("CREATE TABLE IF NOT EXISTS wastage(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "ts INTEGER, itemId INTEGER, itemName TEXT, batchId INTEGER, batchNo TEXT, " +
@@ -1857,6 +1863,135 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             expiry = expiry, qty = qty, cost = cost))
     }
 
+
+
+    // ---------------- recipes and production (P4S1) ----------------
+
+    /** What one unit of a made item consumes: component, quantity. */
+    fun recipe(itemId: Long): List<Pair<Item, Double>> {
+        val out = ArrayList<Pair<Item, Double>>()
+        readableDatabase.rawQuery(
+            "SELECT componentId, qty FROM recipe_lines WHERE itemId=? ORDER BY id", arrayOf(itemId.toString())).use { c ->
+            while (c.moveToNext()) {
+                val comp = item(c.getLong(0)) ?: continue
+                out.add(comp to c.getDouble(1))
+            }
+        }
+        return out
+    }
+
+    /** Replaces the recipe for one item. An empty list removes it. */
+    fun saveRecipe(itemId: Long, lines: List<Pair<Long, Double>>): String? {
+        if (itemId <= 0L) return "Which item is being made?"
+        for ((cid, q) in lines) {
+            if (cid == itemId) return "An item cannot be made out of itself"
+            if (q <= 0.0) return "Every component needs a quantity"
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("recipe_lines", "itemId=?", arrayOf(itemId.toString()))
+            for ((cid, q) in lines) {
+                val cv = ContentValues()
+                cv.put("itemId", itemId); cv.put("componentId", cid); cv.put("qty", q)
+                db.insert("recipe_lines", null, cv)
+            }
+            db.setTransactionSuccessful()
+            return null
+        } finally { db.endTransaction() }
+    }
+
+    /** What one unit costs to make, from what its components cost today. */
+    fun recipeCost(itemId: Long): Long {
+        var total = 0L
+        for ((comp, qty) in recipe(itemId)) total += Money.mul(comp.cost, qty)
+        return total
+    }
+
+    /** What is short before a run: component name, needed, in stock. Empty means it can run. */
+    fun recipeShortfall(itemId: Long, batches: Double): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        if (batches <= 0.0) return out
+        for ((comp, qty) in recipe(itemId)) {
+            val need = qty * batches
+            if (comp.stock + 0.0001 < need) {
+                out.add(arrayOf(comp.fullName(), Money.qty(need), Money.qty(comp.stock), comp.unit))
+            }
+        }
+        return out
+    }
+
+    /**
+     * Makes a number of units: components leave the shelf, the finished item arrives, and
+     * the cost comes across with them.
+     *
+     * Nothing posts to the ledger on purpose — both sides are stock, so the shop is worth
+     * the same before and after. What changes is the shape of the stock and the cost of
+     * the finished unit, which is what the recipe is for.
+     */
+    fun makeItem(itemId: Long, batches: Double, note: String = "", by: String = ""): String? {
+        if (itemId <= 0L) return "Which item is being made?"
+        if (batches <= 0.0) return "How many are being made?"
+        val made = item(itemId) ?: return "That item is no longer in the list"
+        val lines = recipe(itemId)
+        if (lines.isEmpty()) return made.name + " has no recipe yet \u2014 add what it is made of first"
+        val short = recipeShortfall(itemId, batches)
+        if (short.isNotEmpty()) {
+            return "Not enough " + short[0][0] + ": needs " + short[0][1] + " " + short[0][3] +
+                ", has " + short[0][2]
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val unitCost = recipeCost(itemId)
+            val value = Math.round(unitCost.toDouble() * batches)
+            for ((comp, qty) in lines) {
+                val used = qty * batches
+                db.execSQL("UPDATE items SET stock = stock - ? WHERE id=?", arrayOf<Any>(used, comp.id))
+                val mv = ContentValues()
+                mv.put("itemId", comp.id); mv.put("ts", System.currentTimeMillis()); mv.put("qty", -used)
+                mv.put("type", "MADE"); mv.put("ref", made.fullName()); mv.put("note", note)
+                db.insert("stock_moves", null, mv)
+            }
+            // the finished item's cost is a weighted average of what was there and what arrived
+            val blended = if (made.stock > 0.0) {
+                val held = Money.mul(made.cost, made.stock)
+                Math.round((held + value).toDouble() / (made.stock + batches))
+            } else unitCost
+            db.execSQL("UPDATE items SET stock = stock + ?, cost = ?, landing = ? WHERE id=?",
+                arrayOf<Any>(batches, blended, blended, itemId))
+            val mv = ContentValues()
+            mv.put("itemId", itemId); mv.put("ts", System.currentTimeMillis()); mv.put("qty", batches)
+            mv.put("type", "PRODUCED"); mv.put("ref", "recipe"); mv.put("note", note)
+            db.insert("stock_moves", null, mv)
+            val cv = ContentValues()
+            cv.put("ts", System.currentTimeMillis()); cv.put("itemId", itemId)
+            cv.put("itemName", made.fullName()); cv.put("batches", batches)
+            cv.put("unitCost", blended); cv.put("value", value)
+            cv.put("byUser", by.ifBlank { com.shopbill.erp.ui.Session.user }); cv.put("note", note)
+            db.insert("production_runs", null, cv)
+            db.setTransactionSuccessful()
+            audit("Made", Money.qty(batches) + " " + made.unit + " of " + made.fullName() +
+                " at \u20B9" + Money.fmt(blended) + " each")
+            return null
+        } catch (e: Exception) {
+            return "Could not record the run: " + (e.message ?: "")
+        } finally { db.endTransaction() }
+    }
+
+    /** Recent production: when, what, how many, what each cost, by whom. */
+    fun productionRuns(limit: Int = 20): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT ts, IFNULL(itemName,''), batches, unitCost, value, IFNULL(byUser,'') " +
+                "FROM production_runs ORDER BY ts DESC LIMIT $limit", null).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(tsDateTime(c.getLong(0)), c.getString(1) ?: "", Money.qty(c.getDouble(2)),
+                    Money.fmt(c.getLong(3)), Money.fmt(c.getLong(4)), c.getString(5) ?: ""))
+            }
+        }
+        return out
+    }
 
     // ---------------- wastage and batch stock (P3S3) ----------------
 
