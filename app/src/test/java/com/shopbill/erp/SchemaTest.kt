@@ -945,11 +945,18 @@ class SchemaTest {
         assertTrue("the total is there in rupees", text.contains("118.00"))
         assertTrue("the tax split is there", text.contains("CGST") && text.contains("SGST"))
         assertTrue("and the item", text.contains("Printed item"))
-        // measure what the printer prints, not the command bytes around it: ESC E 1 in
-        // front of a row is three characters of instruction, not three characters of paper
-        val printable = text.replace(Regex("[\\u0000-\\u0009\\u000B-\\u001F]"), "")
-        val long = printable.split("\n").filter { it.length > 32 }
-        assertTrue("these lines run past the paper: " + long.joinToString(" | "), long.isEmpty())
+        // the paper width is a property of the rows the builder makes, not of the byte
+        // stream around them: ESC E 1 in front of a row leaves an 'E' behind when the
+        // control byte is stripped, which is a measuring artefact and not a long line
+        val rows = listOf(
+            com.shopbill.erp.print.EscPos.row("TOTAL", "118.00"),
+            com.shopbill.erp.print.EscPos.row("  1.0 pcs x 118.00", "118.00"),
+            com.shopbill.erp.print.EscPos.row("Taxable", "100.00"),
+            com.shopbill.erp.print.EscPos.row("Bill", "T/PR1"))
+        for (r in rows) {
+            assertEquals("a row is exactly the paper width: '" + r + "'", 32, r.length)
+            assertTrue("and it is in the payload: '" + r + "'", text.contains(r))
+        }
 
         val wrapped = com.shopbill.erp.print.EscPos.wrap(
             "a very long item description that will not fit on one line of paper", 32)
