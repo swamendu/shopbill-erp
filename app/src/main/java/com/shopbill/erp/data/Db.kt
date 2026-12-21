@@ -1822,6 +1822,27 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return out
     }
 
+    /**
+     * The lines a label sheet is built from: one per batch of an item, or one for the item
+     * itself when it has no batches. name, batch, expiry, rate, mrp, barcode, qty.
+     */
+    fun labelSpecs(itemId: Long): List<Array<String>> {
+        val it = item(itemId) ?: return emptyList()
+        val out = ArrayList<Array<String>>()
+        val batches = try { batches(itemId) } catch (e: Exception) { emptyList<Batch>() }
+        val live = batches.filter { it.qty > 0 }
+        if (live.isEmpty()) {
+            out.add(arrayOf(it.fullName(), "", "", Money.fmt(it.rate), Money.fmt(it.mrp),
+                it.barcode, Money.qty(it.stock)))
+        } else {
+            for (b in live.sortedBy { it.expiry }) {
+                out.add(arrayOf(it.fullName(), b.batchNo, b.expiry, Money.fmt(it.rate),
+                    Money.fmt(it.mrp), it.barcode, Money.qty(b.qty)))
+            }
+        }
+        return out
+    }
+
     /** Records one batch against an item, from a purchase line that carried a date. */
     fun addBatchFromPurchase(itemId: Long, batchNo: String, expiry: String, qty: Double, cost: Long): Long {
         if (itemId <= 0L || qty <= 0.0) return 0L

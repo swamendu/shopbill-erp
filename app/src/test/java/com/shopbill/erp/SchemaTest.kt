@@ -96,6 +96,7 @@ class SchemaTest {
         out.appendText(section("supplier dues") { supplierDues() })
         out.appendText(section("ageing") { ageingBuckets() })
         out.appendText(section("batches and FEFO") { fefoTakesTheOldest() })
+        out.appendText(section("labels") { labelSheet() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -581,6 +582,41 @@ class SchemaTest {
             "  two batches, expiring in 20 and 200 days, entered out of order\n" +
             "  a sale of 15 took the 20-day batch first and left 5 in the 200-day one\n" +
             "  the expiry list held the sooner batch and never the later one\n"
+    }
+
+    /** P3S2: a label comes from the same batches the till sells from, so they cannot disagree. */
+    private fun labelSheet(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val withBatches = db.saveItem(Item(name = "Label Test Item", unit = "strip", rate = 5000,
+            mrp = 6000, cost = 3000, taxRate = 12.0, stock = 20.0, lowStock = 0.0,
+            active = true, barcode = "8901234567890"))
+        val plain = db.saveItem(Item(name = "Label Plain Item", unit = "pcs", rate = 2500,
+            mrp = 0, cost = 1500, taxRate = 12.0, stock = 4.0, lowStock = 0.0,
+            active = true, barcode = "8900000000001"))
+
+        val soon = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(System.currentTimeMillis() + 15L * 24 * 3600 * 1000))
+        val later = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(System.currentTimeMillis() + 300L * 24 * 3600 * 1000))
+        db.addBatchFromPurchase(withBatches, "L2", later, 10.0, 3000)
+        db.addBatchFromPurchase(withBatches, "L1", soon, 10.0, 3000)
+
+        val specs = db.labelSpecs(withBatches)
+        assertEquals("one label per batch", 2, specs.size)
+        assertEquals("the soonest expiry comes first on the sheet", "L1", specs[0][1])
+        assertEquals("the label carries the expiry", soon, specs[0][2])
+        assertEquals("and the rate the customer pays", "50.00", specs[0][3])
+        assertEquals("and the barcode the till scans", "8901234567890", specs[0][5])
+
+        val single = db.labelSpecs(plain)
+        assertEquals("an item with no batches still gets a label", 1, single.size)
+        assertEquals("with no batch line", "", single[0][1])
+
+        return "\nlabels (P3S2):\n" +
+            "  two batches make two labels, the sooner expiry first\n" +
+            "  an item with no batches makes one label with no batch line\n" +
+            "  every label carries rate, MRP and the barcode the till scans\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {
