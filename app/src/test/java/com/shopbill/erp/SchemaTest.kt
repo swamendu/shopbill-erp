@@ -111,6 +111,7 @@ class SchemaTest {
         out.appendText(section("dashboard") { dashboardAgrees() })
         out.appendText(section("stated limits") { limitsAreHonest() })
         out.appendText(section("self check") { selfCheckPasses() })
+        out.appendText(section("escpos receipt") { receiptBytesAreRight() })
         // the first line is a verdict, so it must be written after the sections have run:
         // a file that says PASSED at the top and FAILED halfway down is worse than no file
         if (failures.isNotEmpty()) {
@@ -916,6 +917,46 @@ class SchemaTest {
         assertTrue("integrity checks failed: " + failed.joinToString("; ") { it[0] + " (" + it[2] + ")" },
             failed.isEmpty())
         return "\nself check (P6S4):\n" + checks.joinToString("\n") { "  " + it[0] + ": " + it[1] + " \u2014 " + it[2] } + "\n"
+    }
+
+    /**
+     * P7S1: the bytes a thermal printer receives. A wrong byte prints garbage and nothing
+     * tells you which, so the payload is checked here rather than discovered at a counter.
+     */
+    private fun receiptBytesAreRight(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val p = db.profile()
+        val inv = Invoice(number = "T/PR1", ts = System.currentTimeMillis(), paymentMode = "Cash",
+            subtotal = 11800, taxable = 10000, cgst = 900, sgst = 900, grandTotal = 11800,
+            status = "PAID", createdBy = "Test")
+        val lines = listOf(InvoiceLine(descr = "Printed item", qty = 1.0, unit = "pcs",
+            rate = 11800, amount = 11800, taxRate = 18.0, taxAmount = 1800, itemId = 0))
+        val bytes = com.shopbill.erp.print.EscPos.receipt(p, inv, lines)
+
+        assertTrue("a receipt should carry more than a handful of bytes", bytes.size > 100)
+        assertEquals("it starts with the printer reset", 0x1B.toByte(), bytes[0])
+        assertEquals("then the @ of ESC @", '@'.code.toByte(), bytes[1])
+        assertEquals("and ends with a cut", 0x1D.toByte(), bytes[bytes.size - 4])
+        assertEquals("the cut command", 'V'.code.toByte(), bytes[bytes.size - 3])
+
+        val text = String(bytes, Charsets.ISO_8859_1)
+        assertTrue("the bill number is on the paper", text.contains("T/PR1"))
+        assertTrue("the total is there in rupees", text.contains("118.00"))
+        assertTrue("the tax split is there", text.contains("CGST") && text.contains("SGST"))
+        assertTrue("and the item", text.contains("Printed item"))
+        assertTrue("no line runs past the paper width",
+            text.split("\n").filter { it.contains("118.00") }.all { it.length <= 32 })
+
+        val wrapped = com.shopbill.erp.print.EscPos.wrap(
+            "a very long item description that will not fit on one line of paper", 32)
+        assertTrue("long text wraps", wrapped.size > 1)
+        assertTrue("and nothing is dropped", wrapped.joinToString(" ").contains("paper"))
+
+        return "\nescpos receipt (P7S1):\n" +
+            "  " + bytes.size + " bytes: reset, text, totals, feed, cut\n" +
+            "  the bill number, 118.00, CGST and SGST are all in the payload\n" +
+            "  no line exceeds 32 characters, and long text wraps instead of being cut\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

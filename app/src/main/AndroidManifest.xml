@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Bluetooth is used only to reach a paired 58 mm receipt printer on the counter.
+         Nothing is scanned for, nothing is sent anywhere else. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <!-- INTERNET is used only for the optional phone-to-phone sync on the shop's own Wi-Fi.
          There is no cloud service, no analytics and no other network code in the app. -->
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -68,6 +72,7 @@
         <activity android:name=".ui.DashboardActivity" android:exported="false"/>
         <activity android:name=".ui.LimitsActivity" android:exported="false"/>
         <activity android:name=".ui.SelfCheckActivity" android:exported="false"/>
+        <activity android:name=".ui.PrinterActivity" android:exported="false"/>
         <activity android:name=".ui.TaxRatesActivity" android:exported="false"/>
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.SyncActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>

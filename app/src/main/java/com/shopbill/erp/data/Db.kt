@@ -1055,6 +1055,24 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return out
     }
 
+    /** The lines of one bill, for reprinting it on paper. */
+    fun invoiceLines(id: Long): List<InvoiceLine> {
+        val out = ArrayList<InvoiceLine>()
+        readableDatabase.rawQuery("SELECT * FROM invoice_items WHERE invoiceId=? ORDER BY id",
+            arrayOf(id.toString())).use { c ->
+            while (c.moveToNext()) {
+                out.add(InvoiceLine(descr = s(c, "descr"), hsn = s(c, "hsn"),
+                    qty = c.getDouble(c.getColumnIndexOrThrow("qty")), unit = s(c, "unit"),
+                    rate = c.getLong(c.getColumnIndexOrThrow("rate")),
+                    amount = c.getLong(c.getColumnIndexOrThrow("amount")),
+                    taxRate = c.getDouble(c.getColumnIndexOrThrow("taxRate")),
+                    taxAmount = c.getLong(c.getColumnIndexOrThrow("taxAmount")),
+                    itemId = c.getLong(c.getColumnIndexOrThrow("itemId"))))
+            }
+        }
+        return out
+    }
+
     fun invoice(id: Long): Invoice? {
         readableDatabase.rawQuery("SELECT * FROM invoices WHERE id=?", arrayOf(id.toString())).use { c ->
             if (!c.moveToFirst()) return null
