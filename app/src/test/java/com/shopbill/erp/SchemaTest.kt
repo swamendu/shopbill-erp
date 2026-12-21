@@ -104,6 +104,7 @@ class SchemaTest {
         out.appendText(section("routes") { routeKeepsOrder() })
         out.appendText(section("dashboard") { dashboardAgrees() })
         out.appendText(section("stated limits") { limitsAreHonest() })
+        out.appendText(section("self check") { selfCheckPasses() })
         // the first line is a verdict, so it must be written after the sections have run:
         // a file that says PASSED at the top and FAILED halfway down is worse than no file
         if (failures.isNotEmpty()) {
@@ -894,6 +895,21 @@ class SchemaTest {
             !text.contains("no ledger"))
         return "\nstated limits (P6S2):\n" +
             "  " + limits.size + " gaps listed, each with a way round, none of them already built\n"
+    }
+
+    /**
+     * P6S4: the shop's own integrity check must pass on everything the rest of this suite
+     * has just done to the database. If a stage broke an invariant, this is where it shows.
+     */
+    private fun selfCheckPasses(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val checks = db.verifyAll()
+        assertTrue("the checks should have run", checks.size >= 7)
+        val failed = checks.filter { it[1] != "ok" }
+        assertTrue("integrity checks failed: " + failed.joinToString("; ") { it[0] + " (" + it[2] + ")" },
+            failed.isEmpty())
+        return "\nself check (P6S4):\n" + checks.joinToString("\n") { "  " + it[0] + ": " + it[1] + " \u2014 " + it[2] } + "\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

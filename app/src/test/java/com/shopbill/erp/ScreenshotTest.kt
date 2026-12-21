@@ -30,6 +30,7 @@ import com.shopbill.erp.ui.ReconcileActivity
 import com.shopbill.erp.ui.RepackActivity
 import com.shopbill.erp.ui.SettingsActivity
 import com.shopbill.erp.ui.TaxRatesActivity
+import com.shopbill.erp.ui.SelfCheckActivity
 import com.shopbill.erp.ui.SetupActivity
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -154,6 +155,7 @@ class ScreenshotTest {
         launch("24-routes", RouteActivity::class.java)
         launch("25-dashboard", DashboardActivity::class.java)
         launch("26-limits", LimitsActivity::class.java)
+        launch("27-self-check", SelfCheckActivity::class.java)
         launch("11-tax-rates", TaxRatesActivity::class.java)
 
         // an existing item, which is the only way to see the packs section added in P1S11

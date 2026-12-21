@@ -1940,6 +1940,69 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             "A revaluation is an accountant's entry, not a shop-floor one.")
     )
 
+    /**
+     * P6S4: the shop's own integrity check, in one list.
+     *
+     * Every line is something that would be wrong in a way a bill could not reveal: books
+     * that do not balance, money stored as a decimal, stock worth more than the items add
+     * up to, batches claiming more than the shelf holds, a ledger entry without its
+     * document. Run before a year end or a hand-over; a failing line is a defect to
+     * report, not a rounding difference.
+     */
+    fun verifyAll(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        fun add(name: String, ok: Boolean, detail: String) {
+            out.add(arrayOf(name, if (ok) "ok" else "FAILED", detail))
+        }
+
+        val t = ledgerTotals()
+        add("Books balance", t[0] == t[1], "Dr " + Money.fmt(t[0]) + " = Cr " + Money.fmt(t[1]))
+
+        var badRefs = 0
+        readableDatabase.rawQuery(
+            """SELECT refType, refId, SUM(debit), SUM(credit) FROM ledger_postings
+               GROUP BY refType, refId HAVING SUM(debit) <> SUM(credit)""", null).use { c ->
+            while (c.moveToNext()) badRefs++
+        }
+        add("Every entry balances on its own", badRefs == 0, badRefs.toString() + " unbalanced")
+
+        var decimals = 0
+        readableDatabase.rawQuery(
+            """SELECT COUNT(*) FROM ledger_postings WHERE typeof(debit) <> 'integer' OR typeof(credit) <> 'integer'""",
+            null).use { c -> if (c.moveToFirst()) decimals = c.getInt(0) }
+        add("Money is stored as whole paise", decimals == 0, decimals.toString() + " values not integer")
+
+        var shelf = 0L
+        readableDatabase.rawQuery("SELECT IFNULL(SUM(CAST(ROUND(stock * cost) AS INTEGER)),0) FROM items WHERE active=1",
+            null).use { c -> if (c.moveToFirst()) shelf = c.getLong(0) }
+        val stock = stockValue()
+        val gap = if (shelf > stock) shelf - stock else stock - shelf
+        add("Stock value adds up", gap <= 1L, "report " + Money.fmt(stock) + ", shelf " + Money.fmt(shelf))
+
+        var negative = 0
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM items WHERE stock < -0.0001", null).use { c ->
+            if (c.moveToFirst()) negative = c.getInt(0)
+        }
+        add("No item is below zero", negative == 0, negative.toString() + " items negative")
+
+        var overBatch = 0
+        readableDatabase.rawQuery(
+            """SELECT COUNT(*) FROM item_batches b JOIN items it ON it.id=b.itemId
+               WHERE b.qty > it.stock + 0.0001""", null).use { c ->
+            if (c.moveToFirst()) overBatch = c.getInt(0)
+        }
+        add("Batches do not exceed the shelf", overBatch == 0, overBatch.toString() + " batches over")
+
+        var orphans = 0
+        readableDatabase.rawQuery(
+            """SELECT COUNT(*) FROM ledger_postings p WHERE p.refType='BILL'
+               AND NOT EXISTS (SELECT 1 FROM invoices i WHERE CAST(i.id AS TEXT) = p.refId)""", null).use { c ->
+            if (c.moveToFirst()) orphans = c.getInt(0)
+        }
+        add("Every bill entry has its bill", orphans == 0, orphans.toString() + " orphans")
+        return out
+    }
+
     // ---------------- routes and beats (P5S2) ----------------
 
     /** The route for a day, made fresh each time: stops in the order they were added. */

@@ -171,7 +171,8 @@ class HomeActivity : BaseActivity() {
                     Triple("Books setup", "Opening & locks") { BooksSetupActivity::class.java },
                     Triple("Connect phones", "Owner & staff sync") { SyncActivity::class.java },
                     Triple("How to use", "Simple guide") { HelpActivity::class.java },
-                    Triple("What it does not do", "Real gaps") { LimitsActivity::class.java }
+                    Triple("What it does not do", "Real gaps") { LimitsActivity::class.java },
+                    Triple("Self check", "Do the books add up") { SelfCheckActivity::class.java }
                 )
             )
             val cashierGroups = listOf("Every day", "Checks")
