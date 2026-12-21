@@ -34,25 +34,31 @@ class SchemaTest {
         val ctx: Context = ApplicationProvider.getApplicationContext()
         val db = Db.get(ctx)
 
-        val packId = db.addPack(Pack(itemId = 7, name = "Bag 50 kg", unit = "bag", factor = 50.0, rate = 215000L))
-        val variantId = db.addVariant(Variant(itemId = 9, size = "L", colour = "Navy", barcode = "CS114-L-NV", rate = 79900L))
-        val batchId = db.addBatch(Batch(outletId = 1, itemId = 12, batchNo = "B2411", expiry = "2027-08-31", qty = 24.0, cost = 4500L))
+        // the pack, the variant and the batch hang off a real item: the earlier version
+        // wrote them against bare ids, and an id that was free then became a real item
+        // later in this suite - which the self check correctly reported as a batch holding
+        // more than its shelf
+        val holder = db.saveItem(Item(name = "Schema Test Item", unit = "pcs", rate = 4500,
+            cost = 4500, taxRate = 0.0, stock = 24.0, lowStock = 0.0, active = true))
+        val packId = db.addPack(Pack(itemId = holder, name = "Bag 50 kg", unit = "bag", factor = 50.0, rate = 215000L))
+        val variantId = db.addVariant(Variant(itemId = holder, size = "L", colour = "Navy", barcode = "CS114-L-NV", rate = 79900L))
+        val batchId = db.addBatch(Batch(outletId = 1, itemId = holder, batchNo = "B2411", expiry = "2027-08-31", qty = 24.0, cost = 4500L))
 
         assertTrue("pack insert returned no row id", packId > 0)
         assertTrue("variant insert returned no row id", variantId > 0)
         assertTrue("batch insert returned no row id", batchId > 0)
 
-        val packs = db.packs(7)
+        val packs = db.packs(holder)
         assertEquals(1, packs.size)
         assertEquals("Bag 50 kg", packs[0].name)
         assertEquals(50.0, packs[0].factor, 0.0001)
 
-        val variants = db.variants(9)
+        val variants = db.variants(holder)
         assertEquals(1, variants.size)
         assertEquals("Navy", variants[0].colour)
         assertEquals("CS114-L-NV", variants[0].barcode)
 
-        val batches = db.batches(12)
+        val batches = db.batches(holder)
         assertEquals(1, batches.size)
         assertEquals("B2411", batches[0].batchNo)
         assertEquals("2027-08-31", batches[0].expiry)
