@@ -100,6 +100,7 @@ class SchemaTest {
         out.appendText(section("wastage") { wastageComesOutOfTheBooks() })
         out.appendText(section("batch workbook") { batchWorkbook() })
         out.appendText(section("recipes") { recipeMakesTheStock() })
+        out.appendText(section("party slabs") { partyRates() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -770,6 +771,34 @@ class SchemaTest {
             "  a run of 100 was refused: " + shortErr + "\n" +
             "  a run of 10 with 2 spoiled left 8 on the shelf and 16.00 in wastage\n" +
             "  the month: 20 made, 2 spoiled, 160.00 of cost; maida used 2 kg, recipe says 2\n"
+    }
+
+    /**
+     * P5S1: the best tier a quantity reaches wins, a slab only ever discounts, and a rate
+     * above MRP is refused.
+     */
+    private fun partyRates(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val id = db.saveItem(Item(name = "Slab Item", unit = "pcs", rate = 10000, mrp = 12000,
+            cost = 7000, taxRate = 0.0, stock = 500.0, lowStock = 0.0, active = true))
+        val key = "9876500009"
+        assertTrue(db.savePartySlab(key, id, 10.0, 9000) == null)
+        assertTrue(db.savePartySlab(key, id, 50.0, 8200) == null)
+
+        assertEquals("one piece pays the shop rate", 10000L, db.rateForParty(key, id, 1.0, 10000))
+        assertEquals("ten pieces reach the first tier", 9000L, db.rateForParty(key, id, 10.0, 10000))
+        assertEquals("fifty pieces reach the better tier", 8200L, db.rateForParty(key, id, 50.0, 10000))
+        assertEquals("a stranger pays the shop rate", 10000L, db.rateForParty("", id, 50.0, 10000))
+
+        // a slab is a discount: a higher rate is ignored rather than applied
+        assertTrue(db.savePartySlab(key, id, 5.0, 11000) == null)
+        assertEquals("a dearer tier never wins", 9000L, db.rateForParty(key, id, 10.0, 10000))
+        assertTrue("above MRP is refused", db.savePartySlab(key, id, 100.0, 13000) != null)
+
+        return "\nparty slabs (P5S1):\n" +
+            "  1 pc 100.00, from 10 pcs 90.00, from 50 pcs 82.00\n" +
+            "  a tier dearer than the shop rate is ignored; above MRP is refused\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

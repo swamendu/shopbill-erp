@@ -223,6 +223,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("CREATE TABLE IF NOT EXISTS repacks(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "ts INTEGER, fromItemId INTEGER, fromName TEXT, fromQty REAL, toItemId INTEGER, " +
             "toName TEXT, toQty REAL, unitCost INTEGER, value INTEGER, wastage REAL, byUser TEXT, note TEXT)")
+        // P5S1: the price a party gets, per item, once they buy enough of it
+        db.execSQL("CREATE TABLE IF NOT EXISTS party_slabs(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "partyKey TEXT, itemId INTEGER, minQty REAL, rate INTEGER, updatedAt INTEGER)")
         // P4S1: a made item is defined by what it eats, and every batch made is a document
         db.execSQL("CREATE TABLE IF NOT EXISTS recipe_lines(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "itemId INTEGER, componentId INTEGER, qty REAL)")
@@ -1864,6 +1867,78 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     }
 
 
+
+
+    // ---------------- party price slabs (P5S1) ----------------
+
+    /** The tiers a party has for one item: minimum quantity, rate. Cheapest tier first. */
+    fun partySlabs(partyKey: String, itemId: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT minQty, rate FROM party_slabs WHERE partyKey=? AND itemId=? ORDER BY minQty DESC",
+            arrayOf(partyKey, itemId.toString())).use { c ->
+            while (c.moveToNext()) out.add(arrayOf(Money.qty(c.getDouble(0)), Money.fmt(c.getLong(1))))
+        }
+        return out
+    }
+
+    /** Every slab on file for a party, item by item: item, min qty, rate. */
+    fun partySlabs(partyKey: String): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT s.itemId, IFNULL(it.name,'?'), s.minQty, s.rate FROM party_slabs s
+               LEFT JOIN items it ON it.id = s.itemId WHERE s.partyKey=? ORDER BY it.name, s.minQty DESC""",
+            arrayOf(partyKey)).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getLong(0).toString(), c.getString(1) ?: "?",
+                    Money.qty(c.getDouble(2)), Money.fmt(c.getLong(3))))
+            }
+        }
+        return out
+    }
+
+    /** Adds or replaces one tier. A rate above MRP is refused: that is an offence. */
+    fun savePartySlab(partyKey: String, itemId: Long, minQty: Double, rate: Long): String? {
+        if (partyKey.isBlank()) return "Which party?"
+        if (itemId <= 0L) return "Which item?"
+        if (minQty <= 0.0) return "From how many?"
+        if (rate <= 0L) return "What rate?"
+        val it = item(itemId) ?: return "That item is no longer in the list"
+        if (it.mrp > 0L && rate > it.mrp) return "Above MRP \u20B9" + Money.fmt(it.mrp) + " is not allowed"
+        val cv = ContentValues()
+        cv.put("partyKey", partyKey); cv.put("itemId", itemId)
+        cv.put("minQty", minQty); cv.put("rate", rate); cv.put("updatedAt", System.currentTimeMillis())
+        // one tier per quantity: saving the same threshold twice replaces it
+        writableDatabase.delete("party_slabs", "partyKey=? AND itemId=? AND minQty=?",
+            arrayOf(partyKey, itemId.toString(), minQty.toString()))
+        writableDatabase.insert("party_slabs", null, cv)
+        return null
+    }
+
+    fun deletePartySlabs(partyKey: String, itemId: Long) {
+        writableDatabase.delete("party_slabs", "partyKey=? AND itemId=?", arrayOf(partyKey, itemId.toString()))
+    }
+
+    /**
+     * The rate this party should be billed at for this quantity.
+     *
+     * The best tier the quantity reaches wins, and it can never exceed the item's own rate
+     * — a slab is a discount for volume, not a surcharge. With no party, or no tier that
+     * fits, the shop's own rate stands.
+     */
+    fun rateForParty(partyKey: String, itemId: Long, qty: Double, baseRate: Long): Long {
+        if (partyKey.isBlank() || itemId <= 0L || qty <= 0.0) return baseRate
+        var best = baseRate
+        readableDatabase.rawQuery(
+            "SELECT rate FROM party_slabs WHERE partyKey=? AND itemId=? AND minQty <= ?",
+            arrayOf(partyKey, itemId.toString(), qty.toString())).use { c ->
+            while (c.moveToNext()) {
+                val r = c.getLong(0)
+                if (r in 1 until best) best = r
+            }
+        }
+        return best
+    }
 
     // ---------------- recipes and production (P4S1) ----------------
 

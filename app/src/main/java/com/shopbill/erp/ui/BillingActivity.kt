@@ -470,8 +470,16 @@ class BillingActivity : BaseActivity() {
         if (!allowed(item)) { refuse(item); return }
         val existing = cart.firstOrNull { it.item.id == item.id }
         if (existing != null) existing.qty += 1.0
-        else cart.add(CartLine(item = item, qty = 1.0, rate = item.rate))
+        else cart.add(CartLine(item = item, qty = 1.0, rate = partyRate(item, 1.0)))
         renderCart()
+    }
+
+    /** The party on the bill may buy at a better rate than the shelf price. */
+    private fun partyRate(item: Item, qty: Double): Long {
+        if (!this::custPhone.isInitialized) return item.rate
+        val key = custPhone.text.toString().trim()
+        if (key.isBlank()) return item.rate
+        return try { db.rateForParty(key, item.id, qty, item.rate) } catch (e: Exception) { item.rate }
     }
 
     /** Adds a line with a given quantity. The money path is addToCart's, unchanged. */

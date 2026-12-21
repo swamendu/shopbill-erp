@@ -19,6 +19,7 @@ import com.shopbill.erp.ui.CashBookActivity
 import com.shopbill.erp.ui.DayBookActivity
 import com.shopbill.erp.ui.ExpiryActivity
 import com.shopbill.erp.ui.LabelActivity
+import com.shopbill.erp.ui.PartySlabsActivity
 import com.shopbill.erp.ui.RecipeActivity
 import com.shopbill.erp.ui.WastageActivity
 import com.shopbill.erp.ui.LedgerActivity
@@ -146,6 +147,7 @@ class ScreenshotTest {
         launch("20-labels", LabelActivity::class.java)
         launch("21-wastage", WastageActivity::class.java)
         launch("22-recipes", RecipeActivity::class.java)
+        launch("23-party-slabs", PartySlabsActivity::class.java)
         launch("11-tax-rates", TaxRatesActivity::class.java)
 
         // an existing item, which is the only way to see the packs section added in P1S11

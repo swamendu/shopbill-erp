@@ -15,7 +15,7 @@ on:
         default: 'false'
 
 env:
-  STAGE: P4S3
+  STAGE: P5S1
 
 permissions:
   contents: write
