@@ -96,4 +96,4 @@ self check (P6S4):
   Batches do not exceed the shelf: ok — 0 batches over
   Every bill entry has its bill: ok — 0 orphans
 
-escpos receipt: FAILED — no line runs past the paper width
+escpos receipt: FAILED — these lines run past the paper: Ea-------------------------------- | ETOTAL                     118.00 | EPaid by                     Cash
