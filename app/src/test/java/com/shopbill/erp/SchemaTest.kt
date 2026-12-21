@@ -517,11 +517,13 @@ class SchemaTest {
 
         val row = db.customerAgeing(now).firstOrNull { it[0] == "9876500001" }
         assertTrue("the customer should age", row != null)
-        assertEquals("the fresh bill stays fresh", "500.00", row!![2])
-        assertEquals("nothing in 31-60", "0.00", row[3])
-        assertEquals("nothing in 61-90", "0.00", row[4])
-        assertEquals("the old bill keeps what was not paid", "600.00", row[5])
-        assertEquals("and the total is the two together", "1100.00", row[6])
+        // compared in paise, not in formatted text: the grouping of 1,100.00 is the
+        // formatter's business, and asserting the string tested the formatter instead
+        assertEquals("the fresh bill stays fresh", 50000L, Money.p(row!![2]))
+        assertEquals("nothing in 31-60", 0L, Money.p(row[3]))
+        assertEquals("nothing in 61-90", 0L, Money.p(row[4]))
+        assertEquals("the old bill keeps what was not paid", 60000L, Money.p(row[5]))
+        assertEquals("and the total is the two together", 110000L, Money.p(row[6]))
 
         // a distributor: one purchase, one part payment, all of it fresh
         val item = db.saveItem(Item(name = "Ageing item", unit = "pcs", rate = 11800,
@@ -530,8 +532,8 @@ class SchemaTest {
         db.paySupplier("Age Distributor", 5000, "Cash", "", "Test")
         val sup = db.supplierAgeing(now).firstOrNull { it[0] == "Age Distributor" }
         assertTrue("the distributor should age", sup != null)
-        assertEquals("fresh dues sit in 0-30", "68.00", sup!![2])
-        assertEquals("and add up", "68.00", sup[6])
+        assertEquals("fresh dues sit in 0-30", 6800L, Money.p(sup!![2]))
+        assertEquals("and add up", 6800L, Money.p(sup[6]))
 
         return "\nageing (P2S5):\n" +
             "  1,000 from 100 days ago and 500 from 10 days ago, 400 paid\n" +
