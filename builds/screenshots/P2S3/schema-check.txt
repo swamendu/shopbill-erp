@@ -31,4 +31,7 @@ locked months and opening balances (P2S2):
   cancelling a bill in the locked month was refused: 2026-11 is locked — unlock the month before cancelling a bill in it
   unlocked again, the month is open
 
-reconciliation: FAILED — still owed expected:<[6]00.00> but was:<[1,0]00.00>
+reconciliation (P2S3):
+  output tax: bills 18.00, ledger 18.00 (agree)
+  a credit sale of 1,000.00 with 400.00 paid leaves 600.00 owed, and the statement adds to it
+  a backdated bill in a locked month was refused and posted nothing
