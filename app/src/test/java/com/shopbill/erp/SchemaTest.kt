@@ -390,6 +390,16 @@ class SchemaTest {
         assertEquals("no input tax on a sale", 0L, r[2])
         assertEquals("no input tax in the ledger either", 0L, r[3])
 
+        // a purchase bill with tax: the input side must agree too, in the right direction
+        val supItem = db.saveItem(Item(name = "Test Purchase Item", unit = "pcs", rate = 11800,
+            cost = 10000, taxRate = 18.0, stock = 0.0, lowStock = 0.0, active = true))
+        db.savePurchase("Test Distributor", "TP/1",
+            listOf(db.item(supItem)!! to (1.0 to 11800L)), "", now, 11800)
+        val r2 = db.taxReconciliation(month)
+        assertTrue("input tax should be counted", r2[2] > 0L)
+        assertEquals("input tax: bills and ledger agree", r2[2], r2[3])
+        assertEquals("and it is a positive figure, not a credit read backwards", 1800L, r2[3])
+
         // a customer on credit: 1,000 billed, 400 paid, 600 still owed
         db.saveInvoice(
             Invoice(number = "T/C1", ts = now, paymentMode = "Credit",

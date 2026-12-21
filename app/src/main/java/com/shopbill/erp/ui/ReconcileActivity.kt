@@ -81,7 +81,9 @@ class ReconcileActivity : BaseActivity() {
         tax.addView(line("Input tax in the ledger", r[3]))
         tax.addView(verdict(inOk, r[2] - r[3]))
         tax.addView(Ui.rule(this))
-        tax.addView(Ui.kv(this, "Net payable this month", "\u20B9" + Money.fmt(r[0] - r[2]), true))
+        val net = r[0] - r[2]
+        tax.addView(Ui.kv(this, if (net < 0) "Credit carried to next month" else "Net payable this month",
+            "\u20B9" + Money.fmt(if (net < 0) -net else net), true))
         box.addView(tax)
         box.addView(Ui.gap(this, 12f))
 

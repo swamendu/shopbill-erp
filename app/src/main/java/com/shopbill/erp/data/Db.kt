@@ -1711,16 +1711,25 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 "WHERE ts >= ? AND ts < ?", arrayOf(start.toString(), end.toString())).use { c ->
             if (c.moveToFirst()) inBills = c.getLong(0)
         }
-        val outLedger = accountForMonth("GST_OUT", start, end)
-        val inLedger = accountForMonth("GST_IN", start, end)
+        // each tax account is read in its own direction: GST payable is a credit,
+        // GST credit on purchases is a debit, so the two must not share a sign
+        val outLedger = accountForMonth("GST_OUT", start, end, creditNatural = true)
+        val inLedger = accountForMonth("GST_IN", start, end, creditNatural = false)
         return arrayOf(outBills, outLedger, inBills, inLedger)
     }
 
-    /** The credit side of an account for a period, which is what a tax account carries. */
-    private fun accountForMonth(account: String, start: Long, end: Long): Long {
+    /**
+     * An account's movement for a period, in the direction it naturally carries: a
+     * liability grows on the credit side, an asset on the debit side. Reading both the
+     * same way turned input credit into a negative number and made a matching month look
+     * like a 62.86 difference.
+     */
+    private fun accountForMonth(account: String, start: Long, end: Long, creditNatural: Boolean): Long {
+        val expr = if (creditNatural) "IFNULL(SUM(credit),0) - IFNULL(SUM(debit),0)"
+                   else "IFNULL(SUM(debit),0) - IFNULL(SUM(credit),0)"
         readableDatabase.rawQuery(
-            "SELECT IFNULL(SUM(credit),0) - IFNULL(SUM(debit),0) FROM ledger_postings " +
-                "WHERE accountCode=? AND ts >= ? AND ts < ?", arrayOf(account, start.toString(), end.toString())).use { c ->
+            "SELECT $expr FROM ledger_postings WHERE accountCode=? AND ts >= ? AND ts < ?",
+            arrayOf(account, start.toString(), end.toString())).use { c ->
             if (c.moveToFirst()) return c.getLong(0)
         }
         return 0L
