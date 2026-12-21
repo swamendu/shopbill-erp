@@ -98,6 +98,7 @@ class SchemaTest {
         out.appendText(section("batches and FEFO") { fefoTakesTheOldest() })
         out.appendText(section("labels") { labelSheet() })
         out.appendText(section("wastage") { wastageComesOutOfTheBooks() })
+        out.appendText(section("batch workbook") { batchWorkbook() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -659,6 +660,42 @@ class SchemaTest {
             "  3 of 10 written off a batch at 30.00 a unit: batch 7, item 7\n" +
             "  stock value fell 90.00 and wastage carries 90.00, books still balance\n" +
             "  writing off 20 against a batch of 7 was refused: " + refused + "\n"
+    }
+
+    /**
+     * P3S4: the expiry list is a to-do, so each row must carry the ids that let a tap
+     * write the batch off, and the workbook must carry all three sheets.
+     */
+    private fun batchWorkbook(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val id = db.saveItem(Item(name = "Workbook Item", unit = "kg", rate = 5000,
+            cost = 3000, taxRate = 0.0, stock = 6.0, lowStock = 0.0, active = true))
+        val exp = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(System.currentTimeMillis() + 10L * 24 * 3600 * 1000))
+        db.addBatchFromPurchase(id, "WB1", exp, 6.0, 3000)
+
+        val rows = db.expiringSoon(30)
+        val row = rows.firstOrNull { it[0] == "WB1" }
+        assertTrue("the batch should be listed", row != null)
+        assertEquals("the row carries the item id", id.toString(), row!![7])
+        assertTrue("the row carries the batch id", (row[8].toLongOrNull() ?: 0L) > 0L)
+
+        // writing it off through the ids the list carries must work
+        val err = db.writeOffWastage(row[7].toLong(), row[8].toLong(), 6.0, "Expired", "list", "Test")
+        assertTrue("write-off from the list failed: " + (err ?: ""), err == null)
+        assertTrue("and it leaves the expiry list", db.expiringSoon(30).none { it[0] == "WB1" })
+
+        val wb = db.stockWorkbook()
+        assertEquals("three sheets", 3, wb.size)
+        assertEquals("stock by batch", "Stock by batch", wb[0].name)
+        assertEquals("expiring", "Expiring in 30 days", wb[1].name)
+        assertEquals("written off", "Written off", wb[2].name)
+
+        return "\nbatch workbook (P3S4):\n" +
+            "  every expiry row carries the item and batch id a tap needs\n" +
+            "  writing off from the list worked and removed the row\n" +
+            "  the workbook carries stock by batch, expiring, written off\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

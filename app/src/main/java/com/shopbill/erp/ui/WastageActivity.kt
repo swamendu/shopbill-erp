@@ -1,7 +1,10 @@
 package com.shopbill.erp.ui
 
+import android.net.Uri
 import android.os.Bundle
 import android.widget.LinearLayout
+import androidx.activity.result.contract.ActivityResultContracts
+import com.shopbill.erp.util.Xlsx
 import com.shopbill.erp.data.Batch
 import com.shopbill.erp.data.Item
 import com.shopbill.erp.util.Money
@@ -19,6 +22,17 @@ class WastageActivity : BaseActivity() {
     private lateinit var box: LinearLayout
     private var picked: Item? = null
 
+    private val exportSheet = registerForActivityResult(ActivityResultContracts.CreateDocument(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { out -> Xlsx.write(out, db.stockWorkbook()) }
+            Ui.toast(this, "Workbook saved")
+        } catch (e: Exception) {
+            Ui.toast(this, "Could not write the file: " + (e.message ?: ""))
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen("Wastage", back = true) { root ->
@@ -32,6 +46,13 @@ class WastageActivity : BaseActivity() {
                     .setNegativeButton("Cancel", null).show()
             }
             root.addView(pick, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(Ui.gap(this, 8f))
+            val export = Ui.btn(this, "Export batch stock, expiry and write-offs", false)
+            export.setOnClickListener {
+                try { exportSheet.launch("ShopBill-batches.xlsx") }
+                catch (e: Exception) { Ui.toast(this, "Could not open the file picker") }
+            }
+            root.addView(export, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 12f))
             box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(box)

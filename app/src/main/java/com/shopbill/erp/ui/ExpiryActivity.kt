@@ -37,6 +37,25 @@ class ExpiryActivity : BaseActivity() {
 
     override fun onResume() { super.onResume(); if (this::box.isInitialized) render() }
 
+    /** The list is a to-do, not a report: a tap writes the whole batch off, with a reason. */
+    private fun writeOffRow(r: Array<String>) {
+        val itemId = r[7].toLongOrNull() ?: 0L
+        val batchId = r[8].toLongOrNull() ?: 0L
+        val qty = r[4].replace(",", "").toDoubleOrNull() ?: 0.0
+        if (itemId <= 0L || batchId <= 0L || qty <= 0.0) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle(r[1] + (if (r[0].isNotBlank()) "  \u00b7  " + r[0] else ""))
+            .setMessage("Write off " + r[4] + " " + r[2] + " worth \u20B9" + r[5] +
+                ", expiring " + r[3] + "? The value comes out of stock and into wastage.")
+            .setPositiveButton("Write off") { _, _ ->
+                val err = db.writeOffWastage(itemId, batchId, qty, "Expired", "from the expiry list", Session.user)
+                if (err != null) { Ui.toast(this, err); return@setPositiveButton }
+                Ui.toast(this, "Written off")
+                render()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private fun render() {
         box.removeAllViews()
         box.addView(Ui.tv(this, "Expiring within $days days", 13f, Ui.MUTED))
@@ -60,8 +79,9 @@ class ExpiryActivity : BaseActivity() {
                 line.addView(Ui.tv(this, r[5], 11f, Ui.INK, true),
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f))
                 card.addView(line)
-                card.addView(Ui.tv(this, r[3] + (if (r[6] == "EXPIRED") "  \u00b7  already past" else ""), 10f,
-                    if (r[6] == "EXPIRED") Ui.DANGER else Ui.MUTED))
+                card.addView(Ui.tv(this, r[3] + (if (r[6] == "EXPIRED") "  \u00b7  already past" else "") +
+                    "  \u00b7  tap to write off", 10f, if (r[6] == "EXPIRED") Ui.DANGER else Ui.MUTED))
+                line.setOnClickListener { writeOffRow(r) }
             }
             card.addView(Ui.rule(this))
             card.addView(Ui.kv(this, "Value at cost", "\u20B9" + Money.fmt(value), true))

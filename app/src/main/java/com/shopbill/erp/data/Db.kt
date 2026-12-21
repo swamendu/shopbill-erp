@@ -1811,7 +1811,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         val untilText = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(until.time)
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         readableDatabase.rawQuery(
-            """SELECT b.batchNo, it.name, it.unit, b.expiry, b.qty, b.cost
+            """SELECT b.batchNo, it.name, it.unit, b.expiry, b.qty, b.cost, it.id, b.id
                FROM item_batches b JOIN items it ON it.id = b.itemId
                WHERE b.qty > 0 AND IFNULL(b.expiry,'') <> '' AND b.expiry <= ?
                ORDER BY b.expiry, it.name""", arrayOf(untilText)).use { c ->
@@ -1821,7 +1821,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
                 val cost = c.getLong(5)
                 out.add(arrayOf(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "",
                     expiry, Money.qty(qty), Money.fmt(Money.mul(cost, qty)),
-                    if (expiry < today) "EXPIRED" else "soon"))
+                    if (expiry < today) "EXPIRED" else "soon",
+                    c.getLong(6).toString(), c.getLong(7).toString()))
             }
         }
         return out
@@ -1927,6 +1928,34 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             }
         }
         return out
+    }
+
+    /** The batch workbook: stock by batch, what is expiring, what was written off. */
+    fun stockWorkbook(days: Int = 30): List<com.shopbill.erp.util.Xlsx.Sheet> {
+        val stock = ArrayList<List<Any?>>()
+        for (r in stockByBatch()) {
+            stock.add(listOf(r[0], r[1], r[2], r[3], r[4], Money.p(r[5])))
+        }
+        val byBatch = com.shopbill.erp.util.Xlsx.Sheet("Stock by batch",
+            listOf("Item", "Unit", "Batch", "Expiry", "Qty", "Value"), stock,
+            listOf(30, 8, 16, 12, 10, 14))
+
+        val exp = ArrayList<List<Any?>>()
+        for (r in expiringSoon(days)) {
+            exp.add(listOf(r[1], r[0], r[3], r[4], Money.p(r[5]), r[6]))
+        }
+        val expiring = com.shopbill.erp.util.Xlsx.Sheet("Expiring in $days days",
+            listOf("Item", "Batch", "Expiry", "Qty", "Value", "Status"), exp,
+            listOf(30, 16, 12, 10, 14, 12))
+
+        val wast = ArrayList<List<Any?>>()
+        for (r in wastage(500)) {
+            wast.add(listOf(r[0], r[1], r[2], r[3], Money.p(r[4]), r[5], r[6]))
+        }
+        val written = com.shopbill.erp.util.Xlsx.Sheet("Written off",
+            listOf("When", "Item", "Batch", "Qty", "Value", "Reason", "By"), wast,
+            listOf(18, 30, 14, 10, 14, 20, 16))
+        return listOf(byBatch, expiring, written)
     }
 
     /** Stock as the shelf actually holds it: item, batch, expiry, qty, value — batches first. */
