@@ -93,6 +93,7 @@ class SchemaTest {
         out.appendText(section("repack") { repackKeepsValue() })
         out.appendText(section("locks and opening") { locksAndOpening() })
         out.appendText(section("reconciliation") { reconciles() })
+        out.appendText(section("supplier dues") { supplierDues() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -440,6 +441,53 @@ class SchemaTest {
             "  output tax: bills " + Money.fmt(r[0]) + ", ledger " + Money.fmt(r[1]) + " (agree)\n" +
             "  a credit sale of 1,000.00 with 400.00 paid leaves 600.00 owed, and the statement adds to it\n" +
             "  a backdated bill in a locked month was refused and posted nothing\n"
+    }
+
+    /**
+     * P2S4: what was bought and what was paid are two different facts, and the balance
+     * between them is what the shop actually owes. The ledger must carry the same figure.
+     */
+    private fun supplierDues(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val item = db.saveItem(Item(name = "Test Dues Item", unit = "pcs", rate = 11800,
+            cost = 10000, taxRate = 18.0, stock = 0.0, lowStock = 0.0, active = true))
+        db.savePurchase("Dues Distributor", "DD/1", listOf(db.item(item)!! to (1.0 to 11800L)), "", System.currentTimeMillis(), 11800)
+
+        val afterBill = db.supplierBalances().firstOrNull { it[0] == "Dues Distributor" }
+        assertTrue("the purchase should be on the supplier's account", afterBill != null)
+        assertEquals("billed", "118.00", afterBill!![1])
+        assertEquals("paid", "0.00", afterBill[2])
+        assertEquals("owed", "118.00", afterBill[3])
+
+        // the ledger account is cumulative across this test's other purchases, so the
+        // payment is checked as a movement, not as a balance
+        val payableBefore = db.ledgerTrial().firstOrNull { it[0] == "PAYABLE" }
+        val err = db.paySupplier("Dues Distributor", 5000, "Cash", "part", "Test")
+        assertTrue("the payment was refused: " + (err ?: ""), err == null)
+
+        val afterPay = db.supplierBalances().firstOrNull { it[0] == "Dues Distributor" }!!
+        assertEquals("paid after the payment", "50.00", afterPay[2])
+        assertEquals("owed after the payment", "68.00", afterPay[3])
+        val payableAfter = db.ledgerTrial().firstOrNull { it[0] == "PAYABLE" }!!
+        assertEquals("the payment came off the supplier account",
+            Money.p(payableBefore!![5]) - 5000, Money.p(payableAfter[5]))
+        assertEquals("the supplier's balance moved by the same amount",
+            Money.p(afterBill[3]) - 5000, Money.p(afterPay[3]))
+        assertEquals("the books still balance", db.ledgerTotals()[0], db.ledgerTotals()[1])
+
+        val st = db.supplierStatement("Dues Distributor")
+        assertEquals("bill and payment on the statement", 2, st.size)
+        assertEquals("the statement adds up", "68.00", st.last()[4])
+
+        val wb = db.reconcileWorkbook(
+            java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis())))
+        assertEquals("the workbook now carries three sheets", 3, wb.size)
+
+        return "\nsupplier dues (P2S4):\n" +
+            "  billed 118.00, paid 50.00, owed 68.00\n" +
+            "  the payment took " + Money.fmt(5000) + " off the supplier account in the ledger\n" +
+            "  the statement adds up to the same figure\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

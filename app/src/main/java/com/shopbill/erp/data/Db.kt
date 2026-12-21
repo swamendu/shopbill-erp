@@ -222,6 +222,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         db.execSQL("CREATE TABLE IF NOT EXISTS repacks(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "ts INTEGER, fromItemId INTEGER, fromName TEXT, fromQty REAL, toItemId INTEGER, " +
             "toName TEXT, toQty REAL, unitCost INTEGER, value INTEGER, wastage REAL, byUser TEXT, note TEXT)")
+        // P2S4: what was paid to a distributor, so "you owe" is a fact and not a guess
+        db.execSQL("CREATE TABLE IF NOT EXISTS supplier_payments(id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "ts INTEGER, supplierKey TEXT, supplierName TEXT, amount INTEGER, mode TEXT, note TEXT, byUser TEXT)")
         // P2S2: a locked month cannot be rewritten, and a shop that starts mid-year
         // states what it already had before the app ever saw a bill.
         db.execSQL("CREATE TABLE IF NOT EXISTS period_locks(month TEXT PRIMARY KEY, lockedAt INTEGER, " +
@@ -1685,6 +1688,86 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     }
 
 
+
+    // ---------------- supplier payments (P2S4) ----------------
+
+    private fun postSupplierPayment(db: SQLiteDatabase, id: Long, ts: Long, amount: Long, name: String, mode: String) {
+        val ref = id.toString()
+        clearPostings(db, "SUPPLIER", ref)
+        postRaw(db, ts, "PAYABLE", amount, 0L, "SUPPLIER", ref, "Paid " + name)
+        postRaw(db, ts, cashAccountFor(mode), 0L, amount, "SUPPLIER", ref, "Paid " + name + " by " + mode)
+    }
+
+    /** Records money paid to a distributor. Refuses a locked month, like every other posting. */
+    fun paySupplier(name: String, amount: Long, mode: String = "Cash", note: String = "",
+                    by: String = ""): String? {
+        val key = name.trim()
+        if (key.isBlank()) return "Which supplier?"
+        if (amount <= 0L) return "How much was paid?"
+        val now = System.currentTimeMillis()
+        if (isLockedMonth(monthOf(now))) return monthOf(now) + " is locked"
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues()
+            cv.put("ts", now); cv.put("supplierKey", key); cv.put("supplierName", key)
+            cv.put("amount", amount); cv.put("mode", mode); cv.put("note", note)
+            cv.put("byUser", by.ifBlank { com.shopbill.erp.ui.Session.user })
+            val id = db.insert("supplier_payments", null, cv)
+            postSupplierPayment(db, id, now, amount, key, mode)
+            db.setTransactionSuccessful()
+            audit("Supplier payment", key + " \u20B9" + Money.fmt(amount) + " by " + mode)
+            return null
+        } catch (e: Exception) {
+            return "Could not save the payment: " + (e.message ?: "")
+        } finally { db.endTransaction() }
+    }
+
+    /** What each distributor is still owed: name, billed, paid, balance. */
+    fun supplierBalances(): List<Array<String>> {
+        val billed = LinkedHashMap<String, Long>()
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(NULLIF(supplier,''),'Unnamed'), SUM(total) FROM purchases GROUP BY 1", null).use { c ->
+            while (c.moveToNext()) billed[c.getString(0) ?: "Unnamed"] = c.getLong(1)
+        }
+        val paid = HashMap<String, Long>()
+        readableDatabase.rawQuery(
+            "SELECT supplierKey, SUM(amount) FROM supplier_payments GROUP BY 1", null).use { c ->
+            while (c.moveToNext()) paid[c.getString(0)] = c.getLong(1)
+        }
+        val out = ArrayList<Array<String>>()
+        for ((k, b) in billed) {
+            val p = paid[k] ?: 0L
+            out.add(arrayOf(k, Money.fmt(b), Money.fmt(p), Money.fmt(b - p)))
+        }
+        out.sortByDescending { Money.p(it[3]) }
+        return out
+    }
+
+    /** One distributor's statement: purchases in, payments out, balance after each line. */
+    fun supplierStatement(key: String): List<Array<String>> {
+        val rows = ArrayList<Triple<Long, String, Long>>()
+        readableDatabase.rawQuery(
+            "SELECT ts, IFNULL(billNo,''), total FROM purchases WHERE IFNULL(NULLIF(supplier,''),'Unnamed')=?",
+            arrayOf(key)).use { c ->
+            while (c.moveToNext()) rows.add(Triple(c.getLong(0), "Bill " + (c.getString(1) ?: ""), c.getLong(2)))
+        }
+        readableDatabase.rawQuery(
+            "SELECT ts, amount, IFNULL(mode,'') FROM supplier_payments WHERE supplierKey=?", arrayOf(key)).use { c ->
+            while (c.moveToNext()) rows.add(Triple(c.getLong(0), "Paid by " + (c.getString(2) ?: "Cash"), -c.getLong(1)))
+        }
+        rows.sortBy { it.first }
+        val out = ArrayList<Array<String>>()
+        var bal = 0L
+        for (r in rows) {
+            bal += r.third
+            out.add(arrayOf(tsDate(r.first), r.second,
+                if (r.third > 0L) Money.fmt(r.third) else "", if (r.third < 0L) Money.fmt(-r.third) else "",
+                Money.fmt(bal)))
+        }
+        return out
+    }
+
     // ---------------- reconciliation (P2S3) ----------------
 
     /**
@@ -1802,7 +1885,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         }
         val who = com.shopbill.erp.util.Xlsx.Sheet("Customers owe",
             listOf("Customer", "Phone", "Billed", "Paid", "Balance"), parties, listOf(26, 16, 14, 14, 14))
-        return listOf(tax, who)
+
+        val owed = ArrayList<List<Any?>>()
+        for (s in supplierBalances()) {
+            owed.add(listOf(s[0], Money.p(s[1]), Money.p(s[2]), Money.p(s[3])))
+        }
+        val sup = com.shopbill.erp.util.Xlsx.Sheet("Suppliers owed",
+            listOf("Supplier", "Billed", "Paid", "Balance"), owed, listOf(30, 14, 14, 14))
+        return listOf(tax, who, sup)
     }
 
     // ---------------- company structure ----------------

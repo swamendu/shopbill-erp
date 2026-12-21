@@ -118,9 +118,27 @@ class ReconcileActivity : BaseActivity() {
         box.addView(export, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         box.addView(Ui.gap(this, 12f))
 
-        val note = Ui.card(this)
-        note.addView(Ui.tv(this, "Supplier dues are not shown: the app records what you bought, not what you have paid the distributor. Until payments to suppliers are recorded, a supplier statement would be a guess.", 11f, Ui.MUTED))
-        box.addView(note)
+        box.addView(Ui.tv(this, "Who you owe", 14f, Ui.INK, true))
+        box.addView(Ui.gap(this, 6f))
+        val owed = try { db.supplierBalances() } catch (e: Exception) { emptyList<Array<String>>() }
+        val owedCard = Ui.card(this)
+        if (owed.isEmpty()) {
+            owedCard.addView(Ui.tv(this, "No purchase bills recorded yet.", 12f, Ui.MUTED))
+        } else {
+            var totalOwed = 0L
+            for (s in owed) {
+                totalOwed += Money.p(s[3])
+                val line = Ui.row(this)
+                line.addView(Ui.tv(this, s[0], 12f, Ui.INK), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                line.addView(Ui.tv(this, "\u20B9" + s[3], 12f, Ui.INK, true))
+                line.setOnClickListener { supplierSheet(s[0]) }
+                owedCard.addView(line)
+            }
+            owedCard.addView(Ui.rule(this))
+            owedCard.addView(Ui.kv(this, "Total you owe", "\u20B9" + Money.fmt(totalOwed), true))
+            owedCard.addView(Ui.tv(this, "Tap a distributor for the statement, or to record a payment.", 11f, Ui.MUTED))
+        }
+        box.addView(owedCard)
     }
 
     private fun line(label: String, amount: Long): LinearLayout = Ui.kv(this, label, "\u20B9" + Money.fmt(amount))
@@ -133,6 +151,38 @@ class ReconcileActivity : BaseActivity() {
         val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         holder.addView(t)
         return holder
+    }
+
+    /** A distributor's statement, with the one action that changes it: record a payment. */
+    private fun supplierSheet(name: String) {
+        val rows = try { db.supplierStatement(name) } catch (e: Exception) { emptyList<Array<String>>() }
+        val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        if (rows.isEmpty()) holder.addView(Ui.tv(this, "Nothing recorded for this distributor.", 12f, Ui.MUTED))
+        for (r in rows) {
+            val line = Ui.row(this)
+            line.addView(Ui.tv(this, r[0] + "  " + r[1], 11f, Ui.INK),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f))
+            line.addView(Ui.tv(this, if (r[2].isNotBlank()) r[2] else "\u2212" + r[3], 11f, Ui.MUTED),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f))
+            line.addView(Ui.tv(this, r[4], 11f, Ui.INK, true),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f))
+            holder.addView(line)
+        }
+        val amount = Ui.field(this, holder, "Amount paid now", "", decimal = true)
+        val modes = listOf("Cash", "UPI", "Card")
+        holder.addView(Ui.label(this, "How it was paid"))
+        val sp = Ui.spinner(this, modes)
+        holder.addView(sp)
+        val note = Ui.field(this, holder, "Note (optional)", "")
+        android.app.AlertDialog.Builder(this).setTitle(name).setView(holder)
+            .setPositiveButton("Record payment") { _, _ ->
+                val amt = Money.p(amount.text.toString())
+                if (amt <= 0L) { Ui.toast(this, "Enter how much was paid"); return@setPositiveButton }
+                val err = db.paySupplier(name, amt, modes[sp.selectedItemPosition], note.text.toString().trim(), Session.user)
+                if (err != null) { Ui.toast(this, err); return@setPositiveButton }
+                Ui.toast(this, "Payment recorded")
+                render()
+            }.setNegativeButton("Close", null).show()
     }
 
     private fun statement(key: String, name: String) {

@@ -15,8 +15,8 @@ android {
         applicationId "com.shopbill.erp"
         minSdk 24
         targetSdk 34
-        versionCode 109
-        versionName "2.03-P2S3"
+        versionCode 110
+        versionName "2.04-P2S4"
     }
     buildFeatures { buildConfig true }
     flavorDimensions "app"
