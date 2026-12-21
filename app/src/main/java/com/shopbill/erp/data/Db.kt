@@ -2004,6 +2004,77 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         } finally { db.endTransaction() }
     }
 
+    /** Units made, units spoiled and what the runs cost, for a period. */
+    fun productionSummary(from: Long, to: Long): Array<Long> {
+        var units = 0L
+        var cost = 0L
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(SUM(batches),0), IFNULL(SUM(value),0) FROM production_runs WHERE ts >= ? AND ts <= ?",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            if (c.moveToFirst()) { units = c.getLong(0); cost = c.getLong(1) }
+        }
+        var spoiled = 0L
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(SUM(qty),0) FROM wastage WHERE reason='Spoiled in production' AND ts >= ? AND ts <= ?",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            if (c.moveToFirst()) spoiled = c.getLong(0)
+        }
+        return arrayOf(units, spoiled, cost)
+    }
+
+    /**
+     * What the kitchen used against what the recipe says it should have used.
+     *
+     * The two figures come from different places on purpose: the recipe is what the shop
+     * believes, the stock moves are what happened. A gap is either a recipe that no longer
+     * matches how the food is made, or raw material leaving the store without a sale.
+     */
+    fun rawUsage(from: Long, to: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            """SELECT it.name, it.unit, SUM(-sm.qty) FROM stock_moves sm JOIN items it ON it.id = sm.itemId
+               WHERE sm.type='MADE' AND sm.ts >= ? AND sm.ts <= ? GROUP BY it.id ORDER BY it.name""",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getString(0) ?: "", c.getString(1) ?: "", Money.qty(c.getDouble(2)), ""))
+            }
+        }
+        // what the recipes called for, from the units actually made
+        val expected = HashMap<String, Double>()
+        readableDatabase.rawQuery(
+            "SELECT itemId, SUM(batches) FROM production_runs WHERE ts >= ? AND ts <= ? GROUP BY itemId",
+            arrayOf(from.toString(), to.toString())).use { c ->
+            while (c.moveToNext()) {
+                val madeId = c.getLong(0); val units = c.getDouble(1)
+                for ((comp, qty) in recipe(madeId)) {
+                    expected[comp.name] = (expected[comp.name] ?: 0.0) + qty * units
+                }
+            }
+        }
+        for (r in out) {
+            val exp = expected[r[0]]
+            if (exp != null) r[3] = Money.qty(exp)
+        }
+        return out
+    }
+
+    /** The production workbook: what was made, and what the kitchen actually used. */
+    fun productionWorkbook(from: Long, to: Long, label: String): List<com.shopbill.erp.util.Xlsx.Sheet> {
+        val made = ArrayList<List<Any?>>()
+        for (r in productionRuns(500)) made.add(listOf(r[0], r[1], r[2], Money.p(r[3]), Money.p(r[4]), r[5]))
+        val sum = productionSummary(from, to)
+        made.add(listOf("", "Total", sum[0], "", sum[2], ""))
+        made.add(listOf("", "Spoiled", sum[1], "", "", ""))
+        val runs = com.shopbill.erp.util.Xlsx.Sheet("Made",
+            listOf("When", "Item", "Units", "Cost each", "Value", "By"), made, listOf(18, 30, 10, 14, 14, 16))
+
+        val used = ArrayList<List<Any?>>()
+        for (r in rawUsage(from, to)) used.add(listOf(r[0], r[1], r[2], r[3]))
+        val raw = com.shopbill.erp.util.Xlsx.Sheet("Raw material used ($label)",
+            listOf("Component", "Unit", "Used", "Recipe says"), used, listOf(30, 10, 12, 14))
+        return listOf(runs, raw)
+    }
+
     /** Recent production: when, what, how many, what each cost, by whom. */
     fun productionRuns(limit: Int = 20): List<Array<String>> {
         val out = ArrayList<Array<String>>()

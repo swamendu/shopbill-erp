@@ -748,11 +748,28 @@ class SchemaTest {
         assertTrue("all of it spoiled is refused",
             db.makeItem(samosa, 5.0, "", "Test", spoiled = 5.0) != null)
 
+        // P4S3: the month's production and what the kitchen actually used
+        val from = System.currentTimeMillis() - 3600L * 1000
+        val to = System.currentTimeMillis() + 3600L * 1000
+        val sum = db.productionSummary(from, to)
+        assertEquals("two runs made 20 units", 20L, sum[0])
+        assertEquals("and two spoiled", 2L, sum[1])
+        assertEquals("the runs cost 160.00 in all", 16000L, sum[2])
+        val usage = db.rawUsage(from, to)
+        val maidaUsed = usage.firstOrNull { it[0] == "Recipe Maida" }
+        assertTrue("the kitchen's maida is on the report", maidaUsed != null)
+        assertEquals("2 kg used across both runs", 2.0,
+            (maidaUsed!![2].toDoubleOrNull() ?: 0.0), 0.0001)
+        assertEquals("and the recipe says the same", "2", maidaUsed[3])
+        val wb = db.productionWorkbook(from, to, "test")
+        assertEquals("two sheets", 2, wb.size)
+
         return "\nrecipes (P4S1):\n" +
             "  10 samosas took 1 kg maida and 2 kg potato, each worth 8.00 to make\n" +
             "  stock value unchanged at " + Money.fmt(valueBefore) + " - only the shape moved\n" +
             "  a run of 100 was refused: " + shortErr + "\n" +
-            "  a run of 10 with 2 spoiled left 8 on the shelf and 16.00 in wastage\n"
+            "  a run of 10 with 2 spoiled left 8 on the shelf and 16.00 in wastage\n" +
+            "  the month: 20 made, 2 spoiled, 160.00 of cost; maida used 2 kg, recipe says 2\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

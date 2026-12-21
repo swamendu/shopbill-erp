@@ -1,7 +1,12 @@
 package com.shopbill.erp.ui
 
+import android.net.Uri
 import android.os.Bundle
 import android.widget.LinearLayout
+import androidx.activity.result.contract.ActivityResultContracts
+import com.shopbill.erp.util.Money as M
+import com.shopbill.erp.util.Xlsx
+import java.util.Calendar
 import com.shopbill.erp.data.Item
 import com.shopbill.erp.util.Money
 
@@ -19,6 +24,27 @@ class RecipeActivity : BaseActivity() {
     private lateinit var box: LinearLayout
     private var made: Item? = null
     private val lines = ArrayList<Pair<Long, Double>>()   // component id, qty per unit
+
+    private val exportSheet = registerForActivityResult(ActivityResultContracts.CreateDocument(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                Xlsx.write(out, db.productionWorkbook(monthStart(), System.currentTimeMillis(), monthLabel()))
+            }
+            Ui.toast(this, "Workbook saved")
+        } catch (e: Exception) {
+            Ui.toast(this, "Could not write the file: " + (e.message ?: ""))
+        }
+    }
+
+    private fun monthStart(): Long = Calendar.getInstance().apply {
+        set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    private fun monthLabel(): String = java.text.SimpleDateFormat("MMM yyyy", java.util.Locale.US)
+        .format(java.util.Date())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,6 +119,22 @@ class RecipeActivity : BaseActivity() {
             make.setOnClickListener { askRun(madeItem) }
             box.addView(make, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
+        box.addView(Ui.gap(this, 14f))
+
+        val sum = try { db.productionSummary(monthStart(), System.currentTimeMillis()) } catch (e: Exception) { arrayOf(0L, 0L, 0L) }
+        val mc = Ui.card(this)
+        mc.addView(Ui.tv(this, monthLabel(), 13f, Ui.INK, true))
+        mc.addView(Ui.kv(this, "Units made", Money.qty(sum[0].toDouble())))
+        mc.addView(Ui.kv(this, "Spoiled in the run", Money.qty(sum[1].toDouble())))
+        mc.addView(Ui.kv(this, "Cost of what was made", "\u20B9" + Money.fmt(sum[2]), true))
+        box.addView(mc)
+        box.addView(Ui.gap(this, 8f))
+        val export = Ui.btn(this, "Export production for your CA", false)
+        export.setOnClickListener {
+            try { exportSheet.launch("ShopBill-production.xlsx") }
+            catch (e: Exception) { Ui.toast(this, "Could not open the file picker") }
+        }
+        box.addView(export, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         box.addView(Ui.gap(this, 14f))
 
         box.addView(Ui.tv(this, "Recent runs", 14f, Ui.INK, true))
