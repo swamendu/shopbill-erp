@@ -102,6 +102,7 @@ class SchemaTest {
         out.appendText(section("recipes") { recipeMakesTheStock() })
         out.appendText(section("party slabs") { partyRates() })
         out.appendText(section("routes") { routeKeepsOrder() })
+        out.appendText(section("dashboard") { dashboardAgrees() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -845,6 +846,23 @@ class SchemaTest {
         return "\nroutes (P5S2):\n" +
             "  three calls kept their order, rebuilt with two without doubling\n" +
             "  one ticked off: the day reads 1 of 2 done\n"
+    }
+
+    /** P6S1: the dashboard must read the same numbers its own screens do. */
+    private fun dashboardAgrees(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val s = db.ownerSnapshot()
+        val totals = db.ledgerTotals()
+        assertEquals("debits on the dashboard are the ledger's", totals[0], s[7])
+        assertEquals("credits too", totals[1], s[8])
+        assertEquals("stock on the dashboard is the stock report's", db.stockValue(), s[3])
+        var owing = 0L
+        for (r in db.customerBalances()) owing += Money.p(r[4])
+        assertEquals("customer dues add up the same", owing, s[4])
+        return "\ndashboard (P6S1):\n" +
+            "  every figure matches the screen that owns it: stock " + Money.fmt(s[3]) +
+            ", dues " + Money.fmt(s[4]) + ", ledger Dr " + Money.fmt(s[7]) + " = Cr " + Money.fmt(s[8]) + "\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

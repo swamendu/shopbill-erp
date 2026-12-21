@@ -1875,6 +1875,38 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
 
 
+    /**
+     * P6S1: the whole shop in one set of numbers.
+     *
+     * Every figure here is read from the function that owns it, not recalculated, so the
+     * dashboard cannot disagree with the screen it summarises. Returns today's sales,
+     * today's bills, cash expected in the drawer, stock at cost, customers owing,
+     * suppliers owed, the month's net GST, ledger debits, ledger credits and calls open.
+     */
+    fun ownerSnapshot(): Array<Long> {
+        val now = System.currentTimeMillis()
+        val c = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val dayStart = c.timeInMillis
+        val day = dayKey(dayStart)
+        val month = monthOf(day)
+        val sales = salesBetween(dayStart, now)
+        val bills = billCountBetween(dayStart, now).toLong()
+        val cash = cashForDay(day)
+        val stock = stockValue()
+        var owing = 0L
+        for (r in customerBalances()) owing += Money.p(r[4])
+        var owed = 0L
+        for (r in supplierBalances()) owed += Money.p(r[3])
+        val tax = taxReconciliation(month)
+        val totals = ledgerTotals()
+        val route = routeSummary(day)
+        return arrayOf(sales, bills, cash, stock, owing, owed, tax[0] - tax[2], totals[0], totals[1],
+            route[0] - route[1])
+    }
+
     // ---------------- routes and beats (P5S2) ----------------
 
     /** The route for a day, made fresh each time: stops in the order they were added. */

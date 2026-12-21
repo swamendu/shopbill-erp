@@ -149,6 +149,7 @@ class HomeActivity : BaseActivity() {
                     Triple("Recipes", "Made in-house") { RecipeActivity::class.java },
                     Triple("Party slabs", "Rates by buyer") { PartySlabsActivity::class.java },
                     Triple("Routes", "The day's beat") { RouteActivity::class.java },
+                    Triple("Dashboard", "The whole shop") { DashboardActivity::class.java },
                     Triple("Cash book", "The drawer, line by line") { CashBookActivity::class.java },
                     Triple("Margin", "Discount & profit") { MarginActivity::class.java },
                     Triple("Khata", "Customer credit") { KhataActivity::class.java },
