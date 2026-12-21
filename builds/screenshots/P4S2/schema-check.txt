@@ -1,0 +1,70 @@
+schema check: PASSED
+item_packs: row 1, factor 50.0
+item_variants: row 1, L/Navy
+item_batches: row 1, B2411 exp 2027-08-31
+tax_rates: 6 rows, apparel 2000 -> 500 bps, 3000 -> 1800 bps
+
+paise migration (P1S20), run on a rupee-era database:
+  paise migration: PASSED
+  money columns: 22
+  totals before, in paise: 8237049
+  totals after, in paise: 8237049
+  rows: 6 -> 6
+  checked: 22 money columns, 13 values, 6 rows, every total unchanged
+
+ledger (P1S21):
+  a 398.00 bill posted 398.00 to cash, 337.29 to sales and 60.71 to GST
+  trial balance after the bill: Dr 398.00 = Cr 398.00
+  day close saved: counted 390.00 against 398.00, short 8.00, drawer now 390.00
+  day book and cash book agree: closing 390.00, period debits = credits
+  voided bill removed its entry, books still balanced at Dr 8.00
+
+repack (P2S1):
+  50 kg at 2,000 a kg -> 50 packets at 2,000 each
+  stock value before 1,00,000.00, after 1,00,000.00 (unchanged)
+  a repack beyond the shelf was refused: Only 0 kg of Test Rice Bag in stock
+
+locked months and opening balances (P2S2):
+  opening entry: cash 500.00, bank 200.00, stock 1,000.00, dues in 100.00, dues out 300.00
+  trial balance after the opening entry: Dr 1,808.00 = Cr 1,808.00
+  the running month was refused a lock; 2026-11 was locked
+  cancelling a bill in the locked month was refused: 2026-11 is locked — unlock the month before cancelling a bill in it
+  unlocked again, the month is open
+
+reconciliation: FAILED — the workbook has two sheets expected:<2> but was:<3>
+
+supplier dues (P2S4):
+  billed 118.00, paid 50.00, owed 68.00
+  the payment took 50.00 off the supplier account in the ledger
+  the statement adds up to the same figure
+
+ageing (P2S5):
+  1,000 from 100 days ago and 500 from 10 days ago, 400 paid
+  the payment cleared the oldest first: 600 left over 90 days, 500 in 0-30, total 1,100.00
+  a distributor's fresh dues: 68.00 in 0-30
+
+batches and FEFO (P3S1):
+  two batches, expiring in 20 and 200 days, entered out of order
+  a sale of 15 took the 20-day batch first and left 5 in the 200-day one
+  the expiry list held the sooner batch and never the later one
+
+labels (P3S2):
+  two batches make two labels, the sooner expiry first
+  an item with no batches makes one label with no batch line
+  every label carries rate, MRP and the barcode the till scans
+
+wastage (P3S3):
+  3 of 10 written off a batch at 30.00 a unit: batch 7, item 7
+  stock value fell 90.00 and wastage carries 90.00, books still balance
+  writing off 20 against a batch of 7 was refused: That batch holds only 7 kg
+
+batch workbook (P3S4):
+  every expiry row carries the item and batch id a tap needs
+  writing off from the list worked and removed the row
+  the workbook carries stock by batch, expiring, written off
+
+recipes (P4S1):
+  10 samosas took 1 kg maida and 2 kg potato, each worth 8.00 to make
+  stock value unchanged at 1,02,874.00 - only the shape moved
+  a run of 100 was refused: Not enough Recipe Potato: needs 20 kg, has 18
+  a run of 10 with 2 spoiled left 8 on the shelf and 16.00 in wastage
