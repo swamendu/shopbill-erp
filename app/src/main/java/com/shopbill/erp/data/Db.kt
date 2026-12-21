@@ -1907,6 +1907,39 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             route[0] - route[1])
     }
 
+    /**
+     * P6S2: what this app does not do, in the app's own words.
+     *
+     * Kept as data rather than as a screen of prose so it can be checked: a limit that has
+     * since been built is removed from here, and the test fails if a resolved one is still
+     * being advertised. A shopkeeper should learn a gap from this list, not from a customer
+     * standing at the counter.
+     */
+    fun knownLimits(): List<Array<String>> = listOf(
+        arrayOf("Printing", "No Bluetooth ESC/POS printing. Receipts are PDFs you share or print from the phone.",
+            "Use the share or print button after saving a bill."),
+        arrayOf("Printing", "Labels print on A4 sheets, three across and eight down, not on a roll printer.",
+            "Use an A4 sticker sheet; a roll printer needs its own driver."),
+        arrayOf("GST", "No e-invoice or IRN generation, and no GSTR-2B import from the portal.",
+            "File on the GST portal; this app gives you the working sheet, not the filing."),
+        arrayOf("GST", "The input credit figure is what you recorded, not what the portal says the supplier filed.",
+            "Reconcile against GSTR-2B before claiming, as the Reconcile screen says."),
+        arrayOf("Money", "No credit limit per customer: a khata balance can grow without a stop.",
+            "Watch the Ageing screen; a limit is a policy the app does not enforce."),
+        arrayOf("Money", "Ageing buckets are fixed at 30, 60 and 90 days.",
+            "If your trade needs different buckets, that is a change to ask for."),
+        arrayOf("Money", "Payments to distributors are entered by hand; there is no bank feed or cheque clearing.",
+            "Record each payment on the Reconcile screen when you make it."),
+        arrayOf("Data", "One device is the truth. Two phones on the same shop sync over the LAN, not through a server.",
+            "Keep one phone as the owner's and sync deliberately; a mixed-version pair is not safe."),
+        arrayOf("Data", "No cloud backup. The backup file goes wherever you save it.",
+            "Back up to a drive you own, and keep the file off the phone."),
+        arrayOf("Data", "A month that has been locked cannot be rewritten without unlocking it first.",
+            "Unlock from Books setup; the unlock is recorded against your name."),
+        arrayOf("Stock", "Repack and production carry cost across; they do not re-value stock to a market price.",
+            "A revaluation is an accountant's entry, not a shop-floor one.")
+    )
+
     // ---------------- routes and beats (P5S2) ----------------
 
     /** The route for a day, made fresh each time: stops in the order they were added. */

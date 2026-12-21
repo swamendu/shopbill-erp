@@ -103,6 +103,7 @@ class SchemaTest {
         out.appendText(section("party slabs") { partyRates() })
         out.appendText(section("routes") { routeKeepsOrder() })
         out.appendText(section("dashboard") { dashboardAgrees() })
+        out.appendText(section("stated limits") { limitsAreHonest() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -863,6 +864,29 @@ class SchemaTest {
         return "\ndashboard (P6S1):\n" +
             "  every figure matches the screen that owns it: stock " + Money.fmt(s[3]) +
             ", dues " + Money.fmt(s[4]) + ", ledger Dr " + Money.fmt(s[7]) + " = Cr " + Money.fmt(s[8]) + "\n"
+    }
+
+    /**
+     * P6S2: the list of gaps must be real, complete in shape, and must not advertise
+     * something that has since been built — a stale limit is as misleading as a missing one.
+     */
+    private fun limitsAreHonest(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val limits = db.knownLimits()
+        assertTrue("the list should not be empty", limits.isNotEmpty())
+        for (l in limits) {
+            assertEquals("every limit has an area, a gap and a way round", 3, l.size)
+            assertTrue("no empty lines", l[0].isNotBlank() && l[1].isNotBlank() && l[2].isNotBlank())
+        }
+        val text = limits.joinToString(" | ") { it[1].lowercase() }
+        // these were gaps once and have been built; the list must not still claim them
+        assertTrue("supplier dues are built, so they must not be listed as missing",
+            !text.contains("supplier statement") && !text.contains("what was paid"))
+        assertTrue("the ledger is built, so it must not be listed as missing",
+            !text.contains("no ledger"))
+        return "\nstated limits (P6S2):\n" +
+            "  " + limits.size + " gaps listed, each with a way round, none of them already built\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {
