@@ -1986,12 +1986,23 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         add("No item is below zero", negative == 0, negative.toString() + " items negative")
 
         var overBatch = 0
+        var worst = ""
         readableDatabase.rawQuery(
             """SELECT COUNT(*) FROM item_batches b JOIN items it ON it.id=b.itemId
                WHERE b.qty > it.stock + 0.0001""", null).use { c ->
             if (c.moveToFirst()) overBatch = c.getInt(0)
         }
-        add("Batches do not exceed the shelf", overBatch == 0, overBatch.toString() + " batches over")
+        if (overBatch > 0) {
+            // name the offender: a count tells you something is wrong, a name tells you where
+            readableDatabase.rawQuery(
+                """SELECT it.name, IFNULL(b.batchNo,''), b.qty, it.stock FROM item_batches b
+                   JOIN items it ON it.id=b.itemId WHERE b.qty > it.stock + 0.0001 LIMIT 1""", null).use { c ->
+                if (c.moveToFirst()) worst = ": " + (c.getString(0) ?: "") +
+                    (if ((c.getString(1) ?: "").isNotBlank()) " batch " + c.getString(1) else "") +
+                    " holds " + Money.qty(c.getDouble(2)) + ", shelf says " + Money.qty(c.getDouble(3))
+            }
+        }
+        add("Batches do not exceed the shelf", overBatch == 0, overBatch.toString() + " batches over" + worst)
 
         var orphans = 0
         readableDatabase.rawQuery(
