@@ -17,7 +17,9 @@ anything on the phone.
 4. Once the code is in the repository, the build starts by itself on the first push.
    To run it again later: **Actions** tab → **Build APK** → **Run workflow**.
 5. Wait about 4–6 minutes. Open the finished run, scroll to **Artifacts**, tap
-   **ShopBill-ERP-apk**. The phone downloads a zip containing `app-release.apk`.
+   **ShopBill-<stage>-apk** (for example `ShopBill-P6S2-apk`). The phone downloads a zip containing
+   `ShopBill-ERP-v<version>-code<code>-real-release.apk`. The same file is also committed to `builds/`
+   in the repository, where `builds/ShopBill-ERP-latest.apk` is always the newest one.
 6. Unzip it (Files app) and tap the APK to install. Allow "install unknown apps" for your
    browser or Files app when Android asks.
 
