@@ -1929,9 +1929,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
      * the same before and after. What changes is the shape of the stock and the cost of
      * the finished unit, which is what the recipe is for.
      */
-    fun makeItem(itemId: Long, batches: Double, note: String = "", by: String = ""): String? {
+    fun makeItem(itemId: Long, batches: Double, note: String = "", by: String = "",
+                 spoiled: Double = 0.0): String? {
         if (itemId <= 0L) return "Which item is being made?"
         if (batches <= 0.0) return "How many are being made?"
+        if (spoiled < 0.0) return "Spoiled cannot be negative"
+        if (spoiled >= batches) return "If everything spoiled there is nothing to sell \u2014 write the raw material off instead"
         val made = item(itemId) ?: return "That item is no longer in the list"
         val lines = recipe(itemId)
         if (lines.isEmpty()) return made.name + " has no recipe yet \u2014 add what it is made of first"
@@ -1970,6 +1973,28 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
             cv.put("unitCost", blended); cv.put("value", value)
             cv.put("byUser", by.ifBlank { com.shopbill.erp.ui.Session.user }); cv.put("note", note)
             db.insert("production_runs", null, cv)
+            // what came out spoiled never reaches the shelf: it leaves as wastage at the
+            // cost the run just gave it, so the loss is visible instead of missing
+            if (spoiled > 0.0) {
+                val lost = Math.round(blended.toDouble() * spoiled)
+                db.execSQL("UPDATE items SET stock = stock - ? WHERE id=?", arrayOf<Any>(spoiled, itemId))
+                val wc = ContentValues()
+                wc.put("ts", System.currentTimeMillis()); wc.put("itemId", itemId)
+                wc.put("itemName", made.fullName()); wc.put("batchId", 0L); wc.put("batchNo", "")
+                wc.put("qty", spoiled); wc.put("value", lost)
+                wc.put("reason", "Spoiled in production"); wc.put("note", note)
+                wc.put("byUser", by.ifBlank { com.shopbill.erp.ui.Session.user })
+                val wid = db.insert("wastage", null, wc)
+                clearPostings(db, "WASTAGE", wid.toString())
+                postRaw(db, System.currentTimeMillis(), "WASTAGE", lost, 0L, "WASTAGE", wid.toString(),
+                    "Spoiled " + made.fullName())
+                postRaw(db, System.currentTimeMillis(), "STOCK", 0L, lost, "WASTAGE", wid.toString(),
+                    "Spoiled " + made.fullName())
+                val wm = ContentValues()
+                wm.put("itemId", itemId); wm.put("ts", System.currentTimeMillis()); wm.put("qty", -spoiled)
+                wm.put("type", "WASTAGE"); wm.put("ref", "Spoiled in production"); wm.put("note", note)
+                db.insert("stock_moves", null, wm)
+            }
             db.setTransactionSuccessful()
             audit("Made", Money.qty(batches) + " " + made.unit + " of " + made.fullName() +
                 " at \u20B9" + Money.fmt(blended) + " each")

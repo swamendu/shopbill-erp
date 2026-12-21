@@ -735,10 +735,24 @@ class SchemaTest {
         assertEquals("and nothing moved", 10.0, db.item(samosa)!!.stock, 0.0001)
         assertEquals("one run on the record", 1, db.productionRuns(10).size)
 
+        // P4S2: what spoils in the run never reaches the shelf, and its value is a cost
+        val wasteBefore = db.ledgerTrial().firstOrNull { it[0] == "WASTAGE" }?.let { Money.p(it[5]) } ?: 0L
+        val run2 = db.makeItem(samosa, 10.0, "second run", "Test", spoiled = 2.0)
+        assertTrue("a run with spoilage was refused: " + (run2 ?: ""), run2 == null)
+        assertEquals("8 of 10 reach the shelf", 18.0, db.item(samosa)!!.stock, 0.0001)
+        val wasteAfter = db.ledgerTrial().firstOrNull { it[0] == "WASTAGE" }?.let { Money.p(it[5]) } ?: 0L
+        assertEquals("two spoiled at 8.00 went to wastage", 1600L, wasteAfter - wasteBefore)
+        assertEquals("the books still balance", db.ledgerTotals()[0], db.ledgerTotals()[1])
+        val spoiledRun = db.wastage(5).firstOrNull { it[5] == "Spoiled in production" }
+        assertTrue("the spoilage is on the wastage record", spoiledRun != null)
+        assertTrue("all of it spoiled is refused",
+            db.makeItem(samosa, 5.0, "", "Test", spoiled = 5.0) != null)
+
         return "\nrecipes (P4S1):\n" +
             "  10 samosas took 1 kg maida and 2 kg potato, each worth 8.00 to make\n" +
             "  stock value unchanged at " + Money.fmt(valueBefore) + " - only the shape moved\n" +
-            "  a run of 100 was refused: " + shortErr + "\n"
+            "  a run of 100 was refused: " + shortErr + "\n" +
+            "  a run of 10 with 2 spoiled left 8 on the shelf and 16.00 in wastage\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

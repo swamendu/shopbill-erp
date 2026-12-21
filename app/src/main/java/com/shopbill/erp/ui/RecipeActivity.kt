@@ -140,12 +140,14 @@ class RecipeActivity : BaseActivity() {
                 " " + short[0][3] + ", has " + short[0][2] + ".", 12f, Ui.DANGER))
         }
         val qty = Ui.field(this, v, "How many " + it.unit + " are being made", "", decimal = true)
+        val spoiled = Ui.field(this, v, "How many came out spoiled (optional)", "", decimal = true)
         val note = Ui.field(this, v, "Note (optional)", "")
         android.app.AlertDialog.Builder(this).setTitle("Make " + it.name).setView(v)
             .setPositiveButton("Make") { _, _ ->
                 val q = Ui.num(qty.text.toString())
                 if (q <= 0.0) { Ui.toast(this, "Enter how many"); return@setPositiveButton }
-                val err = db.makeItem(it.id, q, note.text.toString().trim(), Session.user)
+                val err = db.makeItem(it.id, q, note.text.toString().trim(), Session.user,
+                    Ui.num(spoiled.text.toString()))
                 if (err != null) { Ui.toast(this, err); return@setPositiveButton }
                 Ui.toast(this, "Made \u2014 components out, finished goods in")
                 made = db.item(it.id)
