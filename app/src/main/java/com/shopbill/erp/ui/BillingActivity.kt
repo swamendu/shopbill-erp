@@ -1034,6 +1034,10 @@ class BillingActivity : BaseActivity() {
             )
         }
         val id = db.saveInvoice(inv, lines)
+        if (id <= 0L) {
+            Ui.toast(this, "That month is locked \u2014 the bill was not saved. Unlock it in Books setup.")
+            return
+        }
         db.clearDraft()
         val saved = db.invoice(id) ?: inv
         cart.clear()

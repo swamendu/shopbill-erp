@@ -945,6 +945,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     // ---------------- invoices ----------------
 
     fun saveInvoice(inv: Invoice, lines: List<InvoiceLine>): Long {
+        // a filed month is filed: no new document is written into it, backdated or not
+        if (isLockedMonth(monthOf(inv.ts))) return -1L
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -1680,6 +1682,118 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         } catch (e: Exception) {
             return "Could not save: " + (e.message ?: "")
         } finally { db.endTransaction() }
+    }
+
+
+    // ---------------- reconciliation (P2S3) ----------------
+
+    /**
+     * Do the books agree with the bills?
+     *
+     * For one month it puts two figures side by side for each tax: what the documents say
+     * (invoices issued, purchase bills recorded) and what the ledger holds (GST_OUT and
+     * GST_IN postings). They are built by different code from different rows, so a gap
+     * between them is a real problem rather than a rounding difference. Returns
+     * [outputBills, outputLedger, inputBills, inputLedger].
+     */
+    fun taxReconciliation(month: String): Array<Long> {
+        val start = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(month + "-01")?.time ?: 0L
+        val end = (Calendar.getInstance().apply { timeInMillis = start; add(Calendar.MONTH, 1) }).timeInMillis
+        var outBills = 0L
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(SUM(IFNULL(cgst,0)+IFNULL(sgst,0)+IFNULL(igst,0)),0) FROM invoices " +
+                "WHERE status<>'VOID' AND ts >= ? AND ts < ?", arrayOf(start.toString(), end.toString())).use { c ->
+            if (c.moveToFirst()) outBills = c.getLong(0)
+        }
+        var inBills = 0L
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(SUM(IFNULL(cgst,0)+IFNULL(sgst,0)+IFNULL(igst,0)),0) FROM purchases " +
+                "WHERE ts >= ? AND ts < ?", arrayOf(start.toString(), end.toString())).use { c ->
+            if (c.moveToFirst()) inBills = c.getLong(0)
+        }
+        val outLedger = accountForMonth("GST_OUT", start, end)
+        val inLedger = accountForMonth("GST_IN", start, end)
+        return arrayOf(outBills, outLedger, inBills, inLedger)
+    }
+
+    /** The credit side of an account for a period, which is what a tax account carries. */
+    private fun accountForMonth(account: String, start: Long, end: Long): Long {
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(SUM(credit),0) - IFNULL(SUM(debit),0) FROM ledger_postings " +
+                "WHERE accountCode=? AND ts >= ? AND ts < ?", arrayOf(account, start.toString(), end.toString())).use { c ->
+            if (c.moveToFirst()) return c.getLong(0)
+        }
+        return 0L
+    }
+
+    /** What every customer with a balance still owes: key, name, owed, paid, balance. */
+    fun customerBalances(): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        val owed = LinkedHashMap<String, Array<Any>>()
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(NULLIF(customerPhone,''), IFNULL(NULLIF(customerName,''), 'Walk-in')) k,
+                      IFNULL(NULLIF(customerName,''), 'Walk-in') n, SUM(grandTotal), COUNT(*)
+               FROM invoices WHERE status='CREDIT' GROUP BY k""", null).use { c ->
+            while (c.moveToNext()) owed[c.getString(0)] = arrayOf(c.getString(1) ?: "", c.getLong(2), c.getInt(3))
+        }
+        val paid = HashMap<String, Long>()
+        readableDatabase.rawQuery("SELECT customerKey, SUM(amount) FROM khata_payments GROUP BY customerKey", null).use { c ->
+            while (c.moveToNext()) paid[c.getString(0)] = c.getLong(1)
+        }
+        for ((k, v) in owed) {
+            val bal = (v[1] as Long) - (paid[k] ?: 0L)
+            if (bal <= 0L) continue
+            out.add(arrayOf(k, v[0] as String, Money.fmt(v[1] as Long), Money.fmt(paid[k] ?: 0L), Money.fmt(bal)))
+        }
+        out.sortByDescending { Money.p(it[4]) }
+        return out
+    }
+
+    /** One customer's statement, oldest first, with a balance after each line. */
+    fun customerStatement(key: String): List<Array<String>> {
+        val rows = ArrayList<Triple<Long, String, Long>>()   // ts, what, signed amount (+ is a debit)
+        readableDatabase.rawQuery(
+            "SELECT number, ts, grandTotal FROM invoices WHERE IFNULL(NULLIF(customerPhone,''), IFNULL(NULLIF(customerName,''), 'Walk-in'))=? AND status='CREDIT'",
+            arrayOf(key)).use { c ->
+            while (c.moveToNext()) rows.add(Triple(c.getLong(1), "Bill " + (c.getString(0) ?: ""), c.getLong(2)))
+        }
+        readableDatabase.rawQuery(
+            "SELECT ts, amount, IFNULL(mode,'') FROM khata_payments WHERE customerKey=?", arrayOf(key)).use { c ->
+            while (c.moveToNext()) rows.add(Triple(c.getLong(0), "Paid by " + (c.getString(2) ?: "Cash"), -c.getLong(1)))
+        }
+        rows.sortBy { it.first }
+        val out = ArrayList<Array<String>>()
+        var bal = 0L
+        for (r in rows) {
+            bal += r.third
+            out.add(arrayOf(tsDate(r.first), r.second,
+                if (r.third > 0L) Money.fmt(r.third) else "", if (r.third < 0L) Money.fmt(-r.third) else "",
+                Money.fmt(bal)))
+        }
+        return out
+    }
+
+    /** The reconciliation workbook the accountant gets: taxes, then who owes what. */
+    fun reconcileWorkbook(month: String): List<com.shopbill.erp.util.Xlsx.Sheet> {
+        val r = taxReconciliation(month)
+        val rows = ArrayList<List<Any?>>()
+        rows.add(listOf("Output tax on bills issued", r[0]))
+        rows.add(listOf("Output tax in the ledger", r[1]))
+        rows.add(listOf("Difference", r[0] - r[1]))
+        rows.add(listOf("Input tax on purchase bills", r[2]))
+        rows.add(listOf("Input tax in the ledger", r[3]))
+        rows.add(listOf("Difference", r[2] - r[3]))
+        rows.add(listOf("Net payable for the month", r[0] - r[2]))
+        rows.add(listOf("Agrees", if (r[0] == r[1] && r[2] == r[3]) "Yes" else "NO"))
+        val tax = com.shopbill.erp.util.Xlsx.Sheet("Tax $month", listOf("Item", "Amount"), rows, listOf(34, 16))
+
+        val parties = ArrayList<List<Any?>>()
+        for (p in customerBalances()) {
+            parties.add(listOf(p[1], p[0], Money.p(p[2]), Money.p(p[3]), Money.p(p[4])))
+        }
+        val who = com.shopbill.erp.util.Xlsx.Sheet("Customers owe",
+            listOf("Customer", "Phone", "Billed", "Paid", "Balance"), parties, listOf(26, 16, 14, 14, 14))
+        return listOf(tax, who)
     }
 
     // ---------------- company structure ----------------

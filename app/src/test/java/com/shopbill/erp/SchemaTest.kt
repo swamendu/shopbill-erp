@@ -92,6 +92,7 @@ class SchemaTest {
         out.appendText(section("ledger") { ledgerBalances() })
         out.appendText(section("repack") { repackKeepsValue() })
         out.appendText(section("locks and opening") { locksAndOpening() })
+        out.appendText(section("reconciliation") { reconciles() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -361,6 +362,73 @@ class SchemaTest {
             "  the running month was refused a lock; " + pastMonth + " was locked\n" +
             "  cancelling a bill in the locked month was refused: " + refused + "\n" +
             "  unlocked again, the month is open\n"
+    }
+
+    /**
+     * P2S3: the two ways of counting tax must give the same answer, a customer statement
+     * must add up, and a locked month must refuse a backdated bill at the door.
+     */
+    private fun reconciles(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val now = System.currentTimeMillis()
+        val month = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date(now))
+
+        val id = db.saveInvoice(
+            Invoice(number = "T/R1", ts = now, paymentMode = "Cash", subtotal = 11800,
+                taxable = 10000, cgst = 900, sgst = 900, grandTotal = 11800,
+                payments = listOf(Payment("Cash", 11800, "")), status = "PAID", createdBy = "Test"),
+            listOf(InvoiceLine(descr = "Recon sale", qty = 1.0, unit = "pcs", rate = 11800,
+                amount = 11800, taxRate = 18.0, taxAmount = 1800, itemId = 0))
+        )
+        assertTrue("the bill did not save", id > 0)
+
+        val r = db.taxReconciliation(month)
+        assertEquals("output tax on the bills", 1800L, r[0])
+        assertEquals("output tax in the ledger", 1800L, r[1])
+        assertEquals("the two agree", r[0], r[1])
+        assertEquals("no input tax on a sale", 0L, r[2])
+        assertEquals("no input tax in the ledger either", 0L, r[3])
+
+        // a customer on credit: 1,000 billed, 400 paid, 600 still owed
+        db.saveInvoice(
+            Invoice(number = "T/C1", ts = now, paymentMode = "Credit", subtotal = 100000,
+                taxable = 84746, cgst = 7627, sgst = 7627, grandTotal = 100000,
+                payments = listOf(Payment("Credit", 100000, "")), status = "CREDIT", createdBy = "Test"),
+            listOf(InvoiceLine(descr = "Credit sale", qty = 1.0, unit = "pcs", rate = 100000,
+                amount = 100000, taxRate = 18.0, taxAmount = 15254, itemId = 0))
+        )
+        db.payKhata("9876500000", "Test Customer", 40000, "Cash", "part")
+        val balances = db.customerBalances()
+        assertTrue("the customer should still owe something", balances.isNotEmpty())
+        assertEquals("still owed", "600.00", balances[0][4])
+        val statement = db.customerStatement("9876500000")
+        assertEquals("bill and payment on the statement", 2, statement.size)
+        assertEquals("the statement adds up", "600.00", statement.last()[4])
+
+        // a locked month refuses a backdated bill outright
+        val past = now - 40L * 24 * 3600 * 1000
+        val pastMonth = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date(past))
+        db.lockMonth(pastMonth, "Test")
+        val before = db.ledgerTotals()
+        val blocked = db.saveInvoice(
+            Invoice(number = "T/OLD2", ts = past, paymentMode = "Cash", subtotal = 11800,
+                taxable = 10000, cgst = 900, sgst = 900, grandTotal = 11800,
+                payments = listOf(Payment("Cash", 11800, "")), status = "PAID", createdBy = "Test"),
+            listOf(InvoiceLine(descr = "Backdated", qty = 1.0, unit = "pcs", rate = 11800,
+                amount = 11800, taxRate = 18.0, taxAmount = 1800, itemId = 0))
+        )
+        assertEquals("a bill in a locked month is refused", -1L, blocked)
+        assertEquals("and nothing posted", before[0], db.ledgerTotals()[0])
+        db.unlockMonth(pastMonth, "Test")
+
+        val wb = db.reconcileWorkbook(month)
+        assertEquals("the workbook has two sheets", 2, wb.size)
+
+        return "\nreconciliation (P2S3):\n" +
+            "  output tax: bills " + Money.fmt(r[0]) + ", ledger " + Money.fmt(r[1]) + " (agree)\n" +
+            "  a credit sale of 1,000.00 with 400.00 paid leaves 600.00 owed, and the statement adds to it\n" +
+            "  a backdated bill in a locked month was refused and posted nothing\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

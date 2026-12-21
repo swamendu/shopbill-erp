@@ -141,6 +141,7 @@ class HomeActivity : BaseActivity() {
                     Triple("Day close", "Galla milao") { DayCloseActivity::class.java },
                     Triple("Ledger", "Books that balance") { LedgerActivity::class.java },
                     Triple("Day book", "Every entry, by day") { DayBookActivity::class.java },
+                    Triple("Reconcile", "Books vs bills") { ReconcileActivity::class.java },
                     Triple("Cash book", "The drawer, line by line") { CashBookActivity::class.java },
                     Triple("Margin", "Discount & profit") { MarginActivity::class.java },
                     Triple("Khata", "Customer credit") { KhataActivity::class.java },
