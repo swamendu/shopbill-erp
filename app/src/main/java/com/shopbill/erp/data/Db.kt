@@ -1768,6 +1768,96 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         return out
     }
 
+
+    // ---------------- ageing (P2S5) ----------------
+
+    /**
+     * Splits what a party owes into how long it has been owed.
+     *
+     * Money received is applied to the oldest bill first, which is what a shop means by
+     * "settled the old one". What is left of each bill lands in the bucket for its age,
+     * so a 100-day-old bill cannot hide behind a fresh one. Returns four buckets:
+     * 0-30, 31-60, 61-90, over 90 days.
+     */
+    private fun ageBuckets(bills: List<Triple<Long, String, Long>>, paidTotal: Long,
+                           now: Long): LongArray {
+        val out = LongArray(4)
+        var left = paidTotal
+        for (b in bills.sortedBy { it.first }) {
+            var amt = b.third
+            if (left > 0L) {
+                val used = Math.min(left, amt)
+                amt -= used
+                left -= used
+            }
+            if (amt <= 0L) continue
+            val days = ((now - b.first) / (24L * 3600 * 1000)).toInt()
+            when {
+                days <= 30 -> out[0] += amt
+                days <= 60 -> out[1] += amt
+                days <= 90 -> out[2] += amt
+                else -> out[3] += amt
+            }
+        }
+        return out
+    }
+
+    /** key, name, 0-30, 31-60, 61-90, over 90, total — one row per customer who owes. */
+    fun customerAgeing(now: Long = System.currentTimeMillis()): List<Array<String>> {
+        val bills = LinkedHashMap<String, ArrayList<Triple<Long, String, Long>>>()
+        val names = HashMap<String, String>()
+        readableDatabase.rawQuery(
+            """SELECT IFNULL(NULLIF(customerPhone,''), IFNULL(NULLIF(customerName,''), 'Walk-in')) k,
+                      IFNULL(NULLIF(customerName,''), 'Walk-in') n, ts, grandTotal
+               FROM invoices WHERE status='CREDIT' ORDER BY ts""", null).use { c ->
+            while (c.moveToNext()) {
+                val k = c.getString(0) ?: "Walk-in"
+                names[k] = c.getString(1) ?: "Walk-in"
+                bills.getOrPut(k) { ArrayList() }.add(Triple(c.getLong(2), "", c.getLong(3)))
+            }
+        }
+        val paid = HashMap<String, Long>()
+        readableDatabase.rawQuery("SELECT customerKey, SUM(amount) FROM khata_payments GROUP BY 1", null).use { c ->
+            while (c.moveToNext()) paid[c.getString(0)] = c.getLong(1)
+        }
+        val out = ArrayList<Array<String>>()
+        for ((k, list) in bills) {
+            val b = ageBuckets(list, paid[k] ?: 0L, now)
+            val total = b.sum()
+            if (total <= 0L) continue
+            out.add(arrayOf(k, names[k] ?: k, Money.fmt(b[0]), Money.fmt(b[1]),
+                Money.fmt(b[2]), Money.fmt(b[3]), Money.fmt(total)))
+        }
+        out.sortByDescending { Money.p(it[6]) }
+        return out
+    }
+
+    /** key, name, 0-30, 31-60, 61-90, over 90, total — one row per distributor still owed. */
+    fun supplierAgeing(now: Long = System.currentTimeMillis()): List<Array<String>> {
+        val bills = LinkedHashMap<String, ArrayList<Triple<Long, String, Long>>>()
+        readableDatabase.rawQuery(
+            "SELECT IFNULL(NULLIF(supplier,''),'Unnamed'), ts, total FROM purchases ORDER BY ts", null).use { c ->
+            while (c.moveToNext()) {
+                val k = c.getString(0) ?: "Unnamed"
+                bills.getOrPut(k) { ArrayList() }.add(Triple(c.getLong(1), "", c.getLong(2)))
+            }
+        }
+        val paid = HashMap<String, Long>()
+        readableDatabase.rawQuery("SELECT supplierKey, SUM(amount) FROM supplier_payments GROUP BY 1", null).use { c ->
+            while (c.moveToNext()) paid[c.getString(0)] = c.getLong(1)
+        }
+        val out = ArrayList<Array<String>>()
+        for ((k, list) in bills) {
+            val b = ageBuckets(list, paid[k] ?: 0L, now)
+            val total = b.sum()
+            if (total <= 0L) continue
+            out.add(arrayOf(k, k, Money.fmt(b[0]), Money.fmt(b[1]), Money.fmt(b[2]),
+                Money.fmt(b[3]), Money.fmt(total)))
+        }
+        out.sortByDescending { Money.p(it[6]) }
+        return out
+    }
+
     // ---------------- reconciliation (P2S3) ----------------
 
     /**

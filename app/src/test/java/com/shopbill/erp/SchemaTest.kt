@@ -94,6 +94,7 @@ class SchemaTest {
         out.appendText(section("locks and opening") { locksAndOpening() })
         out.appendText(section("reconciliation") { reconciles() })
         out.appendText(section("supplier dues") { supplierDues() })
+        out.appendText(section("ageing") { ageingBuckets() })
         if (failures.isNotEmpty()) throw AssertionError(failures.joinToString(" | "))
     }
 
@@ -488,6 +489,54 @@ class SchemaTest {
             "  billed 118.00, paid 50.00, owed 68.00\n" +
             "  the payment took " + Money.fmt(5000) + " off the supplier account in the ledger\n" +
             "  the statement adds up to the same figure\n"
+    }
+
+    /**
+     * P2S5: money received settles the oldest bill first, so a fresh bill cannot make an
+     * old one look current. Two bills, one part payment, and the old bucket must still
+     * carry a balance.
+     */
+    private fun ageingBuckets(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val day = 24L * 3600 * 1000
+        val now = System.currentTimeMillis()
+
+        fun creditBill(number: String, ts: Long, total: Long) = db.saveInvoice(
+            Invoice(number = number, ts = ts, paymentMode = "Credit",
+                customerName = "Age Customer", customerPhone = "9876500001",
+                subtotal = total, taxable = total - 15254, cgst = 7627, sgst = 7627,
+                grandTotal = total, payments = listOf(Payment("Credit", total, "")),
+                status = "CREDIT", createdBy = "Test"),
+            listOf(InvoiceLine(descr = "Ageing sale", qty = 1.0, unit = "pcs", rate = total,
+                amount = total, taxRate = 18.0, taxAmount = 15254, itemId = 0))
+        )
+        creditBill("T/AGE1", now - 100L * day, 100000)   // 1,000 over 90 days ago
+        creditBill("T/AGE2", now - 10L * day, 50000)     // 500 ten days ago
+        db.payKhata("9876500001", "Age Customer", 40000, "Cash", "part")   // 400 against the oldest
+
+        val row = db.customerAgeing(now).firstOrNull { it[0] == "9876500001" }
+        assertTrue("the customer should age", row != null)
+        assertEquals("the fresh bill stays fresh", "500.00", row!![2])
+        assertEquals("nothing in 31-60", "0.00", row[3])
+        assertEquals("nothing in 61-90", "0.00", row[4])
+        assertEquals("the old bill keeps what was not paid", "600.00", row[5])
+        assertEquals("and the total is the two together", "1100.00", row[6])
+
+        // a distributor: one purchase, one part payment, all of it fresh
+        val item = db.saveItem(Item(name = "Ageing item", unit = "pcs", rate = 11800,
+            cost = 10000, taxRate = 18.0, stock = 0.0, lowStock = 0.0, active = true))
+        db.savePurchase("Age Distributor", "AD/1", listOf(db.item(item)!! to (1.0 to 11800L)), "", now, 11800)
+        db.paySupplier("Age Distributor", 5000, "Cash", "", "Test")
+        val sup = db.supplierAgeing(now).firstOrNull { it[0] == "Age Distributor" }
+        assertTrue("the distributor should age", sup != null)
+        assertEquals("fresh dues sit in 0-30", "68.00", sup!![2])
+        assertEquals("and add up", "68.00", sup[6])
+
+        return "\nageing (P2S5):\n" +
+            "  1,000 from 100 days ago and 500 from 10 days ago, 400 paid\n" +
+            "  the payment cleared the oldest first: 600 left over 90 days, 500 in 0-30, total 1,100.00\n" +
+            "  a distributor's fresh dues: 68.00 in 0-30\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {
