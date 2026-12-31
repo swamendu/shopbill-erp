@@ -79,12 +79,14 @@ class PrinterActivity : BaseActivity() {
         val paired = try { adapter.bondedDevices?.toList() ?: emptyList() } catch (e: SecurityException) {
             Ui.toast(this, "Android did not allow reading the paired devices"); return
         }
-        val printers = paired.filter { it.name != null }
+        // every bonded device is shown: a printer whose name Android has not read yet still
+        // has an address, and filtering on a null name is how a paired printer goes missing
+        val printers = paired
         if (printers.isEmpty()) {
             Ui.toast(this, "No paired device. Pair the printer in Android settings first")
             return
         }
-        val names = printers.map { it.name + "  \u00b7  " + it.address }.toTypedArray()
+        val names = printers.map { (it.name ?: "unnamed device") + "  \u00b7  " + it.address }.toTypedArray()
         android.app.AlertDialog.Builder(this).setTitle("Which printer?")
             .setItems(names) { _, i -> send(printers[i]) }
             .setNegativeButton("Cancel", null).show()
@@ -100,7 +102,14 @@ class PrinterActivity : BaseActivity() {
             var socket: BluetoothSocket? = null
             try {
                 socket = device.createRfcommSocketToServiceRecord(spp)
-                socket.connect()
+                try {
+                    socket.connect()
+                } catch (e: Exception) {
+                    // some cheap 58 mm printers only accept an unauthenticated RFCOMM link
+                    try { socket.close() } catch (x: Exception) { }
+                    socket = device.createInsecureRfcommSocketToServiceRecord(spp)
+                    socket.connect()
+                }
                 val out: OutputStream = socket.outputStream
                 out.write(payload)
                 out.flush()

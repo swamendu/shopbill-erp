@@ -51,7 +51,8 @@ class InvoicesActivity : BaseActivity() {
         val inv = db.invoice(id) ?: return
         val pr = db.profile()
         val opts = arrayOf("View bill on screen (PDF)", "Print / share A4 invoice", "Print 58mm receipt",
-            "Print 80mm receipt", "Share PDF on WhatsApp", "Void / cancel bill", "Return a unit (DOA)")
+            "Print 80mm receipt", "Share PDF on WhatsApp", "Void / cancel bill", "Return a unit (DOA)",
+            "Print on Bluetooth printer (58mm)")
         if (pr.demoMode) {
             AlertDialog.Builder(this).setTitle(number + "  \u00B7  demo")
                 .setMessage("Demo bills can only be looked at. Printing, sharing and downloading are switched off so a practice bill cannot be passed off as a real one.")
@@ -82,6 +83,8 @@ class InvoicesActivity : BaseActivity() {
                          else Ui.toast(this, "Only the owner or a manager can cancel a bill")
                     6 -> if (Session.isManager()) returnDialog(id, number)
                          else Ui.toast(this, "Only the owner or a manager can record a return")
+                    7 -> startActivity(android.content.Intent(this, PrinterActivity::class.java)
+                        .putExtra("invoiceId", id))
                 }
             } catch (e: Exception) { Ui.toast(this, "Failed: " + e.message) }
         }.setNegativeButton("Close", null).show()
