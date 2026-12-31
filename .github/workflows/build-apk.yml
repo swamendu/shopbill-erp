@@ -15,7 +15,7 @@ on:
         default: 'false'
 
 env:
-  STAGE: P7S6
+  STAGE: P7S7
 
 permissions:
   contents: write
@@ -66,6 +66,10 @@ jobs:
           git push || true
 
       - name: Upload the main app
+        # GitHub's artifact quota is 500 MB for a free account and it fills up. The APK is
+        # published into builds/ further down, which is where the shop downloads it from,
+        # so a full quota must not be allowed to cancel that step.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ShopBill-${{ env.STAGE }}-apk
@@ -85,6 +89,7 @@ jobs:
 
       - name: Upload the mapping file
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: mapping
@@ -184,10 +189,13 @@ jobs:
 
       - name: Upload the screenshots
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ShopBill-${{ env.STAGE }}-screenshots
-          path: builds/screenshots/
+          # only this stage's folder: uploading every stage's screenshots on every build is
+          # what filled the 500 MB artifact quota in the first place
+          path: builds/screenshots/${{ env.STAGE }}/
           if-no-files-found: ignore
 
       - name: Record the emulator outcome
