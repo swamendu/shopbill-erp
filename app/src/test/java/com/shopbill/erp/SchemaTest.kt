@@ -116,6 +116,7 @@ class SchemaTest {
         out.appendText(section("express setup") { expressShopBillsWithoutGst() })
         out.appendText(section("express bill") { expressBillTotalsAreRight() })
         out.appendText(section("thermal logo") { thermalLogoPrintsAsDots() })
+        out.appendText(section("header styles") { everyHeaderStylePrints() })
         // the first line is a verdict, so it must be written after the sections have run:
         // a file that says PASSED at the top and FAILED halfway down is worse than no file
         if (failures.isNotEmpty()) {
@@ -1150,6 +1151,39 @@ class SchemaTest {
             "  GS v 0 raster: mode 0, bytes per row, rows, then the bits\n" +
             "  58 mm is 384 dots across and 32 columns; 80 mm is 576 dots and 48 columns\n" +
             "  the logo sits above the shop name; size presets 64 / 96 / 144 dots tall\n"
+    }
+
+    /** P7S17: all fifteen header styles build, carry the shop name, and start with ESC @. */
+    private fun everyHeaderStylePrints(): String {
+        val p = com.shopbill.erp.data.ShopProfile(name = "FANCY PARK", city = "Cuttack",
+            state = "ODISHA", pincode = "753001", phone = "8249120070", taxMode = "NONGST")
+        val inv = Invoice(number = "INV/2027/001", ts = System.currentTimeMillis(), paymentMode = "Cash",
+            subtotal = 30000, taxable = 30000, grandTotal = 30000, status = "PAID", createdBy = "Test")
+        val line = InvoiceLine(descr = "Mug", qty = 1.0, unit = "pcs", rate = 30000, amount = 30000,
+            taxRate = 0.0, taxAmount = 0L, itemId = 0)
+        val styles = com.shopbill.erp.print.EscPos.STYLES
+        assertEquals("fifteen styles", 15, styles.size)
+        for (i in styles.indices) {
+            val bytes = com.shopbill.erp.print.EscPos.receipt(p, inv, listOf(line),
+                com.shopbill.erp.print.EscPos.Opts(style = i, tagline = "Save more, Smile more."))
+            val text = String(bytes, Charsets.ISO_8859_1)
+            assertTrue(styles[i] + ": starts with the printer reset", bytes[0] == 0x1B.toByte())
+            assertTrue(styles[i] + ": carries the shop", text.contains("FANCY") || text.contains("FP"))
+            assertTrue(styles[i] + ": carries the total", text.contains("300.00"))
+            assertTrue(styles[i] + ": is a real receipt", bytes.size > 200)
+        }
+        // the reverse banner really switches reverse video on and off
+        val banner = com.shopbill.erp.print.EscPos.receipt(p, inv, listOf(line),
+            com.shopbill.erp.print.EscPos.Opts(style = 2))
+        var revOn = 0
+        for (k in 0 until banner.size - 2) {
+            if (banner[k] == 0x1D.toByte() && banner[k + 1] == 'B'.code.toByte() && banner[k + 2] == 1.toByte()) revOn++
+        }
+        assertEquals("the reverse banner turns reverse video on once", 1, revOn)
+
+        return "\nheader styles (P7S17):\n" +
+            "  all 15 styles build, carry the shop name and the total, start with ESC @\n" +
+            "  the reverse banner is a real GS B 1 / GS B 0 pair\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

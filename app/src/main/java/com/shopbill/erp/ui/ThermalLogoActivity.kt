@@ -82,6 +82,18 @@ class ThermalLogoActivity : BaseActivity() {
         box.addView(card)
         box.addView(Ui.gap(this, 12f))
 
+        val styleIdx = (db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0)
+            .coerceIn(0, com.shopbill.erp.print.EscPos.STYLES.size - 1)
+        val bHead = Ui.btn(this, "Header style: " + (styleIdx + 1) + " of " +
+            com.shopbill.erp.print.EscPos.STYLES.size + " \u2014 " +
+            com.shopbill.erp.print.EscPos.STYLES[styleIdx] + "  (tap to change)", false)
+        bHead.setOnClickListener {
+            val next = (styleIdx + 1) % com.shopbill.erp.print.EscPos.STYLES.size
+            db.metaSet("rcpt.style", next.toString())
+            render()
+        }
+        box.addView(bHead, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
         val bPick = Ui.btn(this, if (path.isBlank()) "Choose a picture" else "Change the picture", true)
         bPick.setOnClickListener { pick.launch("image/*") }
         box.addView(bPick, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))

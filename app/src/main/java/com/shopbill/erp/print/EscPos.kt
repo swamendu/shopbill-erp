@@ -63,6 +63,18 @@ object EscPos {
         return out.ifEmpty { listOf("") }
     }
 
+    /** White on black - the reverse video that makes a banner or a stamp. */
+    fun reverse(on: Boolean): ByteArray =
+        byteArrayOf(GS.toByte(), 'B'.code.toByte(), if (on) 1 else 0)
+
+    /** P7S17: the fifteen header styles a shop can pick for the top of its receipt. */
+    val STYLES = listOf(
+        "Big name (default)", "Big initials box", "Reverse banner", "Double rule",
+        "Rule + tagline", "Star frame", "Underlined name", "Framed header",
+        "Two-line name", "Chevron", "Dotted divider", "Monogram bar",
+        "Est. block", "Side bar", "Picture logo"
+    )
+
     /** Double width and height, the way a shop name and the bill number are printed big. */
     fun big(on: Boolean): ByteArray =
         byteArrayOf(GS.toByte(), '!'.code.toByte(), if (on) 0x11 else 0x00)
@@ -81,7 +93,9 @@ object EscPos {
         val width: Int = WIDTH,
         /** P7S15: the logo as a 1-bit bitmap, printed above the name or below the address. */
         val logo: ThermalLogo.Raster? = null,
-        val logoTop: Boolean = true
+        val logoTop: Boolean = true,
+        /** P7S17: which of the fifteen header styles to print. */
+        val style: Int = 0
     )
 
     /**
@@ -97,6 +111,119 @@ object EscPos {
         out.write(r.heightDots and 0xFF); out.write((r.heightDots shr 8) and 0xFF)
         out.write(r.bits)
         return out.toByteArray()
+    }
+
+    /**
+     * P7S17: the top of the receipt, in whichever of the fifteen styles the shop picked.
+     * Every style is made from the printer's own text features - big type, reverse video,
+     * rules and boxes - so none of them needs a picture and all of them print on any ESC/POS
+     * machine.
+     */
+    private fun writeHeader(out: ByteArrayOutputStream, p: ShopProfile, o: Opts, W: Int) {
+        val name = p.name.ifBlank { "Shop" }.uppercase()
+        val tagline = o.tagline
+        fun centre(text: String) = text(text)
+
+        when (o.style) {
+            1 -> {   // big initials box
+                val inner = name.take(W - 4)
+                val bar = "+" + "-".repeat(inner.length + 2) + "+"
+                out.write(text(bar)); out.write(text("| " + inner + " |")); out.write(text(bar))
+                if (tagline.isNotBlank()) out.write(text(tagline.take(W)))
+            }
+            2 -> {   // reverse banner
+                out.write(reverse(true))
+                for (l in wrap(name, W / 2)) { out.write(big(true)); out.write(text(l)); out.write(big(false)) }
+                out.write(reverse(false))
+                if (tagline.isNotBlank()) out.write(text(tagline.take(W)))
+            }
+            3 -> {   // double rule
+                out.write(big(true))
+                for (l in wrap(name, W / 2)) out.write(text(l))
+                out.write(big(false))
+                out.write(text("=".repeat(W)))
+            }
+            4 -> {   // rule + tagline
+                out.write(big(true))
+                for (l in wrap(name, W / 2)) out.write(text(l))
+                out.write(big(false))
+                out.write(text("-".repeat(W)))
+                if (tagline.isNotBlank()) out.write(text(tagline.take(W)))
+            }
+            5 -> {   // star frame
+                out.write(bold(true))
+                out.write(text("*** " + name.take(W - 8) + " ***"))
+                out.write(bold(false))
+                if (tagline.isNotBlank()) out.write(text(tagline.take(W)))
+            }
+            6 -> {   // underlined name
+                out.write(big(true))
+                for (l in wrap(name, W / 2)) { out.write(text(l)); out.write(text("-".repeat(l.length))) }
+                out.write(big(false))
+                if (tagline.isNotBlank()) out.write(text(tagline.take(W)))
+            }
+            7 -> {   // framed header: name, city and phone in a box
+                val line2 = listOf(p.city, p.state, p.pincode).filter { it.isNotBlank() }.joinToString(" ") +
+                    (if (p.phone.isNotBlank()) "  \u00b7  " + p.phone else "")
+                val width = maxOf(name.length, line2.length).coerceAtMost(W - 4)
+                val bar = "+" + "-".repeat(width + 2) + "+"
+                out.write(text(bar))
+                out.write(text("| " + name.take(width).padEnd(width) + " |"))
+                if (line2.isNotBlank()) out.write(text("| " + line2.take(width).padEnd(width) + " |"))
+                out.write(text(bar))
+            }
+            8 -> {   // two-line name
+                val cut = name.indexOf(' ')
+                val first = if (cut > 0) name.substring(0, cut) else name.take(W / 2)
+                val second = if (cut > 0) name.substring(cut + 1) else name.drop(W / 2)
+                out.write(big(true))
+                out.write(text(first.take(W / 2)))
+                if (second.isNotBlank()) out.write(text(second.take(W / 2)))
+                out.write(big(false))
+                out.write(text("-".repeat(W)))
+            }
+            9 -> {   // chevron
+                out.write(bold(true))
+                out.write(text(">>> " + name.take(W - 8) + " <<<"))
+                out.write(bold(false))
+                if (tagline.isNotBlank()) out.write(text(tagline.take(W)))
+            }
+            10 -> {  // dotted divider
+                out.write(bold(true)); out.write(text(name.take(W))); out.write(bold(false))
+                out.write(text("\u00b7  \u00b7  \u00b7  \u00b7  \u00b7  \u00b7  \u00b7"))
+                if (tagline.isNotBlank()) out.write(text(tagline.take(W)))
+            }
+            11 -> {  // monogram bar
+                val initials = name.split(" ").filter { it.isNotBlank() }.joinToString("") { it.take(1) }
+                out.write(reverse(true)); out.write(big(true))
+                out.write(text(" " + initials.take(6) + " "))
+                out.write(big(false)); out.write(reverse(false))
+                out.write(text(name.take(W)))
+            }
+            12 -> {  // Est. block
+                out.write(big(true))
+                for (l in wrap(name, W / 2)) out.write(text(l))
+                out.write(big(false))
+                val yr = java.text.SimpleDateFormat("yyyy", java.util.Locale.US).format(java.util.Date())
+                out.write(text("Est. " + yr + (if (p.city.isNotBlank()) "  \u00b7  " + p.city else "").take(W)))
+            }
+            13 -> {  // side bar
+                out.write(bold(true))
+                out.write(text("|  " + name.take(W - 8) + "  |"))
+                out.write(bold(false))
+                if (tagline.isNotBlank()) out.write(text(tagline.take(W)))
+            }
+            14 -> {  // picture logo: the logo, then the name plainly
+                out.write(bold(true)); out.write(text(name.take(W))); out.write(bold(false))
+                if (tagline.isNotBlank()) out.write(text(tagline.take(W)))
+            }
+            else -> { // big name, the default
+                out.write(big(true))
+                for (l in wrap(name, W / 2)) out.write(text(l))
+                out.write(big(false))
+                if (tagline.isNotBlank()) for (l in wrap(tagline, W)) out.write(text(l))
+            }
+        }
     }
 
     /**
@@ -117,10 +244,7 @@ object EscPos {
         out.write(init())
         out.write(alignCentre())
         if (o.logoTop && o.logo != null) { out.write(raster(o.logo)); out.write(feed(1)) }
-        out.write(big(true))
-        for (l in wrap(p.name.ifBlank { "Shop" }.uppercase(), W / 2)) out.write(text(l))
-        out.write(big(false))
-        if (o.tagline.isNotBlank()) for (l in wrap(o.tagline, W)) out.write(text(l))
+        writeHeader(out, p, o, W)
 
         // the bill number big when it is short enough to fit at double width, else plainly
         val num = inv.number.substringAfterLast('/').ifBlank { inv.number }

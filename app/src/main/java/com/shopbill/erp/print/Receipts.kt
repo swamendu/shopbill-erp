@@ -37,7 +37,9 @@ object Receipts {
             received = inv.payments.sumOf { it.amount },
             width = widthChars,
             logo = logo,
-            logoTop = place != "Below"
+            logoTop = place != "Below",
+            style = (db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0)
+                .coerceIn(0, EscPos.STYLES.size - 1)
         )
         return EscPos.receipt(db.profile(), inv, lines, opts)
     }
