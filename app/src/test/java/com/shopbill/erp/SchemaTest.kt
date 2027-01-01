@@ -114,6 +114,7 @@ class SchemaTest {
         out.appendText(section("escpos receipt") { receiptBytesAreRight() })
         out.appendText(section("saved printers") { printersAreRemembered() })
         out.appendText(section("express setup") { expressShopBillsWithoutGst() })
+        out.appendText(section("express bill") { expressBillTotalsAreRight() })
         // the first line is a verdict, so it must be written after the sections have run:
         // a file that says PASSED at the top and FAILED halfway down is worse than no file
         if (failures.isNotEmpty()) {
@@ -1072,6 +1073,36 @@ class SchemaTest {
         return "\nexpress setup (P7S11):\n" +
             "  name and phone only, no GST: the shop is configured and bills\n" +
             "  a 300.00 bill carries no tax, the receipt has no CGST line, books balance\n"
+    }
+
+    /** P7S12: a Quick item is what the customer pays - the tax sits inside the typed price. */
+    private fun expressBillTotalsAreRight(): String {
+        val gstShop = com.shopbill.erp.data.ShopProfile(name = "GST Shop", taxMode = "GST", rateIncludesTax = true)
+        val plainShop = com.shopbill.erp.data.ShopProfile(name = "Plain Shop", taxMode = "NONGST", rateIncludesTax = true)
+
+        // a typed 118.00 at 18% is 100.00 taxable and 18.00 tax, to the paisa
+        val manual = listOf(com.shopbill.erp.data.ExpressBill.Line(name = "Mug", rate = 11800, qty = 1.0, itemId = 0L, taxRate = 18.0))
+        val (taxable, tax, gross) = com.shopbill.erp.data.ExpressBill.totals(gstShop, manual)
+        assertEquals("gross is what was typed", 11800L, gross)
+        assertEquals("taxable is the price less the tax inside it", 10000L, taxable)
+        assertEquals("and the tax is the rest", 1800L, tax)
+
+        // the same line in a shop with no GST carries no tax at all
+        val (t2, x2, g2) = com.shopbill.erp.data.ExpressBill.totals(plainShop, manual)
+        assertEquals("no tax on a non-GST bill", 0L, x2)
+        assertEquals("taxable is the whole amount", 11800L, t2)
+        assertEquals("and gross is the same", 11800L, g2)
+
+        // two of a catalogue item, and a decimal quantity
+        val two = listOf(com.shopbill.erp.data.ExpressBill.Line(name = "Atta", rate = 27500, qty = 2.0, itemId = 5L, taxRate = 5.0),
+            com.shopbill.erp.data.ExpressBill.Line(name = "Sugar", rate = 4500, qty = 0.5, itemId = 6L, taxRate = 5.0))
+        val (t3, x3, g3) = com.shopbill.erp.data.ExpressBill.totals(gstShop, two)
+        assertEquals("gross adds both lines", 55000L + 2250L, g3)
+        assertEquals("taxable plus tax is the gross", g3, t3 + x3)
+
+        return "\nexpress bill (P7S12):\n" +
+            "  a typed 118.00 at 18% is 100.00 taxable and 18.00 tax\n" +
+            "  a non-GST shop: 118.00 taxable, no tax; 2 x 275.00 plus 0.5 x 45.00 adds to 572.50\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

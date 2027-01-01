@@ -15,9 +15,10 @@ class SplashActivity : AppCompatActivity() {
             if (p.demoMode && db.demoNeedsHistory()) {
                 try { db.repairDemo() } catch (e: Exception) { }
             }
+            val express = db.metaGet("mode", "") == "express"
             val next = if (p.demoMode) LockActivity::class.java
                 else if (com.shopbill.erp.BuildConfig.DEMO_APP) DemoActivity::class.java
-                else if (p.isConfigured()) LockActivity::class.java
+                else if (p.isConfigured()) if (express) ExpressBillingActivity::class.java else LockActivity::class.java
                 else StartActivity::class.java
             startActivity(Intent(this, next))
             finish()

@@ -93,7 +93,7 @@ class ExpressSetupActivity : BaseActivity() {
                 db.metaSet("mode", "express")
                 Ui.toast(this, "Saved — add a printer from Setup when you have one")
 
-                startActivity(Intent(this, BillingActivity::class.java).apply {
+                startActivity(Intent(this, ExpressBillingActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
                 })
                 finish()
