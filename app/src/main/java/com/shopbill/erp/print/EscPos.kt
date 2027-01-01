@@ -95,7 +95,9 @@ object EscPos {
         val logo: ThermalLogo.Raster? = null,
         val logoTop: Boolean = true,
         /** P7S17: which of the fifteen header styles to print. */
-        val style: Int = 0
+        val style: Int = 0,
+        /** P7S18: the logo and the shop name are one bitmap, so the header skips the name. */
+        val besideName: Boolean = false
     )
 
     /**
@@ -244,7 +246,12 @@ object EscPos {
         out.write(init())
         out.write(alignCentre())
         if (o.logoTop && o.logo != null) { out.write(raster(o.logo)); out.write(feed(1)) }
-        writeHeader(out, p, o, W)
+        if (o.besideName) {
+            // the name is printed inside the bitmap beside the logo - only the tagline is left
+            if (o.tagline.isNotBlank()) for (l in wrap(o.tagline, W)) out.write(text(l))
+        } else {
+            writeHeader(out, p, o, W)
+        }
 
         // the bill number big when it is short enough to fit at double width, else plainly
         val num = inv.number.substringAfterLast('/').ifBlank { inv.number }

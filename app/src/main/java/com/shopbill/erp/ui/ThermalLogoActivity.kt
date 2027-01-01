@@ -112,9 +112,11 @@ class ThermalLogoActivity : BaseActivity() {
         }
         box.addView(bSize, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        val bPlace = Ui.btn(this, "Position: " + place + "  (tap to change)", false)
+        val bPlace = Ui.btn(this, "Position: " + place + "  (Above / Beside / Below / Off)", false)
         bPlace.setOnClickListener {
-            db.metaSet("rcpt.logoPlace", when (place) { "Above" -> "Below"; "Below" -> "Off"; else -> "Above" })
+            db.metaSet("rcpt.logoPlace", when (place) {
+                "Above" -> "Beside"; "Beside" -> "Below"; "Below" -> "Off"; else -> "Above"
+            })
             render()
         }
         box.addView(bPlace, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))

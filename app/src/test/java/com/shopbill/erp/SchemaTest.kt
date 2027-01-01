@@ -117,6 +117,7 @@ class SchemaTest {
         out.appendText(section("express bill") { expressBillTotalsAreRight() })
         out.appendText(section("thermal logo") { thermalLogoPrintsAsDots() })
         out.appendText(section("header styles") { everyHeaderStylePrints() })
+        out.appendText(section("logo beside name") { logoBesideNameIsOneBitmap() })
         // the first line is a verdict, so it must be written after the sections have run:
         // a file that says PASSED at the top and FAILED halfway down is worse than no file
         if (failures.isNotEmpty()) {
@@ -1184,6 +1185,36 @@ class SchemaTest {
         return "\nheader styles (P7S17):\n" +
             "  all 15 styles build, carry the shop name and the total, start with ESC @\n" +
             "  the reverse banner is a real GS B 1 / GS B 0 pair\n"
+    }
+
+    /** P7S18: logo beside the name is one bitmap, so the header must not print the name twice. */
+    private fun logoBesideNameIsOneBitmap(): String {
+        val p = com.shopbill.erp.data.ShopProfile(name = "FANCY PARK", city = "Cuttack",
+            state = "ODISHA", pincode = "753001", phone = "8249120070", taxMode = "NONGST")
+        val inv = Invoice(number = "INV/2027/001", ts = System.currentTimeMillis(), paymentMode = "Cash",
+            subtotal = 30000, taxable = 30000, grandTotal = 30000, status = "PAID", createdBy = "Test")
+        val line = InvoiceLine(descr = "Mug", qty = 1.0, unit = "pcs", rate = 30000, amount = 30000,
+            taxRate = 0.0, taxAmount = 0L, itemId = 0)
+
+        // a stand-in logo raster: 4 x 2 dots
+        val r = com.shopbill.erp.print.ThermalLogo.Raster(
+            bits = byteArrayOf(0xF0.toByte(), 0x00), widthDots = 4, heightDots = 2)
+
+        val plain = String(com.shopbill.erp.print.EscPos.receipt(p, inv, listOf(line),
+            com.shopbill.erp.print.EscPos.Opts()), Charsets.ISO_8859_1)
+        val beside = String(com.shopbill.erp.print.EscPos.receipt(p, inv, listOf(line),
+            com.shopbill.erp.print.EscPos.Opts(logo = r, besideName = true, tagline = "Save more")),
+            Charsets.ISO_8859_1)
+
+        assertTrue("the default receipt prints the shop name", plain.contains("FANCY PARK"))
+        assertTrue("beside: the name is not printed again as text", !beside.contains("FANCY PARK"))
+        assertTrue("beside: the tagline still prints", beside.contains("Save more"))
+        assertTrue("beside: the raster is in the receipt", beside.contains("v0"))
+        assertTrue("beside: the total still prints", beside.contains("300.00"))
+
+        return "\nlogo beside name (P7S18):\n" +
+            "  the logo and the name are one bitmap, so the name is not printed twice\n" +
+            "  the tagline, the items and the total still follow as text\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

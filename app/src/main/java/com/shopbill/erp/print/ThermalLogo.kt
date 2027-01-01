@@ -89,6 +89,79 @@ object ThermalLogo {
         return Raster(bits, w, h)
     }
 
+    /**
+     * P7S18: the logo and the shop name on one line.
+     *
+     * A thermal printer cannot put a bitmap and text side by side - the raster command
+     * prints whole rows and the text would come out underneath. So the two are drawn into
+     * one picture: the logo on the left, the name wrapped beside it, then the whole thing is
+     * thresholded to dots and sent as a single raster.
+     */
+    fun beside(logo: Raster, name: String, widthDots: Int): Raster {
+        val h = logo.heightDots
+        val bmp = Bitmap.createBitmap(widthDots, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.WHITE)
+        val lw = (logo.widthDots * h / logo.heightDots).coerceAtMost(widthDots / 3)
+        val logoBmp = bitmap(logo)
+        c.drawBitmap(logoBmp, null, android.graphics.Rect(0, 0, lw, h), Paint())
+
+        val textW = widthDots - lw - 10
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE,
+                android.graphics.Typeface.BOLD)
+        }
+        // pick the largest text size whose lines still fit the height
+        var size = h * 0.62f
+        var lines: List<String> = emptyList()
+        while (size >= 8f) {
+            paint.textSize = size
+            val perLine = maxOf(1, (textW / paint.measureText("M")).toInt())
+            lines = wrapWords(name, perLine)
+            if (lines.size * (size + 2) <= h) break
+            size -= 1f
+        }
+        val lineH = size + 2f
+        var y = (h - lines.size * lineH) / 2f + size
+        for (l in lines) {
+            c.drawText(l, lw + 6f, y, paint)
+            y += lineH
+        }
+        return fromBitmap(bmp)
+    }
+
+    private fun wrapWords(s: String, width: Int): List<String> {
+        val out = ArrayList<String>()
+        var line = StringBuilder()
+        for (w in s.split(" ")) {
+            if (line.isEmpty()) { line.append(w); continue }
+            if (line.length + 1 + w.length <= width) line.append(' ').append(w)
+            else { out.add(line.toString()); line = StringBuilder(w) }
+        }
+        if (line.isNotEmpty()) out.add(line.toString())
+        return out.ifEmpty { listOf(s.take(width)) }
+    }
+
+    /** Any bitmap to dots at a threshold of 128 - the composed logo-plus-name goes this way. */
+    fun fromBitmap(bmp: Bitmap): Raster {
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val bytesPerRow = (w + 7) / 8
+        val bits = ByteArray(bytesPerRow * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val p = px[y * w + x]
+            val lum = 0.299 * ((p shr 16) and 0xFF) + 0.587 * ((p shr 8) and 0xFF) + 0.114 * (p and 0xFF)
+            if (lum < 128) {
+                val idx = y * bytesPerRow + x / 8
+                bits[idx] = (bits[idx].toInt() or (0x80 shr (x % 8))).toByte()
+            }
+        }
+        return Raster(bits, w, h)
+    }
+
     /** The raster back as a picture, for the live preview on the logo screen. */
     fun bitmap(r: Raster): Bitmap {
         val bmp = Bitmap.createBitmap(r.widthDots, r.heightDots, Bitmap.Config.ARGB_8888)

@@ -28,6 +28,9 @@ object Receipts {
                 db.metaGet("rcpt.logoStyle", "Threshold"), db.metaBool("rcpt.logoCircle", false))
         else null
 
+        val beside = place == "Beside" && logo != null
+        val combined = if (beside) ThermalLogo.beside(logo!!, db.profile().name.uppercase(), dots) else null
+
         val opts = EscPos.Opts(
             tagline = db.metaGet("rcpt.tagline", ""),
             thanks = db.metaGet("rcpt.thanks", "Thank You! Visit Again!"),
@@ -36,8 +39,9 @@ object Receipts {
             prevBalance = (owingNow - unpaid).coerceAtLeast(0L),
             received = inv.payments.sumOf { it.amount },
             width = widthChars,
-            logo = logo,
+            logo = combined ?: logo,
             logoTop = place != "Below",
+            besideName = combined != null,
             style = (db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0)
                 .coerceIn(0, EscPos.STYLES.size - 1)
         )
