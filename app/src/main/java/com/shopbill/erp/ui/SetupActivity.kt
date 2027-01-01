@@ -237,6 +237,18 @@ class SetupActivity : BaseActivity() {
         typeListBox.removeAllViews()
         val q = typeQuery.trim().lowercase()
         if (q.isEmpty()) {
+            // P7S13: the same door as the first-run screen, so a shop that came through the
+            // full wizard can still choose the short path instead of walking all five steps
+            val ex = Ui.card(this)
+            ex.addView(Ui.tv(this, "Express billing", 14f, Ui.INK, true))
+            ex.addView(Ui.tv(this, "Just a shop name and phone, then straight to billing \u2014 no GST, no HSN, no schemes.", 11f, Ui.MUTED))
+            ex.setOnClickListener {
+                startActivity(android.content.Intent(this, ExpressSetupActivity::class.java))
+                finish()
+            }
+            typeListBox.addView(ex)
+            typeListBox.addView(Ui.gap(this, 10f))
+
             val popular = Catalog.PRESETS.filter { it.popular }
             if (popular.isNotEmpty()) {
                 sectionLabel("POPULAR")

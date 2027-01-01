@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
+import androidx.activity.result.contract.ActivityResultContracts
 
 /**
  * P7S11: the door at first run.
@@ -14,6 +15,50 @@ import android.widget.LinearLayout
  * Full is the wizard that already exists, for a shop that wants GST, stock and books.
  */
 class StartActivity : BaseActivity() {
+
+    /**
+     * P7S13: a phone that already holds a backup does not need to set the shop up at all.
+     * The file is read here, before there is a shop to restore into - that is the point.
+     */
+    private val restoreFrom = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri: android.net.Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+            if (com.shopbill.erp.util.Safe.isEncrypted(raw)) {
+                askPassphrase { pass ->
+                    try {
+                        db.importJson(com.shopbill.erp.util.Safe.decrypt(raw, pass))
+                        restored()
+                    } catch (e: Exception) { Ui.toast(this, "Wrong passphrase, or the file is damaged") }
+                }
+            } else {
+                db.importJson(String(raw, Charsets.UTF_8))
+                restored()
+            }
+        } catch (e: Exception) {
+            Ui.toast(this, "Could not read that file")
+        }
+    }
+
+    private fun restored() {
+        Ui.toast(this, "Restored \u2014 opening your shop")
+        startActivity(android.content.Intent(this, SplashActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK or android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+        })
+        finish()
+    }
+
+    private fun askPassphrase(then: (String) -> Unit) {
+        val box = android.widget.EditText(this).apply {
+            hint = "Passphrase for this backup"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(40, 30, 40, 30)
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Backup passphrase").setView(box)
+            .setPositiveButton("Restore") { _, _ -> then(box.text.toString()) }
+            .setNegativeButton("Cancel", null).show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +86,15 @@ class StartActivity : BaseActivity() {
             bFull.setOnClickListener { startActivity(Intent(this, SetupActivity::class.java)) }
             full.addView(bFull, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(full)
+            root.addView(Ui.gap(this, 14f))
+
+            val restore = Ui.card(this)
+            restore.addView(Ui.tv(this, "Restore from a backup", 16f, Ui.INK, true))
+            restore.addView(Ui.tv(this, "Already have a ShopBill backup on this phone? Pick the file and the shop comes back as it was \u2014 items, bills, khata and settings. No setup needed.", 12f, Ui.MUTED))
+            val bRes = Ui.btn(this, "Choose a backup file", false)
+            bRes.setOnClickListener { restoreFrom.launch(arrayOf("application/octet-stream", "application/json", "*/*")) }
+            restore.addView(bRes, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(restore)
         }
     }
 }
