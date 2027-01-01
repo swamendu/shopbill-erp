@@ -174,7 +174,8 @@ class HomeActivity : BaseActivity() {
                     Triple("What it does not do", "Real gaps") { LimitsActivity::class.java },
                     Triple("Self check", "Do the books add up") { SelfCheckActivity::class.java },
                     Triple("Printer", "58 mm thermal") { PrinterActivity::class.java },
-                    Triple("Thermal logo", "Picture to dots") { ThermalLogoActivity::class.java }
+                    Triple("Thermal logo", "Picture to dots") { ThermalLogoActivity::class.java },
+                    Triple("Modules", "Switch tiles on or off") { ModulesActivity::class.java }
                 )
             )
             val cashierGroups = listOf("Every day", "Checks")
@@ -185,8 +186,13 @@ class HomeActivity : BaseActivity() {
                 else -> groups.filter { cashierGroups.contains(it.first) }
                     .map { g -> g.first to g.second.filter { it.first in listOf("New bill", "Items", "Stock", "Invoices", "Stock audit", "Unfinished bills") } }
             }
-            val shown = if (com.shopbill.erp.BuildConfig.DEMO_APP) visible
-                else visible.map { g -> g.first to g.second.filter { it.first != "Change demo" } }
+            // P7S20: a module switched off in Modules simply is not drawn. The core - the
+            // counter, items, invoices, settings, printer - has no switch and never hides.
+            val hidden = db.hiddenModules()
+            val shown = (if (com.shopbill.erp.BuildConfig.DEMO_APP) visible
+                else visible.map { g -> g.first to g.second.filter { it.first != "Change demo" } })
+                .map { g -> g.first to g.second.filter { it.first in Modules.always || it.first !in hidden } }
+                .filter { it.second.isNotEmpty() }
             for ((title, tiles) in shown) {
                 if (tiles.isEmpty()) continue
                 root.addView(Ui.tv(this, title, 13f, Ui.MUTED, true))

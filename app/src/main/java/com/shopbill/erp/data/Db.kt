@@ -194,6 +194,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     }
 
     fun metaBool(key: String, def: Boolean): Boolean = metaGet(key, if (def) "1" else "0") == "1"
+
+    /** P7S20: the Home tiles this shop has switched off. Empty means everything shows. */
+    fun hiddenModules(): Set<String> =
+        metaGet("modules.off", "").split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    fun setHiddenModules(names: Set<String>) {
+        metaSet("modules.off", names.joinToString(","))
+    }
     fun metaFlag(key: String, on: Boolean) = metaSet(key, if (on) "1" else "0")
 
     // ---------------- saved printers (P7S10) ----------------

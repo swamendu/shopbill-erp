@@ -118,6 +118,7 @@ class SchemaTest {
         out.appendText(section("thermal logo") { thermalLogoPrintsAsDots() })
         out.appendText(section("header styles") { everyHeaderStylePrints() })
         out.appendText(section("logo beside name") { logoBesideNameIsOneBitmap() })
+        out.appendText(section("modules") { modulesHideTilesAndNeverTheCounter() })
         // the first line is a verdict, so it must be written after the sections have run:
         // a file that says PASSED at the top and FAILED halfway down is worse than no file
         if (failures.isNotEmpty()) {
@@ -1215,6 +1216,46 @@ class SchemaTest {
         return "\nlogo beside name (P7S18):\n" +
             "  the logo and the name are one bitmap, so the name is not printed twice\n" +
             "  the tagline, the items and the total still follow as text\n"
+    }
+
+    /** P7S20: hiding a module hides a tile. The counter and the core can never be hidden. */
+    private fun modulesHideTilesAndNeverTheCounter(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val before = db.hiddenModules()
+
+        // the core is not in the optional list, so no switch can ever hide the counter
+        for (core in listOf("New bill", "Items", "Invoices", "Settings", "Printer")) {
+            assertTrue(core + " must be always-on", core in com.shopbill.erp.ui.Modules.always)
+            assertTrue(core + " must not be switchable", core !in com.shopbill.erp.ui.Modules.optional)
+        }
+        assertTrue("no overlap between always and optional",
+            com.shopbill.erp.ui.Modules.always.intersect(com.shopbill.erp.ui.Modules.optional.toSet()).isEmpty())
+
+        // hiding a module is a stored list, and it comes back
+        db.setHiddenModules(setOf("Ledger", "Day book"))
+        assertEquals("two hidden", setOf("Ledger", "Day book"), db.hiddenModules())
+        db.setHiddenModules(emptySet())
+        assertTrue("nothing hidden after show-all", db.hiddenModules().isEmpty())
+
+        // hiding a module does not change a bill: a bill saved while Reports is hidden is the
+        // same bill as one saved with everything on
+        db.setHiddenModules(setOf("Reports"))
+        val inv = Invoice(number = "MOD/1", ts = System.currentTimeMillis(), paymentMode = "Cash",
+            subtotal = 11800, taxable = 10000, cgst = 900, sgst = 900, grandTotal = 11800,
+            payments = listOf(Payment("Cash", 11800, "")), status = "PAID", createdBy = "Test")
+        val id = db.saveInvoice(inv, listOf(InvoiceLine(descr = "Mug", qty = 1.0, unit = "pcs",
+            rate = 11800, amount = 11800, taxRate = 18.0, taxAmount = 1800, itemId = 0)))
+        val saved = db.invoice(id)!!
+        assertEquals("the bill is the same with a module hidden", 11800L, saved.grandTotal)
+        val t = db.ledgerTotals()
+        assertEquals("books still balance", t[0], t[1])
+
+        db.setHiddenModules(before)
+        return "\nmodules (P7S20):\n" +
+            "  New bill, Items, Invoices, Settings and Printer can never be switched off\n" +
+            "  hiding a module stores a list; show-all clears it; a bill saved while Reports is\n" +
+            "  hidden is the same bill to the paisa\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {
