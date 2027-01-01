@@ -37,6 +37,30 @@ abstract class BaseActivity : AppCompatActivity() {
 
     protected fun dp(v: Float): Int = Ui.dp(this, v)
 
+    /**
+     * P7S19: an optional fingerprint before something that cannot be undone - a cancelled
+     * bill, an erased shop, a restore. Off by default; when on, a failed or missing sensor
+     * never blocks the action, it just asks again.
+     */
+    protected fun guardFingerprint(onOk: () -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 28 || !db.metaBool("sec.fingerprintConfirm", false)) {
+            onOk(); return
+        }
+        try {
+            val exec = mainExecutor
+            val prompt = android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle("Confirm it is you")
+                .setNegativeButton("Cancel", exec,
+                    android.content.DialogInterface.OnClickListener { _, _ -> })
+                .build()
+            prompt.authenticate(android.os.CancellationSignal(), exec,
+                object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(
+                        result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) { onOk() }
+                })
+        } catch (e: Exception) { onOk() }
+    }
+
     protected fun screen(title: String, back: Boolean = true, showLock: Boolean = false,
                          footer: ((LinearLayout) -> Unit)? = null, content: (LinearLayout) -> Unit) {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.PAPER) }

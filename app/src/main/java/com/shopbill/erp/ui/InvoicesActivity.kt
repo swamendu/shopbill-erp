@@ -79,7 +79,7 @@ class InvoicesActivity : BaseActivity() {
                     2 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 58), "Receipt $number")
                     3 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 80), "Receipt $number")
                     4 -> PdfUtil.share(this, InvoicePdf.render(this, pr, inv), "Invoice $number", inv.customerPhone)
-                    5 -> if (Session.canVoid()) voidDialog(id, number)
+                    5 -> if (Session.canVoid()) guardFingerprint { voidDialog(id, number) }
                          else Ui.toast(this, "Only the owner or a manager can cancel a bill")
                     6 -> if (Session.isManager()) returnDialog(id, number)
                          else Ui.toast(this, "Only the owner or a manager can record a return")

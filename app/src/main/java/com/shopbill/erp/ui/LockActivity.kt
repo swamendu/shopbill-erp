@@ -43,10 +43,59 @@ class LockActivity : BaseActivity() {
                 }
                 card.addView(Ui.tv(this, label + (if (u.brand.isNotBlank()) "  \u00B7  " + u.brand else ""), 12f, Ui.MUTED))
                 card.setOnClickListener { askPin(u.id, u.name, u.role, target) }
+                // P7S19: the phone's own fingerprint unlocks the owner's profile; staff
+                // keep their PIN, because Android cannot tell one finger from another
+                if (u.role == "OWNER" && db.metaBool("sec.fingerprint", false) &&
+                    android.os.Build.VERSION.SDK_INT >= 28) {
+                    card.addView(Ui.tv(this, "Tap here, then use fingerprint", 11f, Ui.BRAND))
+                    card.setOnClickListener { askFingerprint(u, target) }
+                    card.setOnLongClickListener { askPin(u.id, u.name, u.role, target); true }
+                }
                 root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 root.addView(Ui.gap(this, 10f))
             }
         }
+    }
+
+    /** P7S19: Android's BiometricPrompt, on the owner's card only, with the PIN behind it. */
+    private fun askFingerprint(u: com.shopbill.erp.data.User, target: String) {
+        if (android.os.Build.VERSION.SDK_INT < 28) { askPin(u.id, u.name, u.role, target); return }
+        try {
+            val exec = mainExecutor
+            val prompt = android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle("Unlock " + profile.name.ifBlank { "ShopBill ERP" })
+                .setSubtitle("Fingerprint for " + u.name)
+                .setNegativeButton("Use PIN", exec,
+                    android.content.DialogInterface.OnClickListener { _, _ ->
+                        askPin(u.id, u.name, u.role, target)
+                    })
+                .build()
+            prompt.authenticate(android.os.CancellationSignal(), exec,
+                object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(
+                        result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
+                        unlockAs(u, target)
+                    }
+                    override fun onAuthenticationError(code: Int, msg: CharSequence?) {
+                        // the finger failed or the sensor is locked - the PIN is the way in
+                    }
+                })
+        } catch (e: Exception) {
+            Ui.toast(this, "Fingerprint is not available on this phone")
+            askPin(u.id, u.name, u.role, target)
+        }
+    }
+
+    private fun unlockAs(u: com.shopbill.erp.data.User, target: String) {
+        Session.role = u.role
+        Session.user = u.name
+        Session.brand = u.brand
+        Session.perms = com.shopbill.erp.util.Perms.parse(u.perms).ifEmpty {
+            com.shopbill.erp.util.Perms.preset(u.role)
+        }
+        val next = if (target == "billing") BillingActivity::class.java else HomeActivity::class.java
+        startActivity(Intent(this, next))
+        finish()
     }
 
     private fun askPin(id: Long, name: String, role: String, target: String) {

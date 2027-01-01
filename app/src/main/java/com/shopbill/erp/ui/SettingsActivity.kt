@@ -50,9 +50,12 @@ class SettingsActivity : BaseActivity() {
                 val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
                 if (com.shopbill.erp.util.Safe.isEncrypted(raw)) askPassphrase("Passphrase for this backup") { pass ->
                     try {
-                        db.importJson(com.shopbill.erp.util.Safe.decrypt(raw, pass))
-                        Ui.toast(this, "Restored. Reopen the app.")
-                        recreate()
+                        val plain = com.shopbill.erp.util.Safe.decrypt(raw, pass)
+                        guardFingerprint {
+                            db.importJson(plain)
+                            Ui.toast(this, "Restored. Reopen the app.")
+                            recreate()
+                        }
                     } catch (e: Exception) { Ui.toast(this, "Wrong passphrase, or the file is damaged") }
                 } else {
                     db.importJson(String(raw, Charsets.UTF_8))
@@ -517,6 +520,18 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 18f))
 
             // ---- data
+            section(root, "Security")
+            root.addView(Ui.gap(this, 6f))
+            root.addView(Ui.tv(this, "Fingerprint unlocks the owner's profile on this phone. It does not encrypt the database \u2014 the PIN is still the lock.", 12f, Ui.MUTED))
+            root.addView(Ui.gap(this, 6f))
+            val cbFp = Ui.check(this, "Unlock with fingerprint (owner's profile)", db.metaBool("sec.fingerprint", false)) { v ->
+                db.metaFlag("sec.fingerprint", v) }
+            root.addView(cbFp)
+            val cbFpConfirm = Ui.check(this, "Ask fingerprint before void, erase or restore", db.metaBool("sec.fingerprintConfirm", false)) { v ->
+                db.metaFlag("sec.fingerprintConfirm", v) }
+            root.addView(cbFpConfirm)
+            root.addView(Ui.gap(this, 18f))
+
             section(root, "Backup & data")
             root.addView(Ui.gap(this, 6f))
             root.addView(Ui.tv(this, "The app is fully offline. Backups are encrypted with a passphrase you choose \u2014 without it the file cannot be opened, even by us. Keep the passphrase somewhere safe: a lost passphrase means a lost backup.", 12f, Ui.MUTED))
@@ -536,11 +551,13 @@ class SettingsActivity : BaseActivity() {
             if (com.shopbill.erp.BuildConfig.DEMO_APP) newShop.visibility = android.view.View.GONE
             newShop.setOnClickListener {
                 confirm("Start a new shop?", "This erases the current shop, its items, bills and customers, then runs the setup wizard again. Take a backup first if you need one.") {
-                    db.clearDemo()
-                    startActivity(Intent(this, SetupActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                    })
-                    finish()
+                    guardFingerprint {
+                        db.clearDemo()
+                        startActivity(Intent(this, SetupActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        })
+                        finish()
+                    }
                 }
             }
             root.addView(newShop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
