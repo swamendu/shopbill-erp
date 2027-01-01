@@ -113,6 +113,7 @@ class SchemaTest {
         out.appendText(section("self check") { selfCheckPasses() })
         out.appendText(section("escpos receipt") { receiptBytesAreRight() })
         out.appendText(section("saved printers") { printersAreRemembered() })
+        out.appendText(section("express setup") { expressShopBillsWithoutGst() })
         // the first line is a verdict, so it must be written after the sections have run:
         // a file that says PASSED at the top and FAILED halfway down is worse than no file
         if (failures.isNotEmpty()) {
@@ -1025,6 +1026,52 @@ class SchemaTest {
         return "\nsaved printers (P7S10):\n" +
             "  first printer becomes the default; re-adding the same address does not duplicate\n" +
             "  the default moves on request, and removing it hands the job to the one left\n"
+    }
+
+    /**
+     * P7S11: an Express shop - a name, a phone, no GST - must configure, bill and print a
+     * plain counter bill with no tax columns on it. The profile is put back afterwards so
+     * this suite leaves the demo shop as it found it.
+     */
+    private fun expressShopBillsWithoutGst(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val before = db.profile()
+
+        val p = db.profile()
+        p.name = "Express Fancy Store"
+        p.phone = "9000000001"
+        p.taxMode = "NONGST"
+        p.gstin = ""
+        p.businessType = "Express"
+        p.showHsn = false
+        db.saveProfile(p)
+        db.metaSet("mode", "express")
+
+        val after = db.profile()
+        assertEquals("a non-GST shop", "NONGST", after.taxMode)
+        assertTrue("the shop counts as set up", after.isConfigured())
+
+        val inv = Invoice(number = "EX/1", ts = System.currentTimeMillis(), paymentMode = "Cash",
+            subtotal = 30000, taxable = 30000, grandTotal = 30000,
+            payments = listOf(Payment("Cash", 30000, "")), status = "PAID", createdBy = "Test")
+        val id = db.saveInvoice(inv, listOf(InvoiceLine(descr = "Mug", qty = 2.0, unit = "pcs",
+            rate = 15000, amount = 30000, taxRate = 0.0, taxAmount = 0L, itemId = 0)))
+        val saved = db.invoice(id)!!
+        assertEquals("no tax on a non-GST bill", 0L, saved.cgst + saved.sgst)
+
+        val text = String(com.shopbill.erp.print.Receipts.forInvoice(db, saved), Charsets.ISO_8859_1)
+        assertTrue("the plain bill carries no CGST line", !text.contains("CGST"))
+        assertTrue("but it does carry the total", text.contains("300.00"))
+
+        val t = db.ledgerTotals()
+        assertEquals("books balance after an express bill", t[0], t[1])
+
+        db.saveProfile(before)
+        db.metaSet("mode", "")
+        return "\nexpress setup (P7S11):\n" +
+            "  name and phone only, no GST: the shop is configured and bills\n" +
+            "  a 300.00 bill carries no tax, the receipt has no CGST line, books balance\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

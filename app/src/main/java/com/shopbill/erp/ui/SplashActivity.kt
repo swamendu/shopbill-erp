@@ -18,7 +18,7 @@ class SplashActivity : AppCompatActivity() {
             val next = if (p.demoMode) LockActivity::class.java
                 else if (com.shopbill.erp.BuildConfig.DEMO_APP) DemoActivity::class.java
                 else if (p.isConfigured()) LockActivity::class.java
-                else SetupActivity::class.java
+                else StartActivity::class.java
             startActivity(Intent(this, next))
             finish()
         }, 250)
