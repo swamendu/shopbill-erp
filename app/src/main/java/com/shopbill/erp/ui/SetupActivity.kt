@@ -26,6 +26,7 @@ class SetupActivity : BaseActivity() {
     private var step = 0
     private lateinit var footerBar: LinearLayout
     private var typeQuery = ""
+    private var typesOpen = false
     private lateinit var typeListBox: LinearLayout
     private var draft = ShopProfile()
     private val selectedUnits = LinkedHashSet<String>()
@@ -144,6 +145,49 @@ class SetupActivity : BaseActivity() {
         }.setNegativeButton("Cancel", null).show()
     }
 
+    /**
+     * P7S14: the shop-type step was a wall of tiles. Express billing and Restore from a
+     * backup are the two things a person actually wants on this screen; the other twenty
+     * shop types sit behind one drop-down that opens when they are asked for.
+     */
+    private val restoreFrom = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri: android.net.Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+            if (com.shopbill.erp.util.Safe.isEncrypted(raw)) {
+                askRestorePassphrase { pass ->
+                    try {
+                        db.importJson(com.shopbill.erp.util.Safe.decrypt(raw, pass))
+                        afterRestore()
+                    } catch (e: Exception) { Ui.toast(this, "Wrong passphrase, or the file is damaged") }
+                }
+            } else {
+                db.importJson(String(raw, Charsets.UTF_8))
+                afterRestore()
+            }
+        } catch (e: Exception) { Ui.toast(this, "Could not read that file") }
+    }
+
+    private fun afterRestore() {
+        Ui.toast(this, "Restored \u2014 opening your shop")
+        startActivity(android.content.Intent(this, SplashActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK or android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+        })
+        finish()
+    }
+
+    private fun askRestorePassphrase(then: (String) -> Unit) {
+        val box = android.widget.EditText(this).apply {
+            hint = "Passphrase for this backup"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(40, 30, 40, 30)
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Backup passphrase").setView(box)
+            .setPositiveButton("Restore") { _, _ -> then(box.text.toString()) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private fun stepType() {
         body.addView(Ui.tv(this, "What kind of shop is this?", 18f, Ui.INK, true))
         body.addView(Ui.gap(this, 4f))
@@ -159,20 +203,48 @@ class SetupActivity : BaseActivity() {
             body.addView(Ui.tv(this, "You can change any of this later from Settings.", 11f, Ui.MUTED))
         }
         body.addView(Ui.gap(this, 12f))
-        val search = Ui.et(this, "Search shop type")
-        search.setText(typeQuery)
-        search.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(e: Editable?) { typeQuery = e?.toString() ?: ""; renderTypeList() }
-            override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
-            override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
-        })
-        body.addView(search)
+
+        // the two things worth a tap on this screen
+        val ex = Ui.card(this)
+        ex.addView(Ui.tv(this, "Express billing", 15f, Ui.INK, true))
+        ex.addView(Ui.tv(this, "Shop name and phone, then straight to billing \u2014 no GST, no HSN, no schemes.", 11f, Ui.MUTED))
+        ex.setOnClickListener {
+            startActivity(android.content.Intent(this, ExpressSetupActivity::class.java))
+            finish()
+        }
+        body.addView(ex)
         body.addView(Ui.gap(this, 10f))
-        typeListBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(typeListBox)
-        renderTypeList()
+
+        val res = Ui.card(this)
+        res.addView(Ui.tv(this, "Restore from a backup", 15f, Ui.INK, true))
+        res.addView(Ui.tv(this, "Already have a ShopBill backup? Pick the file and the shop comes back as it was \u2014 no setup needed.", 11f, Ui.MUTED))
+        res.setOnClickListener { restoreFrom.launch(arrayOf("application/octet-stream", "application/json", "*/*")) }
+        body.addView(res)
+        body.addView(Ui.gap(this, 14f))
+
+        // every other shop type, behind one drop-down
+        val chosen = draft.businessType.ifBlank { "Choose your shop type" }
+        val dd = Ui.btn(this, chosen + (if (typesOpen) "   \u25B4" else "   \u25BE"), false)
+        dd.setOnClickListener { typesOpen = !typesOpen; render() }
+        body.addView(dd, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        if (typesOpen) {
+            body.addView(Ui.gap(this, 8f))
+            val search = Ui.et(this, "Search shop type")
+            search.setText(typeQuery)
+            search.addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(e: Editable?) { typeQuery = e?.toString() ?: ""; renderTypeList() }
+                override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+            })
+            body.addView(search)
+            body.addView(Ui.gap(this, 8f))
+            typeListBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            body.addView(typeListBox)
+            renderTypeList()
+        }
         nav("Next") {
             if (draft.businessType.isBlank()) draft.businessType = "Other"
+            typesOpen = false
             step = 1; render()
         }
     }
@@ -188,6 +260,10 @@ class SetupActivity : BaseActivity() {
         draft.businessType = p.name
         selectedUnits.clear()
         selectedUnits.addAll(p.units)
+        // P7S14: choosing a type closes the drop-down, so the screen goes back to two cards
+        // and the chosen type on the button
+        typesOpen = false
+        typeQuery = ""
         render()
     }
 
@@ -237,18 +313,6 @@ class SetupActivity : BaseActivity() {
         typeListBox.removeAllViews()
         val q = typeQuery.trim().lowercase()
         if (q.isEmpty()) {
-            // P7S13: the same door as the first-run screen, so a shop that came through the
-            // full wizard can still choose the short path instead of walking all five steps
-            val ex = Ui.card(this)
-            ex.addView(Ui.tv(this, "Express billing", 14f, Ui.INK, true))
-            ex.addView(Ui.tv(this, "Just a shop name and phone, then straight to billing \u2014 no GST, no HSN, no schemes.", 11f, Ui.MUTED))
-            ex.setOnClickListener {
-                startActivity(android.content.Intent(this, ExpressSetupActivity::class.java))
-                finish()
-            }
-            typeListBox.addView(ex)
-            typeListBox.addView(Ui.gap(this, 10f))
-
             val popular = Catalog.PRESETS.filter { it.popular }
             if (popular.isNotEmpty()) {
                 sectionLabel("POPULAR")
