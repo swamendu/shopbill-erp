@@ -83,8 +83,21 @@ class InvoicesActivity : BaseActivity() {
                          else Ui.toast(this, "Only the owner or a manager can cancel a bill")
                     6 -> if (Session.isManager()) returnDialog(id, number)
                          else Ui.toast(this, "Only the owner or a manager can record a return")
-                    7 -> startActivity(android.content.Intent(this, PrinterActivity::class.java)
-                        .putExtra("invoiceId", id))
+                    7 -> {
+                        // P7S10: the saved default printer prints straight away; only a shop
+                        // with no printer yet is sent to the printer screen to add one
+                        val prn = db.defaultPrinter(Session.outletId)
+                        if (prn == null) {
+                            startActivity(android.content.Intent(this, PrinterActivity::class.java)
+                                .putExtra("invoiceId", id))
+                        } else {
+                            val payload = com.shopbill.erp.print.Receipts.forInvoice(db, inv)
+                            Thread {
+                                val err = com.shopbill.erp.print.BluetoothPrint.send(prn[2], payload)
+                                runOnUiThread { Ui.toast(this, err ?: ("Sent to " + prn[1])) }
+                            }.start()
+                        }
+                    }
                 }
             } catch (e: Exception) { Ui.toast(this, "Failed: " + e.message) }
         }.setNegativeButton("Close", null).show()

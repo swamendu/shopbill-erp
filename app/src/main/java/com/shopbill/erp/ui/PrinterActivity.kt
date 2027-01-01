@@ -2,82 +2,121 @@ package com.shopbill.erp.ui
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothSocket
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
-import com.shopbill.erp.print.EscPos
-import java.io.OutputStream
-import java.util.UUID
+import com.shopbill.erp.print.BluetoothPrint
+import com.shopbill.erp.print.Receipts
+import com.shopbill.erp.util.Money
 
 /**
- * P7S1: print a bill on a 58 mm Bluetooth printer.
+ * P7S10: the printer is chosen once.
  *
- * The radio is the only part of this that cannot be proved from a build server, so it is
- * kept small and separate: find the paired printer, open one RFCOMM socket, write the bytes
- * [EscPos] built, close. Every failure — no adapter, no permission, no printer, a socket
- * that will not open — says which one it was, because "could not print" tells a shopkeeper
- * nothing at the counter.
+ * P7S9 printed through a device list every time, which meant scrolling past a watch, a
+ * speaker and a car to find the printer. Now the shop's printers are remembered: the first
+ * one added becomes the default, a bill prints to it without asking, and the list can hold
+ * several (a counter printer and a kitchen printer) with one marked default. Removing a
+ * printer is one tap, and the default moves to the next one rather than leaving none.
  */
 class PrinterActivity : BaseActivity() {
 
-    private val spp = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     private lateinit var box: LinearLayout
     private var lastInvoice = 0L
+    private var pending: (() -> Unit)? = null
 
     private val askPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) listPrinters() else Ui.toast(this, "Bluetooth permission is needed to reach the printer")
+        if (granted) runPending() else Ui.toast(this, "Bluetooth permission is needed to reach the printer")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lastInvoice = intent.getLongExtra("invoiceId", 0L)
-        screen("Print a bill", back = true) { root ->
+        screen("Printers", back = true) { root ->
             box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(box)
             render()
         }
     }
 
+    override fun onResume() { super.onResume(); if (this::box.isInitialized) render() }
+
     private fun render() {
         box.removeAllViews()
-        val card = Ui.card(this)
-        card.addView(Ui.tv(this, "A 58 mm ESC/POS printer paired in Android's Bluetooth settings will appear here. The app sends the receipt directly; nothing goes through the internet.", 11f, Ui.MUTED))
-        box.addView(card)
-        box.addView(Ui.gap(this, 10f))
+        val outlet = Session.outletId
 
-        val go = Ui.btn(this, "Find paired printers", true)
-        go.setOnClickListener { ensurePermission() }
-        val test = Ui.btn(this, "Send a test line", false)
-        test.setOnClickListener { ensurePermission { pickPrinter { sendTest(it) } } }
-        box.addView(go, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        box.addView(Ui.gap(this, 12f))
-
-        if (lastInvoice <= 0L) {
-            val note = Ui.card(this)
-            note.addView(Ui.tv(this, "Open a bill from Invoices and choose Print on the thermal printer, so this screen knows which bill to send.", 11f, Ui.MUTED))
-            box.addView(note)
-        } else {
+        if (lastInvoice > 0L) {
             val inv = db.invoice(lastInvoice)
-            val note = Ui.card(this)
-            note.addView(Ui.kv(this, "Bill", inv?.number ?: "?"))
-            note.addView(Ui.kv(this, "Total", "\u20B9" + com.shopbill.erp.util.Money.fmt(inv?.grandTotal ?: 0L), true))
-            box.addView(note)
+            val card = Ui.card(this)
+            card.addView(Ui.kv(this, "Bill", inv?.number ?: "?"))
+            card.addView(Ui.kv(this, "Total", "\u20B9" + Money.fmt(inv?.grandTotal ?: 0L), true))
+            box.addView(card)
+            box.addView(Ui.gap(this, 12f))
         }
+
+        box.addView(Ui.tv(this, "Saved printers", 13f, Ui.INK, true))
+        box.addView(Ui.gap(this, 6f))
+        val saved = try { db.printers(outlet) } catch (e: Exception) { emptyList<Array<String>>() }
+        if (saved.isEmpty()) {
+            val card = Ui.card(this)
+            card.addView(Ui.tv(this, "No printer saved yet. Pair the printer in Android's Bluetooth settings, then add it here once — after that every bill prints to it without asking.", 12f, Ui.MUTED))
+            box.addView(card)
+        } else {
+            for (p in saved) {
+                val card = Ui.card(this)
+                val line = Ui.row(this)
+                line.addView(Ui.tv(this, p[1], 13f, Ui.INK, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f))
+                line.addView(Ui.tv(this, if (p[3] == "default") "default" else "", 11f, Ui.BRAND, true),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.6f))
+                card.addView(line)
+                card.addView(Ui.tv(this, p[2], 11f, Ui.MUTED))
+                val acts = Ui.row(this)
+                val go = Ui.tv(this, if (lastInvoice > 0L) "print this bill" else "print a test line", 12f, Ui.BRAND)
+                go.setOnClickListener { if (lastInvoice > 0L) printBill(p) else printTest(p) }
+                acts.addView(go, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                if (p[3] != "default") {
+                    val mk = Ui.tv(this, "make default", 12f, Ui.MUTED)
+                    mk.setOnClickListener { db.setDefaultPrinter(p[0].toLong(), outlet); render() }
+                    acts.addView(mk, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                }
+                val rm = Ui.tv(this, "remove", 12f, Ui.DANGER)
+                rm.setOnClickListener { db.deletePrinter(p[0].toLong(), outlet); render() }
+                acts.addView(rm, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f))
+                card.addView(acts)
+                box.addView(card)
+                box.addView(Ui.gap(this, 8f))
+            }
+        }
+
+        box.addView(Ui.gap(this, 10f))
+        val add = Ui.btn(this, "+ Add a paired printer", true)
+        add.setOnClickListener { withPermission { pickPaired { dev ->
+            db.savePrinter(dev.name ?: "Printer", dev.address, outlet)
+            Ui.toast(this, (dev.name ?: "Printer") + " saved")
+            render()
+        } } }
+        box.addView(add, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val note = Ui.card(this)
+        note.addView(Ui.tv(this, "Only the printer you add here is used. The other Bluetooth devices on the phone — a watch, a speaker — never appear on a bill again.", 11f, Ui.MUTED))
+        box.addView(note)
     }
 
-    private var afterPermission: (() -> Unit)? = null
-
-    private fun ensurePermission(then: () -> Unit = { listPrinters() }) {
-        afterPermission = then
+    private fun withPermission(then: () -> Unit) {
+        pending = then
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) { then(); return }
         val ok = checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         if (ok) then() else askPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
     }
 
-    private fun pickPrinter(then: (android.bluetooth.BluetoothDevice) -> Unit) {
+    private fun runPending() {
+        val p = pending
+        pending = null
+        p?.invoke()
+    }
+
+    private fun pickPaired(then: (android.bluetooth.BluetoothDevice) -> Unit) {
         val adapter = try { BluetoothAdapter.getDefaultAdapter() } catch (e: SecurityException) { null }
         if (adapter == null) { Ui.toast(this, "This phone has no Bluetooth adapter"); return }
         if (!adapter.isEnabled) { Ui.toast(this, "Turn Bluetooth on first"); return }
@@ -85,128 +124,29 @@ class PrinterActivity : BaseActivity() {
             Ui.toast(this, "Android did not allow reading the paired devices"); return
         }
         if (paired.isEmpty()) { Ui.toast(this, "No paired device. Pair the printer in Android settings first"); return }
-        val names = paired.map { (it.name ?: "unnamed device") + "  \u00b7  " + it.address }.toTypedArray()
+        val names = paired.map { (it.name ?: "unnamed device") + "  \u00B7  " + it.address }.toTypedArray()
         android.app.AlertDialog.Builder(this).setTitle("Which printer?")
             .setItems(names) { _, i -> then(paired[i]) }
             .setNegativeButton("Cancel", null).show()
     }
 
-    private fun listPrinters() {
-        val adapter = try { BluetoothAdapter.getDefaultAdapter() } catch (e: SecurityException) { null }
-        if (adapter == null) { Ui.toast(this, "This phone has no Bluetooth adapter"); return }
-        if (!adapter.isEnabled) { Ui.toast(this, "Turn Bluetooth on first"); return }
-        val paired = try { adapter.bondedDevices?.toList() ?: emptyList() } catch (e: SecurityException) {
-            Ui.toast(this, "Android did not allow reading the paired devices"); return
-        }
-        // every bonded device is shown: a printer whose name Android has not read yet still
-        // has an address, and filtering on a null name is how a paired printer goes missing
-        val printers = paired
-        if (printers.isEmpty()) {
-            Ui.toast(this, "No paired device. Pair the printer in Android settings first")
-            return
-        }
-        val names = printers.map { (it.name ?: "unnamed device") + "  \u00b7  " + it.address }.toTypedArray()
-        android.app.AlertDialog.Builder(this).setTitle("Which printer?")
-            .setItems(names) { _, i -> send(printers[i]) }
-            .setNegativeButton("Cancel", null).show()
-    }
-
-    /**
-     * P7S8: write the bytes the way a cheap 58 mm Bluetooth module can actually take them.
-     *
-     * These printers carry a small serial buffer and drop what is still in it if the link
-     * goes down right after the write — the socket reports success, the paper stays blank.
-     * So: init first and let the head settle, write in small pieces with a pause between
-     * them, flush, then hold the link open for a second before closing.
-     */
-    private fun sendBytes(socket: BluetoothSocket, payload: ByteArray) {
-        val out: OutputStream = socket.outputStream
-        out.write(com.shopbill.erp.print.EscPos.init())
-        out.flush()
-        Thread.sleep(150)
-        var i = 2
-        while (i < payload.size) {
-            val n = Math.min(96, payload.size - i)
-            out.write(payload, i, n)
-            out.flush()
-            i += n
-            Thread.sleep(25)
-        }
-        Thread.sleep(900)
-    }
-
-    /** A one-line print that needs no bill: the fastest way to tell the link from the bill. */
-    private fun sendTest(device: android.bluetooth.BluetoothDevice) {
-        Thread {
-            var socket: BluetoothSocket? = null
-            try {
-                socket = device.createRfcommSocketToServiceRecord(spp)
-                try { socket.connect() } catch (e: Exception) {
-                    try { socket.close() } catch (x: Exception) { }
-                    socket = device.createInsecureRfcommSocketToServiceRecord(spp)
-                    socket.connect()
-                }
-                val msg = com.shopbill.erp.print.EscPos.init() +
-                    com.shopbill.erp.print.EscPos.alignCentre() +
-                    com.shopbill.erp.print.EscPos.bold(true) +
-                    com.shopbill.erp.print.EscPos.text("ShopBill test print") +
-                    com.shopbill.erp.print.EscPos.bold(false) +
-                    com.shopbill.erp.print.EscPos.text("If this line prints, the link works.") +
-                    com.shopbill.erp.print.EscPos.feed(3) +
-                    com.shopbill.erp.print.EscPos.cut()
-                sendBytes(socket, msg)
-                runOnUiThread { Ui.toast(this, "Test sent to " + (device.name ?: device.address)) }
-            } catch (e: Exception) {
-                runOnUiThread { Ui.toast(this, "Test failed: " + (e.message ?: e.javaClass.simpleName)) }
-            } finally { try { socket?.close() } catch (e: Exception) { } }
-        }.start()
-    }
-
-    private fun send(device: android.bluetooth.BluetoothDevice) {
+    private fun printBill(p: Array<String>) {
         if (lastInvoice <= 0L) { Ui.toast(this, "Open a bill first, from Invoices"); return }
         val inv = db.invoice(lastInvoice) ?: run { Ui.toast(this, "That bill is no longer on file"); return }
-        val lines = db.invoiceLines(lastInvoice)
+        val payload = Receipts.forInvoice(db, inv)
+        send(p[2], payload, "Sent " + payload.size + " bytes to " + p[1])
+        db.audit("Printed", inv.number + " on " + p[1] + " by " + Session.user)
+    }
 
-        // P7S9: the options the receipt prints that are not on the bill itself
-        val phone = inv.customerPhone
-        val owingNow = if (phone.isBlank()) 0L else
-            db.customerBalances().firstOrNull { it[0] == phone }?.let { com.shopbill.erp.util.Money.p(it[4]) } ?: 0L
-        val unpaid = (inv.grandTotal - inv.payments.sumOf { it.amount }).coerceAtLeast(0L)
-        val opts = EscPos.Opts(
-            tagline = db.metaGet("rcpt.tagline", ""),
-            thanks = db.metaGet("rcpt.thanks", "Thank You! Visit Again!"),
-            showPrev = db.metaBool("rcpt.showPrev", false),
-            showChange = db.metaBool("rcpt.showChange", true),
-            prevBalance = (owingNow - unpaid).coerceAtLeast(0L),
-            received = inv.payments.sumOf { it.amount }
-        )
-        val payload = EscPos.receipt(db.profile(), inv, lines, opts)
+    private fun printTest(p: Array<String>) {
+        val payload = Receipts.testLine()
+        send(p[2], payload, "Test sent to " + p[1])
+    }
 
+    private fun send(address: String, payload: ByteArray, ok: String) {
         Thread {
-            var socket: BluetoothSocket? = null
-            try {
-                socket = device.createRfcommSocketToServiceRecord(spp)
-                try {
-                    socket.connect()
-                } catch (e: Exception) {
-                    // some cheap 58 mm printers only accept an unauthenticated RFCOMM link
-                    try { socket.close() } catch (x: Exception) { }
-                    socket = device.createInsecureRfcommSocketToServiceRecord(spp)
-                    socket.connect()
-                }
-                sendBytes(socket, payload)
-                runOnUiThread { Ui.toast(this, "Sent " + payload.size + " bytes to " + device.name) }
-                db.audit("Printed", inv.number + " on " + (device.name ?: "printer") + " by " + Session.user)
-            } catch (e: SecurityException) {
-                runOnUiThread { Ui.toast(this, "Android blocked the connection to the printer") }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    Ui.toast(this, "Could not reach the printer: " + (e.message ?: e.javaClass.simpleName) +
-                        ". Check it is switched on and paired.")
-                }
-            } finally {
-                try { socket?.close() } catch (e: Exception) { }
-            }
+            val err = BluetoothPrint.send(address, payload)
+            runOnUiThread { Ui.toast(this, err ?: ok) }
         }.start()
     }
 }

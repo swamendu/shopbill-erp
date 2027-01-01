@@ -112,6 +112,7 @@ class SchemaTest {
         out.appendText(section("stated limits") { limitsAreHonest() })
         out.appendText(section("self check") { selfCheckPasses() })
         out.appendText(section("escpos receipt") { receiptBytesAreRight() })
+        out.appendText(section("saved printers") { printersAreRemembered() })
         // the first line is a verdict, so it must be written after the sections have run:
         // a file that says PASSED at the top and FAILED halfway down is worse than no file
         if (failures.isNotEmpty()) {
@@ -984,6 +985,46 @@ class SchemaTest {
             "  Bill No, Created On, Bill To, Item Name header, Total Items, Total Quantity,\n" +
             "  Sub Total, Mode of Payment, Received, Change, Prv. Balance, thank-you line\n" +
             "  a non-GST bill prints no CGST; the big type is a real GS ! command\n"
+    }
+
+    /** P7S10: a printer is chosen once, the default is kept, and removing it leaves one. */
+    private fun printersAreRemembered(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val outlet = 900L   // a test outlet, so it does not touch the demo shop's printers
+
+        val a = db.savePrinter("LuckP_602-R58D-UB", "86:67:7A:EF:A6:C4", outlet)
+        assertTrue("the printer did not save", a > 0)
+        var list = db.printers(outlet)
+        assertEquals("one printer saved", 1, list.size)
+        assertEquals("the first one becomes the default", "default", list[0][3])
+
+        val b = db.savePrinter("Counter 2", "11:22:33:44:55:66", outlet)
+        list = db.printers(outlet)
+        assertEquals("two saved", 2, list.size)
+        assertEquals("the default did not move", "LuckP_602-R58D-UB", list[0][1])
+
+        // adding the same printer again refreshes its name instead of duplicating it
+        db.savePrinter("LuckP renamed", "86:67:7A:EF:A6:C4", outlet)
+        list = db.printers(outlet)
+        assertEquals("still two after re-adding", 2, list.size)
+        assertEquals("the name was refreshed", "LuckP renamed", list[0][1])
+
+        db.setDefaultPrinter(b, outlet)
+        assertEquals("the default moved", "Counter 2", db.defaultPrinter(outlet)!![1])
+
+        db.deletePrinter(b, outlet)
+        list = db.printers(outlet)
+        assertEquals("one left after removing the default", 1, list.size)
+        assertEquals("and it is the default now", "default", list[0][3])
+
+        db.deletePrinter(a, outlet)
+        assertEquals("removing the last one leaves none", 0, db.printers(outlet).size)
+        assertTrue("and no default is claimed", db.defaultPrinter(outlet) == null)
+
+        return "\nsaved printers (P7S10):\n" +
+            "  first printer becomes the default; re-adding the same address does not duplicate\n" +
+            "  the default moves on request, and removing it hands the job to the one left\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

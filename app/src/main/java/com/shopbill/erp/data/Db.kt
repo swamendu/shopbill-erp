@@ -19,7 +19,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     companion object {
         /** P1S20: every money column is whole paise, so the schema changed shape. */
-        const val DB_VERSION = 33
+        const val DB_VERSION = 34
 
         /**
          * Every column that holds money, by table. From P1S20 on each one is an
@@ -196,8 +196,72 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     fun metaBool(key: String, def: Boolean): Boolean = metaGet(key, if (def) "1" else "0") == "1"
     fun metaFlag(key: String, on: Boolean) = metaSet(key, if (on) "1" else "0")
 
+    // ---------------- saved printers (P7S10) ----------------
+
+    /** The printers this shop has chosen, default first. Rows: id, name, address, isDefault. */
+    fun printers(outletId: Long): List<Array<String>> {
+        val out = ArrayList<Array<String>>()
+        readableDatabase.rawQuery(
+            "SELECT id, name, address, IFNULL(isDefault,0) FROM printers WHERE outletId=? " +
+                "ORDER BY isDefault DESC, id", arrayOf(outletId.toString())).use { c ->
+            while (c.moveToNext()) {
+                out.add(arrayOf(c.getLong(0).toString(), c.getString(1) ?: "", c.getString(2) ?: "",
+                    if (c.getInt(3) == 1) "default" else ""))
+            }
+        }
+        return out
+    }
+
+    /**
+     * Remember a printer. The same address is not added twice - its name is refreshed. The
+     * first printer for an outlet becomes the default, so a shop that prints to one machine
+     * never has to choose again.
+     */
+    fun savePrinter(name: String, address: String, outletId: Long): Long {
+        val db = writableDatabase
+        var id = 0L
+        db.rawQuery("SELECT id FROM printers WHERE address=? AND outletId=?",
+            arrayOf(address, outletId.toString())).use { c -> if (c.moveToFirst()) id = c.getLong(0) }
+        val anyDefault = db.rawQuery("SELECT COUNT(*) FROM printers WHERE outletId=? AND isDefault=1",
+            arrayOf(outletId.toString())).use { c -> c.moveToFirst() && c.getInt(0) > 0 }
+        if (id > 0L) {
+            db.execSQL("UPDATE printers SET name=? WHERE id=?", arrayOf(name, id.toString()))
+            return id
+        }
+        val cv = android.content.ContentValues().apply {
+            put("outletId", outletId); put("name", name); put("address", address)
+            put("isDefault", if (anyDefault) 0 else 1)
+            put("createdAt", System.currentTimeMillis())
+        }
+        id = db.insert("printers", null, cv)
+        if (!anyDefault && id > 0) db.execSQL("UPDATE printers SET isDefault=1 WHERE id=?", arrayOf(id.toString()))
+        return id
+    }
+
+    fun setDefaultPrinter(id: Long, outletId: Long) {
+        writableDatabase.execSQL("UPDATE printers SET isDefault=0 WHERE outletId=?", arrayOf(outletId.toString()))
+        writableDatabase.execSQL("UPDATE printers SET isDefault=1 WHERE id=?", arrayOf(id.toString()))
+    }
+
+    fun deletePrinter(id: Long, outletId: Long) {
+        writableDatabase.execSQL("DELETE FROM printers WHERE id=?", arrayOf(id.toString()))
+        // if the default went, the first one left takes over
+        val left = printers(outletId)
+        if (left.isNotEmpty() && left.none { it[3] == "default" }) {
+            setDefaultPrinter(left[0][0].toLong(), outletId)
+        }
+    }
+
+    /** The printer to print to without asking: the default, else the only one, else none. */
+    fun defaultPrinter(outletId: Long): Array<String>? {
+        val all = printers(outletId)
+        return all.firstOrNull { it[3] == "default" } ?: all.firstOrNull()
+    }
+
     private fun repairSchema(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS printers(id INTEGER PRIMARY KEY AUTOINCREMENT,
+            outletId INTEGER, name TEXT, address TEXT, isDefault INTEGER, createdAt INTEGER)""")
         for (c in listOf("favourite INTEGER", "defective REAL", "itemType TEXT", "mop INTEGER", "landing INTEGER"))
             ensureColumn(db, "items", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("customerAddress TEXT", "customerPhoto TEXT", "upiRef TEXT", "financeCompany TEXT",
@@ -579,6 +643,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         if (old < 31) migrateMoneyToPaise(db)
         if (old < 32) try { backfillLedger(db) } catch (e: Exception) { }
         if (old < 33) db.execSQL("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
+        if (old < 34) db.execSQL("""CREATE TABLE IF NOT EXISTS printers(id INTEGER PRIMARY KEY AUTOINCREMENT,
+            outletId INTEGER, name TEXT, address TEXT, isDefault INTEGER, createdAt INTEGER)""")
         repairSchema(db)
     }
 
