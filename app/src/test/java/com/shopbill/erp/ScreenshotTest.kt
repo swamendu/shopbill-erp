@@ -38,6 +38,7 @@ import com.shopbill.erp.ui.ExpressSetupActivity
 import com.shopbill.erp.ui.PrinterActivity
 import com.shopbill.erp.ui.SelfCheckActivity
 import com.shopbill.erp.ui.SetupActivity
+import com.shopbill.erp.ui.SplashActivity
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -56,12 +57,13 @@ import java.io.FileOutputStream
  * that needs state we have not seeded cannot cost us the rest.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30], qualifiers = "w360dp-h800dp-xhdpi")
+@Config(sdk = [30], qualifiers = "w360dp-h1600dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenshotTest {
 
+    // P7S22: a tall page, so a screen is shown whole instead of cut at the fold
     private val width = 720
-    private val height = 1600
+    private val height = 3200
     private val outDir = File("build/screenshots").apply { mkdirs() }
     private val rendered = StringBuilder()
     private val failed = StringBuilder()
@@ -94,6 +96,30 @@ class ScreenshotTest {
             failed.append(name).append(": launch failed: ")
                 .append(e.message ?: e.toString()).append('\n')
         }
+    }
+
+    /**
+     * P7S22: the splash, shown settled. Its plate starts at scale 0.2 and alpha 0 and
+     * animates in, which a still frame cannot show - so the views are revealed first, the
+     * way they look when the animation ends. The delayed route is not idled, so the splash
+     * is still the screen being drawn.
+     */
+    private fun launchSplash(name: String, cls: Class<out Activity>) {
+        try {
+            val activity = Robolectric.buildActivity(cls).setup().get()
+            reveal(activity.window.decorView)
+            shoot(name, activity)
+        } catch (e: Throwable) {
+            failed.append(name).append(": launch failed: ")
+                .append(e.message ?: e.toString()).append('\n')
+        }
+    }
+
+    private fun reveal(v: View) {
+        v.alpha = 1f
+        v.scaleX = 1f
+        v.scaleY = 1f
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) reveal(v.getChildAt(i))
     }
 
     private fun launchWithId(name: String, cls: Class<out Activity>, id: Long) {
@@ -168,6 +194,7 @@ class ScreenshotTest {
         launch("31-start", StartActivity::class.java)
         launch("32-thermal-logo", ThermalLogoActivity::class.java)
         launch("33-modules", ModulesActivity::class.java)
+        launchSplash("34-splash", SplashActivity::class.java)
         launch("11-tax-rates", TaxRatesActivity::class.java)
 
         // an existing item, which is the only way to see the packs section added in P1S11
