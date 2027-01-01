@@ -395,6 +395,10 @@ class SettingsActivity : BaseActivity() {
             }
             root.addView(bWidth, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
+            val bOpen = Ui.btn(this, "Open the thermal logo converter (preview the dots)", false)
+            bOpen.setOnClickListener { startActivity(android.content.Intent(this, ThermalLogoActivity::class.java)) }
+            root.addView(bOpen, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
             val logoSet = db.metaGet("rcpt.logoPath", "")
             val bLogo = Ui.btn(this, if (logoSet.isBlank()) "Thermal logo: none — choose a picture" else "Thermal logo: change the picture", false)
             bLogo.setOnClickListener { pickThermalLogo.launch("image/*") }

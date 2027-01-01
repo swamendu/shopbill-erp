@@ -88,4 +88,18 @@ object ThermalLogo {
         }
         return Raster(bits, w, h)
     }
+
+    /** The raster back as a picture, for the live preview on the logo screen. */
+    fun bitmap(r: Raster): Bitmap {
+        val bmp = Bitmap.createBitmap(r.widthDots, r.heightDots, Bitmap.Config.ARGB_8888)
+        val bpr = (r.widthDots + 7) / 8
+        val px = IntArray(r.widthDots * r.heightDots)
+        for (y in 0 until r.heightDots) for (x in 0 until r.widthDots) {
+            val b = r.bits[y * bpr + x / 8].toInt()
+            val black = (b and (0x80 ushr (x % 8))) != 0
+            px[y * r.widthDots + x] = if (black) Color.BLACK else Color.WHITE
+        }
+        bmp.setPixels(px, 0, r.widthDots, 0, 0, r.widthDots, r.heightDots)
+        return bmp
+    }
 }

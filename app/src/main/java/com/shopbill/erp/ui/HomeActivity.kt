@@ -173,7 +173,8 @@ class HomeActivity : BaseActivity() {
                     Triple("How to use", "Simple guide") { HelpActivity::class.java },
                     Triple("What it does not do", "Real gaps") { LimitsActivity::class.java },
                     Triple("Self check", "Do the books add up") { SelfCheckActivity::class.java },
-                    Triple("Printer", "58 mm thermal") { PrinterActivity::class.java }
+                    Triple("Printer", "58 mm thermal") { PrinterActivity::class.java },
+                    Triple("Thermal logo", "Picture to dots") { ThermalLogoActivity::class.java }
                 )
             )
             val cashierGroups = listOf("Every day", "Checks")
