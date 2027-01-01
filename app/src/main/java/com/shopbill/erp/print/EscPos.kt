@@ -76,8 +76,28 @@ object EscPos {
         val showPrev: Boolean = false,
         val showChange: Boolean = true,
         val prevBalance: Long = 0L,
-        val received: Long = 0L
+        val received: Long = 0L,
+        /** 32 columns on 58 mm paper, 48 on 80 mm. */
+        val width: Int = WIDTH,
+        /** P7S15: the logo as a 1-bit bitmap, printed above the name or below the address. */
+        val logo: ThermalLogo.Raster? = null,
+        val logoTop: Boolean = true
     )
+
+    /**
+     * P7S15: a picture on the paper. GS v 0 raster: one bit per dot, row by row, the bytes
+     * of a row padded to the byte.
+     */
+    fun raster(r: ThermalLogo.Raster): ByteArray {
+        val out = ByteArrayOutputStream()
+        val bpr = (r.widthDots + 7) / 8
+        out.write(GS)
+        out.write('v'.code); out.write('0'.code); out.write(0)
+        out.write(bpr and 0xFF); out.write((bpr shr 8) and 0xFF)
+        out.write(r.heightDots and 0xFF); out.write((r.heightDots shr 8) and 0xFF)
+        out.write(r.bits)
+        return out.toByteArray()
+    }
 
     /**
      * P7S9: the counter bill, laid out like the one a fancy store already prints.
@@ -90,19 +110,21 @@ object EscPos {
      */
     fun receipt(p: ShopProfile, inv: Invoice, lines: List<InvoiceLine>, o: Opts = Opts()): ByteArray {
         val out = ByteArrayOutputStream()
+        val W = o.width.coerceAtLeast(20)
         val when_ = java.text.SimpleDateFormat("dd/MM/yy hh:mm a", java.util.Locale.US)
             .format(java.util.Date(inv.ts))
 
         out.write(init())
         out.write(alignCentre())
+        if (o.logoTop && o.logo != null) { out.write(raster(o.logo)); out.write(feed(1)) }
         out.write(big(true))
-        for (l in wrap(p.name.ifBlank { "Shop" }.uppercase(), 16)) out.write(text(l))
+        for (l in wrap(p.name.ifBlank { "Shop" }.uppercase(), W / 2)) out.write(text(l))
         out.write(big(false))
-        if (o.tagline.isNotBlank()) for (l in wrap(o.tagline)) out.write(text(l))
+        if (o.tagline.isNotBlank()) for (l in wrap(o.tagline, W)) out.write(text(l))
 
         // the bill number big when it is short enough to fit at double width, else plainly
         val num = inv.number.substringAfterLast('/').ifBlank { inv.number }
-        if (num.length <= 16) {
+        if (num.length <= W / 2) {
             out.write(feed(1))
             out.write(big(true))
             out.write(text(num))
@@ -112,9 +134,12 @@ object EscPos {
         val place = listOf(p.addr1, p.addr2, listOf(p.city, p.state, p.pincode)
             .filter { it.isNotBlank() }.joinToString(" "))
             .filter { it.isNotBlank() }
-        for (l in place) for (w in wrap(l)) out.write(text(w))
+        for (l in place) for (w in wrap(l, W)) out.write(text(w))
         if (p.phone.isNotBlank()) out.write(text("Phone: " + p.phone))
         if (p.email.isNotBlank()) out.write(text("@: " + p.email))
+        if (!o.logoTop && o.logo != null) {
+            out.write(alignCentre()); out.write(raster(o.logo)); out.write(feed(1)); out.write(alignLeft())
+        }
 
         out.write(alignLeft())
         out.write(text(""))
@@ -122,20 +147,20 @@ object EscPos {
         out.write(text("Created On: " + when_))
         out.write(text("Bill To: " + inv.customerName.ifBlank { "Cash Sale" }))
         out.write(text(""))
-        out.write(text(col("Item Name", 12) + col("Qty", 4) + col("Rate", 8) + col("Total", 8)))
-        out.write(text("-".repeat(WIDTH)))
+        out.write(text(col("Item Name", W - 20) + col("Qty", 4) + col("Rate", 8) + col("Total", 8)))
+        out.write(text("-".repeat(W)))
 
         var qtyTotal = 0.0
         for (l in lines) {
-            for (t in wrap(l.descr)) out.write(text(t))
-            out.write(text(" ".repeat(12) + col(Money.qty(l.qty), 4) + col(Money.fmt(l.rate), 8) +
+            for (t in wrap(l.descr, W)) out.write(text(t))
+            out.write(text(" ".repeat(W - 20) + col(Money.qty(l.qty), 4) + col(Money.fmt(l.rate), 8) +
                 col(Money.fmt(l.amount), 8)))
             qtyTotal += l.qty
         }
-        out.write(text("-".repeat(WIDTH)))
+        out.write(text("-".repeat(W)))
         out.write(text("Total Items: " + lines.size))
         out.write(text("Total Quantity: " + Money.qty(qtyTotal)))
-        out.write(text(row("Sub Total", Money.fmt(inv.subtotal))))
+        out.write(text(row("Sub Total", Money.fmt(inv.subtotal), W)))
 
         val isGst = inv.cgst != 0L || inv.sgst != 0L || inv.igst != 0L || p.gstin.isNotBlank()
         if (isGst) {
@@ -147,19 +172,19 @@ object EscPos {
             if (inv.roundOff != 0L) out.write(text(row("Round off", Money.fmt(inv.roundOff))))
         }
         out.write(big(true))
-        out.write(text(row("Total", Money.fmt(inv.grandTotal), 16)))
+        out.write(text(row("Total", Money.fmt(inv.grandTotal), W / 2)))
         out.write(big(false))
-        out.write(text(row("Mode of Payment", inv.paymentMode)))
-        if (o.received > 0L) out.write(text(row("Received", Money.fmt(o.received))))
+        out.write(text(row("Mode of Payment", inv.paymentMode, W)))
+        if (o.received > 0L) out.write(text(row("Received", Money.fmt(o.received), W)))
         if (o.showChange && o.received > inv.grandTotal) {
-            out.write(text(row("Change", Money.fmt(o.received - inv.grandTotal))))
+            out.write(text(row("Change", Money.fmt(o.received - inv.grandTotal), W)))
         }
         if (o.showPrev && o.prevBalance > 0L) {
-            out.write(text(row("Prv. Balance", Money.fmt(o.prevBalance))))
+            out.write(text(row("Prv. Balance", Money.fmt(o.prevBalance), W)))
         }
         out.write(feed(2))
         out.write(alignCentre())
-        for (l in wrap(o.thanks.ifBlank { "Thank You! Visit Again!" })) out.write(text(l))
+        for (l in wrap(o.thanks.ifBlank { "Thank You! Visit Again!" }, W)) out.write(text(l))
         out.write(feed(3))
         out.write(cut())
         return out.toByteArray()

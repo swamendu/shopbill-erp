@@ -115,6 +115,7 @@ class SchemaTest {
         out.appendText(section("saved printers") { printersAreRemembered() })
         out.appendText(section("express setup") { expressShopBillsWithoutGst() })
         out.appendText(section("express bill") { expressBillTotalsAreRight() })
+        out.appendText(section("thermal logo") { thermalLogoPrintsAsDots() })
         // the first line is a verdict, so it must be written after the sections have run:
         // a file that says PASSED at the top and FAILED halfway down is worse than no file
         if (failures.isNotEmpty()) {
@@ -1103,6 +1104,52 @@ class SchemaTest {
         return "\nexpress bill (P7S12):\n" +
             "  a typed 118.00 at 18% is 100.00 taxable and 18.00 tax\n" +
             "  a non-GST shop: 118.00 taxable, no tax; 2 x 275.00 plus 0.5 x 45.00 adds to 572.50\n"
+    }
+
+    /** P7S15: a picture becomes dots - GS v 0 raster - and the paper width carries it. */
+    private fun thermalLogoPrintsAsDots(): String {
+        // 2 rows of 8 dots: the first row all black, the second row one dot at the left
+        val r = com.shopbill.erp.print.ThermalLogo.Raster(
+            bits = byteArrayOf(0xFF.toByte(), 0x80.toByte()), widthDots = 8, heightDots = 2)
+        val cmd = com.shopbill.erp.print.EscPos.raster(r)
+        assertEquals("GS v 0", 0x1D.toByte(), cmd[0])
+        assertEquals("the v", 'v'.code.toByte(), cmd[1])
+        assertEquals("the 0", '0'.code.toByte(), cmd[2])
+        assertEquals("mode 0", 0.toByte(), cmd[3])
+        assertEquals("bytes per row, low", 1.toByte(), cmd[4])
+        assertEquals("bytes per row, high", 0.toByte(), cmd[5])
+        assertEquals("rows, low", 2.toByte(), cmd[6])
+        assertEquals("rows, high", 0.toByte(), cmd[7])
+        assertEquals("then the two rows", 2, cmd.size - 8)
+
+        // the dot width follows the paper: 384 for 58 mm, 576 for 80 mm
+        assertEquals("58 mm is 384 dots", 384, com.shopbill.erp.print.ThermalLogo.dotsFor(32))
+        assertEquals("80 mm is 576 dots", 576, com.shopbill.erp.print.ThermalLogo.dotsFor(48))
+        assertEquals("small", 64, com.shopbill.erp.print.ThermalLogo.heightFor("Small"))
+        assertEquals("medium", 96, com.shopbill.erp.print.ThermalLogo.heightFor("Medium"))
+        assertEquals("large", 144, com.shopbill.erp.print.ThermalLogo.heightFor("Large"))
+
+        // the receipt carries the raster above the name, and widens on 80 mm paper
+        val p = com.shopbill.erp.data.ShopProfile(name = "FANCY PARK", taxMode = "NONGST")
+        val inv = Invoice(number = "INV/2027/001", ts = System.currentTimeMillis(), paymentMode = "Cash",
+            subtotal = 30000, taxable = 30000, grandTotal = 30000, status = "PAID", createdBy = "Test")
+        val line = InvoiceLine(descr = "Mug", qty = 1.0, unit = "pcs", rate = 30000, amount = 30000,
+            taxRate = 0.0, taxAmount = 0L, itemId = 0)
+        val withLogo = String(com.shopbill.erp.print.EscPos.receipt(p, inv, listOf(line),
+            com.shopbill.erp.print.EscPos.Opts(logo = r)), Charsets.ISO_8859_1)
+        assertTrue("the raster is in the receipt", withLogo.contains("v0"))
+        assertTrue("and it sits above the shop name",
+            withLogo.indexOf("v0") < withLogo.indexOf("FANCY PARK"))
+
+        val wide = com.shopbill.erp.print.EscPos.receipt(p, inv, listOf(line),
+            com.shopbill.erp.print.EscPos.Opts(width = 48))
+        val wideText = String(wide, Charsets.ISO_8859_1)
+        assertTrue("80 mm paper draws a 48-column rule", wideText.contains("-".repeat(48)))
+
+        return "\nthermal logo (P7S15):\n" +
+            "  GS v 0 raster: mode 0, bytes per row, rows, then the bits\n" +
+            "  58 mm is 384 dots across and 32 columns; 80 mm is 576 dots and 48 columns\n" +
+            "  the logo sits above the shop name; size presets 64 / 96 / 144 dots tall\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {

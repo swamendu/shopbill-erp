@@ -91,6 +91,24 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
+    /** P7S15: the picture that becomes the thermal logo, kept small in the app's own folder. */
+    private val pickThermalLogo = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                if (bmp != null) {
+                    val side = minOf(bmp.width, bmp.height)
+                    val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+                    val f = File(filesDir, "thermal-logo.png")
+                    FileOutputStream(f).use { Bitmap.createScaledBitmap(sq, 384, 384, true).compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    db.metaSet("rcpt.logoPath", f.absolutePath)
+                    Ui.toast(this, "Logo saved for the thermal receipt")
+                    recreate()
+                }
+            } catch (e: Exception) { Ui.toast(this, "Could not read image") }
+        }
+    }
+
     /** One line of receipt text, saved the moment it is typed. */
     private fun editMeta(title: String, key: String, def: String) {
         val box = android.widget.EditText(this).apply {
@@ -367,6 +385,48 @@ class SettingsActivity : BaseActivity() {
             val cbChange = Ui.check(this, "Print the Change line when cash tendered is more", db.metaBool("rcpt.showChange", true)) { v ->
                 db.metaFlag("rcpt.showChange", v) }
             root.addView(cbChange)
+
+            // P7S15: paper width, and the logo that becomes dots
+            val wChars = db.metaGet("rcpt.width", "32").toIntOrNull() ?: 32
+            val bWidth = Ui.btn(this, "Paper width: " + (if (wChars >= 40) "80 mm (48 columns)" else "58 mm (32 columns)"), false)
+            bWidth.setOnClickListener {
+                db.metaSet("rcpt.width", if (wChars >= 40) "32" else "48")
+                recreate()
+            }
+            root.addView(bWidth, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+            val logoSet = db.metaGet("rcpt.logoPath", "")
+            val bLogo = Ui.btn(this, if (logoSet.isBlank()) "Thermal logo: none — choose a picture" else "Thermal logo: change the picture", false)
+            bLogo.setOnClickListener { pickThermalLogo.launch("image/*") }
+            root.addView(bLogo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+            val styleNow = db.metaGet("rcpt.logoStyle", "Threshold")
+            val bStyle = Ui.btn(this, "Logo style: " + styleNow + " (tap to change)", false)
+            bStyle.setOnClickListener {
+                val next = when (styleNow) { "Threshold" -> "Dither"; "Dither" -> "Reverse"; else -> "Threshold" }
+                db.metaSet("rcpt.logoStyle", next); recreate()
+            }
+            root.addView(bStyle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+            val sizeNow = db.metaGet("rcpt.logoSize", "Medium")
+            val bSize = Ui.btn(this, "Logo size: " + sizeNow + " (tap to change)", false)
+            bSize.setOnClickListener {
+                val next = when (sizeNow) { "Small" -> "Medium"; "Medium" -> "Large"; else -> "Small" }
+                db.metaSet("rcpt.logoSize", next); recreate()
+            }
+            root.addView(bSize, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+            val placeNow = db.metaGet("rcpt.logoPlace", "Above")
+            val bPlace = Ui.btn(this, "Logo position: " + placeNow + " (tap to change)", false)
+            bPlace.setOnClickListener {
+                val next = when (placeNow) { "Above" -> "Below"; "Below" -> "Off"; else -> "Above" }
+                db.metaSet("rcpt.logoPlace", next); recreate()
+            }
+            root.addView(bPlace, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+            val cbCircle = Ui.check(this, "Round logo (cut the corners into a circle)", db.metaBool("rcpt.logoCircle", false)) { v ->
+                db.metaFlag("rcpt.logoCircle", v) }
+            root.addView(cbCircle)
             root.addView(Ui.gap(this, 18f))
 
             section(root, "Staff phones")
