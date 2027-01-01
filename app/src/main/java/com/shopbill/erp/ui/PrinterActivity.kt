@@ -166,7 +166,21 @@ class PrinterActivity : BaseActivity() {
         if (lastInvoice <= 0L) { Ui.toast(this, "Open a bill first, from Invoices"); return }
         val inv = db.invoice(lastInvoice) ?: run { Ui.toast(this, "That bill is no longer on file"); return }
         val lines = db.invoiceLines(lastInvoice)
-        val payload = EscPos.receipt(db.profile(), inv, lines)
+
+        // P7S9: the options the receipt prints that are not on the bill itself
+        val phone = inv.customerPhone
+        val owingNow = if (phone.isBlank()) 0L else
+            db.customerBalances().firstOrNull { it[0] == phone }?.let { com.shopbill.erp.util.Money.p(it[4]) } ?: 0L
+        val unpaid = (inv.grandTotal - inv.payments.sumOf { it.amount }).coerceAtLeast(0L)
+        val opts = EscPos.Opts(
+            tagline = db.metaGet("rcpt.tagline", ""),
+            thanks = db.metaGet("rcpt.thanks", "Thank You! Visit Again!"),
+            showPrev = db.metaBool("rcpt.showPrev", false),
+            showChange = db.metaBool("rcpt.showChange", true),
+            prevBalance = (owingNow - unpaid).coerceAtLeast(0L),
+            received = inv.payments.sumOf { it.amount }
+        )
+        val payload = EscPos.receipt(db.profile(), inv, lines, opts)
 
         Thread {
             var socket: BluetoothSocket? = null

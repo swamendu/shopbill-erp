@@ -91,6 +91,22 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
+    /** One line of receipt text, saved the moment it is typed. */
+    private fun editMeta(title: String, key: String, def: String) {
+        val box = android.widget.EditText(this).apply {
+            setText(db.metaGet(key, def))
+            setSingleLine(false)
+            setPadding(40, 30, 40, 30)
+        }
+        android.app.AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                db.metaSet(key, box.text.toString().trim())
+                Ui.toast(this, "Saved")
+                recreate()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     /**
      * P7S2: a section starts with a rule and a heading.
      *
@@ -335,6 +351,24 @@ class SettingsActivity : BaseActivity() {
             root.addView(Ui.gap(this, 18f))
 
             // ---- phones
+            section(root, "Receipt (58 mm)")
+            root.addView(Ui.gap(this, 6f))
+            root.addView(Ui.tv(this, "What the thermal receipt prints beyond the bill itself.", 12f, Ui.MUTED))
+            root.addView(Ui.gap(this, 6f))
+            val bTag = Ui.btn(this, "Tagline under the shop name: " + db.metaGet("rcpt.tagline", "(none)"), false)
+            bTag.setOnClickListener { editMeta("Tagline under the shop name", "rcpt.tagline", "") }
+            root.addView(bTag, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val bThanks = Ui.btn(this, "Thank-you line: " + db.metaGet("rcpt.thanks", "Thank You! Visit Again!"), false)
+            bThanks.setOnClickListener { editMeta("Thank-you line", "rcpt.thanks", "Thank You! Visit Again!") }
+            root.addView(bThanks, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val cbPrev = Ui.check(this, "Print the customer's previous balance", db.metaBool("rcpt.showPrev", false)) { v ->
+                db.metaFlag("rcpt.showPrev", v) }
+            root.addView(cbPrev)
+            val cbChange = Ui.check(this, "Print the Change line when cash tendered is more", db.metaBool("rcpt.showChange", true)) { v ->
+                db.metaFlag("rcpt.showChange", v) }
+            root.addView(cbChange)
+            root.addView(Ui.gap(this, 18f))
+
             section(root, "Staff phones")
             root.addView(Ui.gap(this, 6f))
             root.addView(Ui.tv(this, "This phone is set up as: " + (if (p.deviceRole == "STAFF") "Staff phone" else "Owner / manager phone"), 12f, Ui.MUTED))

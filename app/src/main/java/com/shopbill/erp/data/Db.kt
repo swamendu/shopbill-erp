@@ -19,7 +19,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
 
     companion object {
         /** P1S20: every money column is whole paise, so the schema changed shape. */
-        const val DB_VERSION = 32
+        const val DB_VERSION = 33
 
         /**
          * Every column that holds money, by table. From P1S20 on each one is an
@@ -179,7 +179,25 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
     }
 
     /** Repairs a database that missed a column somewhere along the way. */
+    /** P7S9: one key-value row for settings that are not worth a column each. */
+    fun metaGet(key: String, def: String = ""): String {
+        try {
+            readableDatabase.rawQuery("SELECT value FROM meta WHERE key=?", arrayOf(key)).use { c ->
+                if (c.moveToFirst()) return c.getString(0) ?: def
+            }
+        } catch (e: Exception) { }
+        return def
+    }
+
+    fun metaSet(key: String, value: String) {
+        writableDatabase.execSQL("INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)", arrayOf(key, value))
+    }
+
+    fun metaBool(key: String, def: Boolean): Boolean = metaGet(key, if (def) "1" else "0") == "1"
+    fun metaFlag(key: String, on: Boolean) = metaSet(key, if (on) "1" else "0")
+
     private fun repairSchema(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
         for (c in listOf("favourite INTEGER", "defective REAL", "itemType TEXT", "mop INTEGER", "landing INTEGER"))
             ensureColumn(db, "items", c.substringBefore(' '), c.substringAfter(' '))
         for (c in listOf("customerAddress TEXT", "customerPhoto TEXT", "upiRef TEXT", "financeCompany TEXT",
@@ -560,6 +578,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx.applicationCon
         }
         if (old < 31) migrateMoneyToPaise(db)
         if (old < 32) try { backfillLedger(db) } catch (e: Exception) { }
+        if (old < 33) db.execSQL("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
         repairSchema(db)
     }
 

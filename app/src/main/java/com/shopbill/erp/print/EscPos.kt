@@ -63,45 +63,103 @@ object EscPos {
         return out.ifEmpty { listOf("") }
     }
 
+    /** Double width and height, the way a shop name and the bill number are printed big. */
+    fun big(on: Boolean): ByteArray =
+        byteArrayOf(GS.toByte(), '!'.code.toByte(), if (on) 0x11 else 0x00)
+
+    private fun col(s: String, w: Int): String = s.take(w).padStart(w)
+
+    /** What the receipt prints that is not on the bill itself. */
+    data class Opts(
+        val tagline: String = "",
+        val thanks: String = "",
+        val showPrev: Boolean = false,
+        val showChange: Boolean = true,
+        val prevBalance: Long = 0L,
+        val received: Long = 0L
+    )
+
     /**
-     * A whole receipt: shop, bill number, items, tax split, total, payment mode, then the
-     * cut. Amounts are formatted from paise by Money.fmt, so the paper and the PDF cannot
-     * disagree about a single rupee.
+     * P7S9: the counter bill, laid out like the one a fancy store already prints.
+     *
+     * Big shop name, tagline, the bill number in large type, address and phone and email,
+     * then Bill No / Created On / Bill To, an item table with a header, Total Items and
+     * Total Quantity, Sub Total and a big Total, Mode of Payment, Received, Change, and the
+     * customer's previous balance when there is one. GST lines appear only on a GST bill, so
+     * a shop that is not registered does not print tax columns it does not charge.
      */
-    fun receipt(p: ShopProfile, inv: Invoice, lines: List<InvoiceLine>): ByteArray {
+    fun receipt(p: ShopProfile, inv: Invoice, lines: List<InvoiceLine>, o: Opts = Opts()): ByteArray {
         val out = ByteArrayOutputStream()
+        val when_ = java.text.SimpleDateFormat("dd/MM/yy hh:mm a", java.util.Locale.US)
+            .format(java.util.Date(inv.ts))
+
         out.write(init())
         out.write(alignCentre())
-        out.write(bold(true))
-        for (l in wrap(p.name.ifBlank { "Shop" })) out.write(text(l))
-        out.write(bold(false))
-        if (p.addr1.isNotBlank()) for (l in wrap(p.addr1)) out.write(text(l))
-        if (p.phone.isNotBlank()) out.write(text(p.phone))
-        if (p.gstin.isNotBlank()) out.write(text("GSTIN " + p.gstin))
+        out.write(big(true))
+        for (l in wrap(p.name.ifBlank { "Shop" }.uppercase(), 16)) out.write(text(l))
+        out.write(big(false))
+        if (o.tagline.isNotBlank()) for (l in wrap(o.tagline)) out.write(text(l))
+
+        // the bill number big when it is short enough to fit at double width, else plainly
+        val num = inv.number.substringAfterLast('/').ifBlank { inv.number }
+        if (num.length <= 16) {
+            out.write(feed(1))
+            out.write(big(true))
+            out.write(text(num))
+            out.write(big(false))
+        }
+        out.write(feed(1))
+        val place = listOf(p.addr1, p.addr2, listOf(p.city, p.state, p.pincode)
+            .filter { it.isNotBlank() }.joinToString(" "))
+            .filter { it.isNotBlank() }
+        for (l in place) for (w in wrap(l)) out.write(text(w))
+        if (p.phone.isNotBlank()) out.write(text("Phone: " + p.phone))
+        if (p.email.isNotBlank()) out.write(text("@: " + p.email))
+
         out.write(alignLeft())
-        out.write(text("-".repeat(WIDTH)))
-        out.write(text(row("Bill", inv.number)))
+        out.write(text(""))
+        out.write(text("Bill No: " + inv.number))
+        out.write(text("Created On: " + when_))
+        out.write(text("Bill To: " + inv.customerName.ifBlank { "Cash Sale" }))
+        out.write(text(""))
+        out.write(text(col("Item Name", 12) + col("Qty", 4) + col("Rate", 8) + col("Total", 8)))
         out.write(text("-".repeat(WIDTH)))
 
+        var qtyTotal = 0.0
         for (l in lines) {
             for (t in wrap(l.descr)) out.write(text(t))
-            out.write(text(row("  " + Money.qty(l.qty) + " " + l.unit + " x " + Money.fmt(l.rate),
-                Money.fmt(l.amount))))
+            out.write(text(" ".repeat(12) + col(Money.qty(l.qty), 4) + col(Money.fmt(l.rate), 8) +
+                col(Money.fmt(l.amount), 8)))
+            qtyTotal += l.qty
         }
         out.write(text("-".repeat(WIDTH)))
-        out.write(text(row("Taxable", Money.fmt(inv.taxable))))
-        if (inv.cgst != 0L) out.write(text(row("CGST", Money.fmt(inv.cgst))))
-        if (inv.sgst != 0L) out.write(text(row("SGST", Money.fmt(inv.sgst))))
-        if (inv.igst != 0L) out.write(text(row("IGST", Money.fmt(inv.igst))))
-        if (inv.roundOff != 0L) out.write(text(row("Round off", Money.fmt(inv.roundOff))))
-        out.write(bold(true))
-        out.write(text(row("TOTAL", Money.fmt(inv.grandTotal))))
-        out.write(bold(false))
-        out.write(text(row("Paid by", inv.paymentMode)))
-        if (inv.customerName.isNotBlank()) out.write(text(row("Customer", inv.customerName.take(16))))
+        out.write(text("Total Items: " + lines.size))
+        out.write(text("Total Quantity: " + Money.qty(qtyTotal)))
+        out.write(text(row("Sub Total", Money.fmt(inv.subtotal))))
+
+        val isGst = inv.cgst != 0L || inv.sgst != 0L || inv.igst != 0L || p.gstin.isNotBlank()
+        if (isGst) {
+            if (p.gstin.isNotBlank()) out.write(text("GSTIN: " + p.gstin))
+            out.write(text(row("Taxable", Money.fmt(inv.taxable))))
+            if (inv.cgst != 0L) out.write(text(row("CGST", Money.fmt(inv.cgst))))
+            if (inv.sgst != 0L) out.write(text(row("SGST", Money.fmt(inv.sgst))))
+            if (inv.igst != 0L) out.write(text(row("IGST", Money.fmt(inv.igst))))
+            if (inv.roundOff != 0L) out.write(text(row("Round off", Money.fmt(inv.roundOff))))
+        }
+        out.write(big(true))
+        out.write(text(row("Total", Money.fmt(inv.grandTotal), 16)))
+        out.write(big(false))
+        out.write(text(row("Mode of Payment", inv.paymentMode)))
+        if (o.received > 0L) out.write(text(row("Received", Money.fmt(o.received))))
+        if (o.showChange && o.received > inv.grandTotal) {
+            out.write(text(row("Change", Money.fmt(o.received - inv.grandTotal))))
+        }
+        if (o.showPrev && o.prevBalance > 0L) {
+            out.write(text(row("Prv. Balance", Money.fmt(o.prevBalance))))
+        }
         out.write(feed(2))
         out.write(alignCentre())
-        if (p.footerNote.isNotBlank()) for (l in wrap(p.footerNote)) out.write(text(l))
+        for (l in wrap(o.thanks.ifBlank { "Thank You! Visit Again!" })) out.write(text(l))
         out.write(feed(3))
         out.write(cut())
         return out.toByteArray()

@@ -945,31 +945,45 @@ class SchemaTest {
         assertTrue("the total is there in rupees", text.contains("118.00"))
         assertTrue("the tax split is there", text.contains("CGST") && text.contains("SGST"))
         assertTrue("and the item", text.contains("Printed item"))
-        // the paper width is a property of the rows the builder makes, not of the byte
-        // stream around them: ESC E 1 in front of a row leaves an 'E' behind when the
-        // control byte is stripped, which is a measuring artefact and not a long line
-        // the expected rows are derived from the same helpers the builder uses, because a
-        // hand-written one drifts: Money.qty(1.0) prints "1", not "1.0"
-        val itemLeft = "  " + Money.qty(1.0) + " " + "pcs" + " x " + Money.fmt(11800L)
-        val rows = listOf(
-            com.shopbill.erp.print.EscPos.row("TOTAL", Money.fmt(11800L)),
-            com.shopbill.erp.print.EscPos.row(itemLeft, Money.fmt(11800L)),
-            com.shopbill.erp.print.EscPos.row("Taxable", Money.fmt(10000L)),
-            com.shopbill.erp.print.EscPos.row("Bill", "T/PR1"))
-        for (r in rows) {
-            assertEquals("a row is exactly the paper width: '" + r + "'", 32, r.length)
-            assertTrue("and it is in the payload: '" + r + "'", text.contains(r))
+        // P7S9: the counter layout - big name, bill number, item table, totals, payment
+        val opts = com.shopbill.erp.print.EscPos.Opts(
+            tagline = "Save more, **Smile more.**", thanks = "Thank You! Visit Again!",
+            showPrev = true, showChange = true, prevBalance = 252900, received = 12000)
+        val b2 = com.shopbill.erp.print.EscPos.receipt(p, inv, lines, opts)
+        val t2 = String(b2, Charsets.ISO_8859_1)
+        for (want in listOf("Bill No: T/PR1", "Created On:", "Bill To: Cash Sale",
+                "Item Name", "Total Items: 1", "Total Quantity:", "Sub Total",
+                "Mode of Payment", "Received", "Change", "Prv. Balance", "Thank You! Visit Again!",
+                "Save more, **Smile more.**")) {
+            assertTrue("the receipt should carry: " + want, t2.contains(want))
         }
+        assertTrue("no Prv. Balance when the switch is off",
+            !String(com.shopbill.erp.print.EscPos.receipt(p, inv, lines,
+                opts.copy(showPrev = false)), Charsets.ISO_8859_1).contains("Prv. Balance"))
+
+        // a shop that is not registered should not print tax columns it does not charge
+        val plain = inv.copy(cgst = 0, sgst = 0, taxable = 11800)
+        val plainText = String(com.shopbill.erp.print.EscPos.receipt(
+            p.copy(gstin = ""), plain, lines), Charsets.ISO_8859_1)
+        assertTrue("a non-GST bill has no CGST line", !plainText.contains("CGST"))
+
+        // the big type is a real command in the stream, not just larger words
+        var big = 0
+        for (i in 0 until b2.size - 2) {
+            if (b2[i] == 0x1D.toByte() && b2[i + 1] == '!'.code.toByte()) big++
+        }
+        assertTrue("double-width type is used for the name and the total", big >= 4)
 
         val wrapped = com.shopbill.erp.print.EscPos.wrap(
             "a very long item description that will not fit on one line of paper", 32)
         assertTrue("long text wraps", wrapped.size > 1)
         assertTrue("and nothing is dropped", wrapped.joinToString(" ").contains("paper"))
 
-        return "\nescpos receipt (P7S1):\n" +
-            "  " + bytes.size + " bytes: reset, text, totals, feed, cut\n" +
-            "  the bill number, 118.00, CGST and SGST are all in the payload\n" +
-            "  no line exceeds 32 characters, and long text wraps instead of being cut\n"
+        return "\nescpos receipt (P7S1, layout P7S9):\n" +
+            "  " + bytes.size + " bytes plain, " + b2.size + " with the counter options\n" +
+            "  Bill No, Created On, Bill To, Item Name header, Total Items, Total Quantity,\n" +
+            "  Sub Total, Mode of Payment, Received, Change, Prv. Balance, thank-you line\n" +
+            "  a non-GST bill prints no CGST; the big type is a real GS ! command\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {
