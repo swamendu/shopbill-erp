@@ -27,6 +27,9 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30])
+// P7S39: native graphics so a drawn Bitmap has real pixels to compare - without it every
+// bitmap in this test reads back as zeros and two different pictures look the same
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class SchemaTest {
 
     @Test
