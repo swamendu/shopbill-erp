@@ -119,6 +119,7 @@ class SchemaTest {
         out.appendText(section("header styles") { everyHeaderStylePrints() })
         out.appendText(section("logo beside name") { logoBesideNameIsOneBitmap() })
         out.appendText(section("modules") { modulesHideTilesAndNeverTheCounter() })
+        out.appendText(section("receipt template") { receiptTemplateReachesThePaper() })
         // the first line is a verdict, so it must be written after the sections have run:
         // a file that says PASSED at the top and FAILED halfway down is worse than no file
         if (failures.isNotEmpty()) {
@@ -1256,6 +1257,39 @@ class SchemaTest {
             "  New bill, Items, Invoices, Settings and Printer can never be switched off\n" +
             "  hiding a module stores a list; show-all clears it; a bill saved while Reports is\n" +
             "  hidden is the same bill to the paisa\n"
+    }
+
+
+    /**
+     * P7S36: the template chosen in Thermal layout must reach the paper and the picture.
+     * Style 11 (Monogram bar) prints the shop's initials in a reverse bar; style 0 does not.
+     */
+    private fun receiptTemplateReachesThePaper(): String {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val db = Db.get(ctx)
+        val before = db.metaGet("rcpt.style", "0")
+        val p = db.profile()
+        val inv = Invoice(number = "TPL/1", ts = System.currentTimeMillis(), paymentMode = "Cash",
+            subtotal = 11800, taxable = 10000, cgst = 900, sgst = 900, grandTotal = 11800,
+            payments = listOf(Payment("Cash", 11800, "")), status = "PAID", createdBy = "Test")
+        val id = db.saveInvoice(inv, listOf(InvoiceLine(descr = "Mug", qty = 1.0, unit = "pcs",
+            rate = 11800, amount = 11800, taxRate = 18.0, taxAmount = 1800, itemId = 0)))
+        val saved = db.invoice(id)!!
+        val initials = p.name.uppercase().split(" ").filter { it.isNotBlank() }.joinToString("") { it.take(1) }
+
+        db.metaSet("rcpt.style", "11")
+        val paper = String(com.shopbill.erp.print.Receipts.forInvoice(db, saved), Charsets.ISO_8859_1)
+        assertTrue("monogram initials on the paper", paper.contains(" " + initials.take(6) + " "))
+
+        val pic11 = com.shopbill.erp.print.ReceiptImage.render(db, saved)
+        db.metaSet("rcpt.style", "0")
+        val pic0 = com.shopbill.erp.print.ReceiptImage.render(db, saved)
+        assertTrue("the picture changes with the template", !pic0.sameAs(pic11))
+
+        db.metaSet("rcpt.style", before)
+        return "\nreceipt template (P7S36):\n" +
+            "  the chosen template reaches the Bluetooth paper (monogram initials) and the preview\n" +
+            "  picture (style 11 and style 0 render differently)\n"
     }
 
     private fun hasColumn(db: android.database.sqlite.SQLiteDatabase, table: String, column: String): Boolean {
