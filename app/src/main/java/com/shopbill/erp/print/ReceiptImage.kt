@@ -34,24 +34,6 @@ object ReceiptImage {
 
         val nm = p.name.ifBlank { "TAX INVOICE" }.uppercase()
         val initials = nm.split(" ").filter { it.isNotBlank() }.joinToString("") { it.take(1) }.take(2)
-        when (style) {
-            1 -> add("[ $nm ]", 22f, 1)
-            2 -> { add("====================", 15f, 1); add(nm, 22f, 1); add("====================", 15f, 1) }
-            3 -> { add(nm, 22f, 1); add("====================", 14f, 1) }
-            4 -> { add(nm, 22f, 1); add("--------------------", 13f, 1) }
-            5 -> add("*** $nm ***", 18f, 1)
-            6 -> { add(nm, 22f, 1); add("____________________", 14f, 1) }
-            7 -> { add("+------------------+", 13f, 1); add(nm, 18f, 1); add("+------------------+", 13f, 1) }
-            8 -> { val c = nm.indexOf(' '); add(if (c > 0) nm.substring(0, c) else nm.take(8), 22f, 1)
-                   add(if (c > 0) nm.substring(c + 1) else nm.drop(8), 22f, 1); add("--------------------", 13f, 1) }
-            9 -> add(">>> $nm <<<", 18f, 1)
-            10 -> { add(nm, 18f, 1); add(". . . . . . . . . .", 14f, 1) }
-            11 -> { add("= = = = = = = = = =", 15f, 1); add(initials, 24f, 1); add(nm, 16f, 1) }
-            12 -> { add(nm, 22f, 1); add("Est. 2026" + (if (p.city.isNotBlank()) " \u00b7 " + p.city else ""), 12f, 1) }
-            13 -> add("|  $nm  |", 20f, 1)
-            14 -> { add("[ LOGO ]", 13f, 1); add(nm, 18f, 1) }
-            else -> add(nm, 24f, 1)
-        }
         for (a in p.addressLines()) add(a, 12f, 1)
         if (p.phone.isNotBlank()) add("Ph: " + p.phone, 12f, 1)
         if (p.email.isNotBlank()) add("Email: " + p.email, 12f, 1)
@@ -79,16 +61,24 @@ object ReceiptImage {
         }
         add("Thank You! Visit Again!", 13f, 1)
 
-        var h = 24
+        // P7S37: the header is the SAME picture the template thumbnails show - black bar,
+        // box, underline - drawn by StylePreview, not an ASCII stand-in
+        val head = StylePreview.bitmap(style, p.name.ifBlank { "SHOP" },
+            db.metaGet("rcpt.tagline", ""),
+            listOf(p.city, p.state, p.pincode).filter { it.isNotBlank() }.joinToString(" "))
+        val headH = head.height * widthDots / head.width
+        var h = 24 + headH
         for (r in rows) h += (r.second * 1.45f).toInt() + 6
         val bmp = Bitmap.createBitmap(widthDots, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
+        c.drawBitmap(head, null, android.graphics.Rect(0, 0, widthDots, headH),
+            Paint(Paint.FILTER_BITMAP_FLAG))
         val pt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        var y = 18f
+        var y = headH + 18f
         for (r in rows) {
             pt.textSize = r.second
             y += r.second

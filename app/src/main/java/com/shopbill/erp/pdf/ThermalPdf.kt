@@ -39,28 +39,6 @@ object ThermalPdf {
         fun pair(l: String, r: String, size: Float = 6.5f, bold: Boolean = false, gap: Float = 1f) =
             rows.add(L(text = l.uppercase(Locale.ROOT), right = r.uppercase(Locale.ROOT), size = size * base, bold = bold, gap = gap))
 
-        // P7S29: the same fifteen templates as the Bluetooth receipt - the PDF is the same paper
-        val nm = p.name.ifBlank { "TAX INVOICE" }.uppercase()
-        val st = style.coerceIn(0, 14)
-        val initials = nm.split(" ").filter { it.isNotBlank() }.joinToString("") { it.take(1) }.take(2)
-        when (st) {
-            1 -> add("[ $nm ]", 9f, true, Paint.Align.CENTER, 2f)
-            2 -> { add("=".repeat(20), 8f, true, Paint.Align.CENTER, 0f); add(nm, 10f, true, Paint.Align.CENTER, 0f); add("=".repeat(20), 8f, true, Paint.Align.CENTER, 2f) }
-            3 -> { add(nm, 10f, true, Paint.Align.CENTER, 0f); add("====".repeat(5), 7f, false, Paint.Align.CENTER, 2f) }
-            4 -> { add(nm, 10f, true, Paint.Align.CENTER, 1f); add(dash(inner), 6f, false, Paint.Align.CENTER, 1f) }
-            5 -> add("*** $nm ***", 9f, true, Paint.Align.CENTER, 2f)
-            6 -> { add(nm, 10f, true, Paint.Align.CENTER, 0f); add("____".repeat(5), 7f, false, Paint.Align.CENTER, 2f) }
-            7 -> { add("+" + "-".repeat(18) + "+", 7f, false, Paint.Align.CENTER, 0f); add(nm, 9f, true, Paint.Align.CENTER, 0f); add("+" + "-".repeat(18) + "+", 7f, false, Paint.Align.CENTER, 2f) }
-            8 -> { val cut = nm.indexOf(' '); val a1 = if (cut > 0) nm.substring(0, cut) else nm.take(7); val b1 = if (cut > 0) nm.substring(cut + 1) else nm.drop(7)
-                   add(a1, 10f, true, Paint.Align.CENTER, 0f); add(b1, 10f, true, Paint.Align.CENTER, 1f); add(dash(inner), 6f, false, Paint.Align.CENTER, 1f) }
-            9 -> add(">>> $nm <<<", 9f, true, Paint.Align.CENTER, 2f)
-            10 -> { add(nm, 9f, true, Paint.Align.CENTER, 1f); add(". . . . . . . . . . . .", 7f, false, Paint.Align.CENTER, 1f) }
-            11 -> { add("= ".repeat(10), 8f, true, Paint.Align.CENTER, 0f); add(initials, 12f, true, Paint.Align.CENTER, 0f); add(nm, 8f, true, Paint.Align.CENTER, 2f) }
-            12 -> { add(nm, 10f, true, Paint.Align.CENTER, 1f); add("Est. 2026" + (if (p.city.isNotBlank()) " . " + p.city else ""), 6f, false, Paint.Align.CENTER, 2f) }
-            13 -> add("|  $nm  |", 9f, true, Paint.Align.CENTER, 2f)
-            14 -> { add("[ LOGO ]", 7f, false, Paint.Align.CENTER, 0f); add(nm, 9f, true, Paint.Align.CENTER, 2f) }
-            else -> add(nm, 11f, true, Paint.Align.CENTER, 2f)
-        }
         for (a in p.addressLines()) add(a, 6f, false, Paint.Align.CENTER, 1f)
         if (p.phone.isNotBlank()) add("Ph: ${p.phone}", 6f, false, Paint.Align.CENTER, 1f)
         if (p.email.isNotBlank()) add("Email: ${p.email}", 6f, false, Paint.Align.CENTER, 1f)
@@ -127,12 +105,19 @@ object ThermalPdf {
                 if (cur.isNotEmpty()) { out.add(L(text = cur, size = r.size, bold = r.bold, gap = r.gap)); height += r.size + 1.4f + r.gap }
             }
         }
-        height += 12f
+        // P7S37: the header is the template picture itself - same drawing as the thumbnails
+        val head = com.shopbill.erp.print.StylePreview.bitmap(style.coerceIn(0, 14),
+            p.name.ifBlank { "SHOP" }, "",
+            listOf(p.city, p.state, p.pincode).filter { it.isNotBlank() }.joinToString(" "))
+        val headH = head.height * inner / head.width
+        height += 12f + headH
 
         val doc = PdfDocument()
         val page = doc.startPage(PdfDocument.PageInfo.Builder(wPt.toInt().coerceAtLeast(120), height.toInt().coerceAtLeast(120), 1).create())
         val c = page.canvas
-        var y = 10f
+        c.drawBitmap(head, null, android.graphics.RectF(margin, 6f, margin + inner, 6f + headH),
+            Paint(Paint.FILTER_BITMAP_FLAG))
+        var y = 6f + headH + 4f
         for (r in out) {
             val pt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
