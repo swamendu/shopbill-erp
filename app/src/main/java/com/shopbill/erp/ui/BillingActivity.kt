@@ -1096,11 +1096,11 @@ class BillingActivity : BaseActivity() {
                             PdfUtil.print(this, f, "Invoice " + inv.number)
                         }
                         1 -> {
-                            val f = ThermalPdf.render(this, pr, inv, 58)
+                            val f = ThermalPdf.render(this, pr, inv, 58, db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0)
                             PdfUtil.print(this, f, "Receipt " + inv.number)
                         }
                         2 -> {
-                            val f = ThermalPdf.render(this, pr, inv, 80)
+                            val f = ThermalPdf.render(this, pr, inv, 80, db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0)
                             PdfUtil.print(this, f, "Receipt " + inv.number)
                         }
                     }

@@ -36,18 +36,18 @@ class HomeActivity : BaseActivity() {
             root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(Ui.gap(this, 16f))
 
-            // one primary action, full width: the fastest path to a bill
-            // P7S23: in an express shop the New bill button goes back to the express counter,
-            // not to the full billing form - that was a one-way trip out of express billing
+            // P7S29: two buttons side by side - the fast counter bill and the full invoice
             val expressShop = db.metaGet("mode", "") == "express"
-            // P7S28: the big button says what it does - EXPRESS BILL in an express shop
-            val newBill = com.shopbill.erp.ui.design.Components.primaryButton(this,
-                if (db.metaGet("mode", "") == "express") "EXPRESS BILL" else "NEW BILL") {
-                startActivity(Intent(this, if (expressShop) ExpressBillingActivity::class.java
-                    else BillingActivity::class.java))
+            val btnRow = Ui.row(this)
+            val bExpress = com.shopbill.erp.ui.design.Components.primaryButton(this, "EXPRESS BILL") {
+                startActivity(Intent(this, ExpressBillingActivity::class.java))
             }
-            root.addView(newBill, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val bFull = Ui.btn(this, "NEW BILL", false)
+            bFull.setOnClickListener { startActivity(Intent(this, BillingActivity::class.java)) }
+            btnRow.addView(bExpress, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            btnRow.addView(android.view.View(this), LinearLayout.LayoutParams(dp(10f), 1))
+            btnRow.addView(bFull, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            root.addView(btnRow)
             root.addView(Ui.gap(this, 16f))
 
             root.addView(Ui.tv(this, "Quick actions", 14f, Ui.INK, true))

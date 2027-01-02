@@ -94,8 +94,8 @@ class InvoicesActivity : BaseActivity() {
                             .putExtra("title", "Bill " + inv.number))
                     }
                     2 -> PdfUtil.print(this, InvoicePdf.render(this, pr, inv), "Invoice $number")
-                    3 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 58), "Receipt $number")
-                    4 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 80), "Receipt $number")
+                    3 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 58, db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0), "Receipt $number")
+                    4 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 80, db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0), "Receipt $number")
                     5 -> PdfUtil.share(this, InvoicePdf.render(this, pr, inv), "Invoice $number", inv.customerPhone)
                     6 -> moreActions(id, number)
                 }
