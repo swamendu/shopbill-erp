@@ -60,12 +60,14 @@ object ReceiptImage {
         if (inv.customerPhone.isNotBlank()) add("Phone: " + inv.customerPhone, 13f, 0)
         add("--------------------", 13f, 1)
 
-        for (l in inv.lines) {
+        // P7S32: a bill from the list carries no lines - read them from the database
+        val lines = if (inv.lines.isNotEmpty()) inv.lines else db.invoiceLines(inv.id)
+        for (l in lines) {
             add(l.descr, 13f, 0)
             pair("  " + Money.qty(l.qty) + " " + l.unit + " x " + Money.fmt(l.rate), Money.fmt(l.amount), 12f)
         }
         add("--------------------", 13f, 1)
-        pair("Total Items: " + inv.lines.size, "Qty: " + Money.qty(inv.lines.sumOf { (it.qty * 100).toLong() } / 100.0), 12f)
+        pair("Total Items: " + lines.size, "Qty: " + Money.qty(lines.sumOf { (it.qty * 100).toLong() } / 100.0), 12f)
         pair("Sub Total", Money.fmt(inv.taxable), 13f)
         pair("TOTAL", Money.fmt(inv.grandTotal), 20f)
         if (inv.payments.isNotEmpty()) {

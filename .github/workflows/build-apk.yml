@@ -15,7 +15,7 @@ on:
         default: 'false'
 
 env:
-  STAGE: P7S31
+  STAGE: P7S32
 
 permissions:
   contents: write
