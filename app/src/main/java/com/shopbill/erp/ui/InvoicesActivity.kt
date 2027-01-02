@@ -50,9 +50,11 @@ class InvoicesActivity : BaseActivity() {
     private fun openActions(id: Long, number: String) {
         val inv = db.invoice(id) ?: return
         val pr = db.profile()
-        val opts = arrayOf("View bill on screen (PDF)", "Print / share A4 invoice", "Print 58mm receipt",
-            "Print 80mm receipt", "Share PDF on WhatsApp", "Void / cancel bill", "Return a unit (DOA)",
-            "Print on Bluetooth printer (58mm)")
+        // P7S24: nine items in one list was a wall. The common actions first, the
+        // irreversible ones behind More.
+        val opts = arrayOf("Print on Bluetooth printer (58mm)", "View bill on screen (PDF)",
+            "Print / share A4 invoice", "Print 58mm receipt", "Print 80mm receipt",
+            "Share PDF on WhatsApp", "More \u2014 void or return\u2026")
         if (pr.demoMode) {
             AlertDialog.Builder(this).setTitle(number + "  \u00B7  demo")
                 .setMessage("Demo bills can only be looked at. Printing, sharing and downloading are switched off so a practice bill cannot be passed off as a real one.")
@@ -70,22 +72,8 @@ class InvoicesActivity : BaseActivity() {
             try {
                 when (which) {
                     0 -> {
-                        val f = InvoicePdf.render(this, pr, inv)
-                        startActivity(android.content.Intent(this, PdfViewerActivity::class.java)
-                            .putExtra("path", f.absolutePath)
-                            .putExtra("title", "Bill " + inv.number))
-                    }
-                    1 -> PdfUtil.print(this, InvoicePdf.render(this, pr, inv), "Invoice $number")
-                    2 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 58), "Receipt $number")
-                    3 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 80), "Receipt $number")
-                    4 -> PdfUtil.share(this, InvoicePdf.render(this, pr, inv), "Invoice $number", inv.customerPhone)
-                    5 -> if (Session.canVoid()) guardFingerprint { voidDialog(id, number) }
-                         else Ui.toast(this, "Only the owner or a manager can cancel a bill")
-                    6 -> if (Session.isManager()) returnDialog(id, number)
-                         else Ui.toast(this, "Only the owner or a manager can record a return")
-                    7 -> {
-                        // P7S10: the saved default printer prints straight away; only a shop
-                        // with no printer yet is sent to the printer screen to add one
+                        // the saved default printer prints straight away; only a shop with no
+                        // printer yet is sent to the printer screen to add one
                         val prn = db.defaultPrinter(Session.outletId)
                         if (prn == null) {
                             startActivity(android.content.Intent(this, PrinterActivity::class.java)
@@ -98,8 +86,32 @@ class InvoicesActivity : BaseActivity() {
                             }.start()
                         }
                     }
+                    1 -> {
+                        val f = InvoicePdf.render(this, pr, inv)
+                        startActivity(android.content.Intent(this, PdfViewerActivity::class.java)
+                            .putExtra("path", f.absolutePath)
+                            .putExtra("title", "Bill " + inv.number))
+                    }
+                    2 -> PdfUtil.print(this, InvoicePdf.render(this, pr, inv), "Invoice $number")
+                    3 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 58), "Receipt $number")
+                    4 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 80), "Receipt $number")
+                    5 -> PdfUtil.share(this, InvoicePdf.render(this, pr, inv), "Invoice $number", inv.customerPhone)
+                    6 -> moreActions(id, number)
                 }
             } catch (e: Exception) { Ui.toast(this, "Failed: " + e.message) }
+        }.setNegativeButton("Close", null).show()
+    }
+
+    /** P7S24: the two actions that cannot be undone, kept behind More. */
+    private fun moreActions(id: Long, number: String) {
+        val items = arrayOf("Void / cancel bill", "Return a unit (DOA)")
+        AlertDialog.Builder(this).setTitle(number + "  \u00B7  more").setItems(items) { _, which ->
+            when (which) {
+                0 -> if (Session.canVoid()) guardFingerprint { voidDialog(id, number) }
+                     else Ui.toast(this, "Only the owner or a manager can cancel a bill")
+                1 -> if (Session.isManager()) returnDialog(id, number)
+                     else Ui.toast(this, "Only the owner or a manager can record a return")
+            }
         }.setNegativeButton("Close", null).show()
     }
 
