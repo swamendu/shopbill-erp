@@ -43,7 +43,7 @@ class ExpressFinishActivity : BaseActivity() {
             root.addView(lookCard)
             root.addView(Ui.gap(this, 8f))
 
-            val bLogo = Ui.btn(this, "Thermal logo and header style", false)
+            val bLogo = Ui.btn(this, "Thermal layout \u2014 logo, template, paper", false)
             bLogo.setOnClickListener {
                 startActivity(Intent(this, ThermalLogoActivity::class.java))
             }

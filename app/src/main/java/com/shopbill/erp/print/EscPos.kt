@@ -277,6 +277,9 @@ object EscPos {
         out.write(text("Bill No: " + inv.number))
         out.write(text("Created On: " + when_))
         out.write(text("Bill To: " + inv.customerName.ifBlank { "Cash Sale" }))
+        // P7S28: the phone, when it was typed - name and phone are optional, but a phone that
+        // was given must print. It was dropped before, which lost the counter's way to call back
+        if (inv.customerPhone.isNotBlank()) out.write(text("Phone: " + inv.customerPhone))
         out.write(text(""))
         out.write(text(col("Item Name", W - 20) + col("Qty", 4) + col("Rate", 8) + col("Total", 8)))
         out.write(text("-".repeat(W)))

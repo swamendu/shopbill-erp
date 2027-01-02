@@ -18,7 +18,6 @@ class StylePickerActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen("Header style", back = true) { root ->
-            val p = db.profile()
             val cur = (db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0)
                 .coerceIn(0, EscPos.STYLES.size - 1)
 
@@ -27,9 +26,9 @@ class StylePickerActivity : BaseActivity() {
 
             for (i in EscPos.STYLES.indices) {
                 val card = Ui.card(this)
-                val bmp = StylePreview.bitmap(i, p.name.ifBlank { "FANCY PARK" },
-                    db.metaGet("rcpt.tagline", "").ifBlank { "Save more, Smile more." },
-                    listOf(p.city, p.state, p.pincode).filter { it.isNotBlank() }.joinToString(" "))
+                // demo details only - the templates must not carry the shop's real name,
+                // phone, address or email
+                val bmp = StylePreview.bitmap(i, "SAMPLE STORE", "Your tagline here", "Your city 000000")
                 val iv = ImageView(this)
                 iv.setImageBitmap(bmp)
                 iv.setBackgroundColor(android.graphics.Color.WHITE)

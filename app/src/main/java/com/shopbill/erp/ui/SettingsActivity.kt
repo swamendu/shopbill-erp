@@ -380,7 +380,7 @@ class SettingsActivity : BaseActivity() {
             }
             root.addView(bWidth, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-            val bOpen = Ui.btn(this, "Open the thermal logo converter (preview the dots)", false)
+            val bOpen = Ui.btn(this, "Thermal layout settings \u2014 logo, template, paper", false)
             bOpen.setOnClickListener { startActivity(android.content.Intent(this, ThermalLogoActivity::class.java)) }
             root.addView(bOpen, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
@@ -391,7 +391,7 @@ class SettingsActivity : BaseActivity() {
             val whereNow = db.metaGet("rcpt.logoPlace", "Above")
             val logoLine = if (logoSet.isBlank()) "none yet" else
                 db.metaGet("rcpt.logoStyle", "Threshold") + ", " + db.metaGet("rcpt.logoSize", "Medium") + ", " + whereNow
-            root.addView(Ui.tv(this, "Thermal logo: " + logoLine + ". Change it on the Thermal logo screen, where the dots are previewed.", 11f, Ui.MUTED))
+            root.addView(Ui.tv(this, "Thermal layout: " + logoLine + ". Change it on the Thermal layout screen, where the dots are previewed.", 11f, Ui.MUTED))
             root.addView(Ui.gap(this, 18f))
 
             section(root, "Staff phones")

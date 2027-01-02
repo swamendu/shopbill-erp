@@ -40,7 +40,9 @@ class HomeActivity : BaseActivity() {
             // P7S23: in an express shop the New bill button goes back to the express counter,
             // not to the full billing form - that was a one-way trip out of express billing
             val expressShop = db.metaGet("mode", "") == "express"
-            val newBill = com.shopbill.erp.ui.design.Components.primaryButton(this, "New bill") {
+            // P7S28: the big button says what it does - EXPRESS BILL in an express shop
+            val newBill = com.shopbill.erp.ui.design.Components.primaryButton(this,
+                if (db.metaGet("mode", "") == "express") "EXPRESS BILL" else "NEW BILL") {
                 startActivity(Intent(this, if (expressShop) ExpressBillingActivity::class.java
                     else BillingActivity::class.java))
             }
@@ -184,7 +186,7 @@ class HomeActivity : BaseActivity() {
                     Triple("What it does not do", "Real gaps") { LimitsActivity::class.java },
                     Triple("Self check", "Do the books add up") { SelfCheckActivity::class.java },
                     Triple("Printer", "58 mm thermal") { PrinterActivity::class.java },
-                    Triple("Thermal logo", "Picture to dots") { ThermalLogoActivity::class.java },
+                    Triple("Thermal layout", "Logo, style, paper") { ThermalLogoActivity::class.java },
                     Triple("Modules", "Switch tiles on or off") { ModulesActivity::class.java }
                 )
             )

@@ -61,7 +61,7 @@ class ThermalLogoActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        screen("Thermal logo", back = true) { root ->
+        screen("Thermal layout", back = true) { root ->
             box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             root.addView(box)
             render()
@@ -153,16 +153,52 @@ class ThermalLogoActivity : BaseActivity() {
         box.addView(sizeRow)
         box.addView(Ui.gap(this, 10f))
 
+        // P7S28: the fifteen receipt templates as pictures, right here - a shop should not
+        // have to leave the screen to see what a header style looks like
         val styleIdx = (db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0)
             .coerceIn(0, com.shopbill.erp.print.EscPos.STYLES.size - 1)
-        // P7S25: the style is chosen by looking at it - a picture of the paper, not a name
-        val bHead = Ui.btn(this, "Header style: " + (styleIdx + 1) + " of " +
-            com.shopbill.erp.print.EscPos.STYLES.size + " \u2014 " +
-            com.shopbill.erp.print.EscPos.STYLES[styleIdx] + "  (tap to choose from pictures)", false)
-        bHead.setOnClickListener {
-            startActivity(android.content.Intent(this, StylePickerActivity::class.java))
+        box.addView(Ui.tv(this, "Receipt template \u2014 tap one of the 15", 12f, Ui.MUTED))
+        // P7S28: the template pictures carry DEMO details only - never the shop's real name,
+        // phone, address or email. The templates are examples, not the shop's own letterhead.
+        val prof = db.profile()
+        val demoName = "SAMPLE STORE"
+        val demoCity = "Your city 000000"
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var i = 0
+        while (i < com.shopbill.erp.print.EscPos.STYLES.size) {
+            val row = Ui.row(this)
+            for (k in 0..2) {
+                val idx = i + k
+                if (idx >= com.shopbill.erp.print.EscPos.STYLES.size) {
+                    row.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                    continue
+                }
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(3f), dp(4f), dp(3f), dp(4f))
+                    setBackgroundColor(if (idx == styleIdx) 0xFFCFE3D6.toInt() else android.graphics.Color.WHITE)
+                }
+                val bmp = com.shopbill.erp.print.StylePreview.bitmap(idx,
+                    demoName, "Your tagline here", demoCity)
+                val iv = ImageView(this)
+                iv.setImageBitmap(bmp)
+                iv.scaleType = ImageView.ScaleType.FIT_CENTER
+                iv.adjustViewBounds = true
+                cell.addView(iv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(58f)))
+                cell.addView(Ui.tv(this, (idx + 1).toString() + ". " + com.shopbill.erp.print.EscPos.STYLES[idx].take(18),
+                    9f, if (idx == styleIdx) Ui.BRAND else Ui.MUTED, idx == styleIdx))
+                cell.setOnClickListener { db.metaSet("rcpt.style", idx.toString()); render() }
+                row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            grid.addView(row)
+            i += 3
         }
-        box.addView(bHead, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        box.addView(grid)
+        box.addView(Ui.gap(this, 6f))
+        box.addView(Ui.tv(this, "In use: " + com.shopbill.erp.print.EscPos.STYLES[styleIdx] +
+            ". Tap another picture to change it.", 11f, Ui.MUTED))
+        box.addView(Ui.gap(this, 10f))
 
         val bPick = Ui.btn(this, if (path.isBlank()) "Choose a picture" else "Change the picture", true)
         bPick.setOnClickListener { pick.launch("image/*") }

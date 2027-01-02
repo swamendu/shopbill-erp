@@ -43,7 +43,7 @@ class ExpressBillingActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pr = db.profile()
-        screen("New bill", back = false, footer = { bar -> buildFooter(bar) }) { root ->
+        screen("Express bill", back = false, footer = { bar -> buildFooter(bar) }) { root ->
             root.addView(Ui.tv(this, (pr?.name ?: "Shop").ifBlank { "Shop" }, 13f, Ui.MUTED))
             root.addView(Ui.gap(this, 8f))
 
