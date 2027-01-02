@@ -55,7 +55,8 @@ class InvoicesActivity : BaseActivity() {
         val opts = arrayOf("Print on Bluetooth printer (thermal)", "View bill on screen (PDF)",
             "A4 invoice \u2014 Android print / PDF", "58mm receipt \u2014 Android print / PDF",
             "80mm receipt \u2014 Android print / PDF",
-            "Share PDF on WhatsApp", "More \u2014 void or return\u2026")
+            "Share PDF on WhatsApp", "Receipt preview \u2014 what prints on 58 mm",
+            "More \u2014 void or return\u2026")
         if (pr.demoMode) {
             AlertDialog.Builder(this).setTitle(number + "  \u00B7  demo")
                 .setMessage("Demo bills can only be looked at. Printing, sharing and downloading are switched off so a practice bill cannot be passed off as a real one.")
@@ -97,7 +98,9 @@ class InvoicesActivity : BaseActivity() {
                     3 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 58, db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0), "Receipt $number")
                     4 -> PdfUtil.print(this, ThermalPdf.render(this, pr, inv, 80, db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0), "Receipt $number")
                     5 -> PdfUtil.share(this, InvoicePdf.render(this, pr, inv), "Invoice $number", inv.customerPhone)
-                    6 -> moreActions(id, number)
+                    6 -> startActivity(android.content.Intent(this, ReceiptPreviewActivity::class.java)
+                        .putExtra("id", id))
+                    7 -> moreActions(id, number)
                 }
             } catch (e: Exception) { Ui.toast(this, "Failed: " + e.message) }
         }.setNegativeButton("Close", null).show()
