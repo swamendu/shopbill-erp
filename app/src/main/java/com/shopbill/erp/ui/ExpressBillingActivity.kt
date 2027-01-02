@@ -90,9 +90,15 @@ class ExpressBillingActivity : BaseActivity() {
             b
         }
         bar.addView(pay)
+        // P7S34: PREVIEW beside Save & Print - see the paper before the bill is saved
+        val saveRow = Ui.row(this)
+        val preview = Ui.btn(this, "PREVIEW", false)
+        preview.setOnClickListener { previewDraft() }
         val save = Ui.btn(this, "Save & Print", true)
         save.setOnClickListener { saveBill() }
-        bar.addView(save, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        saveRow.addView(preview, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        saveRow.addView(save, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f))
+        bar.addView(saveRow)
         renderPay()
     }
 
@@ -190,9 +196,10 @@ class ExpressBillingActivity : BaseActivity() {
         totalText.text = "\u20B9" + Money.fmt(rounded)
     }
 
-    private fun saveBill() {
-        val p = pr ?: return
-        if (cart.isEmpty()) { Ui.toast(this, "Add an item first"); return }
+    /** P7S34: the bill exactly as it would save - used by Save and Print and by Preview. */
+    private fun buildDraft(): Pair<Invoice, List<InvoiceLine>>? {
+        val p = pr ?: return null
+        if (cart.isEmpty()) { Ui.toast(this, "Add an item first"); return null }
         val (taxable, tax, gross) = ExpressBill.totals(p, cart)
         val exact = taxable + tax
         val rounded = Money.roundRupee(exact)
@@ -224,6 +231,21 @@ class ExpressBillingActivity : BaseActivity() {
                 taxAmount = if (gst) Money.pct(l.amount(), l.taxRate) else 0L,
                 itemId = l.itemId)
         }
+        return Pair(inv, lines)
+    }
+
+    private fun previewDraft() {
+        val pair = buildDraft() ?: return
+        DraftBill.inv = pair.first
+        DraftBill.lines = pair.second
+        startActivity(android.content.Intent(this, ReceiptPreviewActivity::class.java)
+            .putExtra("draft", true))
+    }
+
+    private fun saveBill() {
+        val pair = buildDraft() ?: return
+        val inv = pair.first
+        val lines = pair.second
         val id = db.saveInvoice(inv, lines)
         if (id <= 0L) { Ui.toast(this, "That month is locked \u2014 the bill was not saved"); return }
         val saved = db.invoice(id) ?: inv

@@ -21,22 +21,27 @@ class ReceiptPreviewActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen("Receipt preview", back = true) { root ->
+            val draft = intent.getBooleanExtra("draft", false)
             val id = intent.getLongExtra("id", 0L)
-            val inv = (if (id > 0L) db.invoice(id) else null)
-                ?: db.invoices(0L, System.currentTimeMillis() + 86_400_000L, 1).firstOrNull()
+            val inv = if (draft) DraftBill.inv else
+                (if (id > 0L) db.invoice(id) else null)
+                    ?: db.invoices(0L, System.currentTimeMillis() + 86_400_000L, 1).firstOrNull()
             if (inv == null) {
                 root.addView(Ui.tv(this, "No bill yet. Save a bill and come back to see its receipt.", 13f, Ui.MUTED))
                 return@screen
             }
             val style = db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0
             val styleName = com.shopbill.erp.print.EscPos.STYLES.getOrElse(style) { "Big name" }
-            root.addView(Ui.tv(this, "This is what the thermal printer prints for " + inv.number +
+            val lead = if (draft) "This is what the thermal printer will print (the bill is NOT saved yet)"
+                else "This is what the thermal printer prints for " + inv.number
+            root.addView(Ui.tv(this, lead +
                 " \u2014 58 mm paper, template " + (style + 1) + " (" + styleName + ").", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 10f))
             try {
                 // drawn straight onto a 384-dot canvas: no PDF round trip, and it shows the
                 // same lines the printer gets
-                val bmp = com.shopbill.erp.print.ReceiptImage.render(db, inv)
+                val bmp = com.shopbill.erp.print.ReceiptImage.render(db, inv,
+                    linesOverride = if (draft) DraftBill.lines else null)
                 val iv = ImageView(this)
                 iv.setImageBitmap(bmp)
                 iv.setBackgroundColor(Color.WHITE)

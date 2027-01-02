@@ -23,7 +23,7 @@ object ReceiptImage {
 
     private const val W = 384
 
-    fun render(db: Db, inv: Invoice, widthDots: Int = W): Bitmap {
+    fun render(db: Db, inv: Invoice, widthDots: Int = W, linesOverride: List<com.shopbill.erp.data.InvoiceLine>? = null): Bitmap {
         val p = db.profile()
         val style = (db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0).coerceIn(0, 14)
         val rows = ArrayList<Triple<String, Float, Int>>()   // text, size, align (0 L, 1 C, 2 R)
@@ -64,7 +64,7 @@ object ReceiptImage {
         add("--------------------", 13f, 1)
 
         // P7S32: a bill from the list carries no lines - read them from the database
-        val lines = if (inv.lines.isNotEmpty()) inv.lines else db.invoiceLines(inv.id)
+        val lines = linesOverride ?: (if (inv.lines.isNotEmpty()) inv.lines else db.invoiceLines(inv.id))
         for (l in lines) {
             add(l.descr, 13f, 0)
             pair("  " + Money.qty(l.qty) + " " + l.unit + " x " + Money.fmt(l.rate), Money.fmt(l.amount), 12f)
