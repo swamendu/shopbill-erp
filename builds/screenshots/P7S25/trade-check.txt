@@ -1,0 +1,33 @@
+trade check (P7S5): each trade through a week of real work
+
+GROCERY
+  stock 19 -> 21.5 after cash, UPI (0.5), credit, card, void and a purchase
+  credit: owed 275.00, paid half, then a short close of 1.00
+  books Dr 7,413.00 = Cr 7,413.00, output tax 76.81 = 76.81, input tax 179.04 = 179.04
+
+CHAAT
+  stock 7 -> 9.5 after cash, UPI (0.5), credit, card, void and a purchase
+  credit: owed 95.00, paid half, then a short close of 1.00
+  books Dr 2,871.00 = Cr 2,871.00, output tax 29.38 = 29.38, input tax 52.86 = 52.86
+
+SWEET
+  stock 6 -> 8.5 after cash, UPI (0.5), credit, card, void and a purchase
+  credit: owed 320.00, paid half, then a short close of 1.00
+  books Dr 12,889.00 = Cr 12,889.00, output tax 118.10 = 118.10, input tax 257.14 = 257.14
+
+VARIETY
+  stock 9 -> 11.5 after cash, UPI (0.5), credit, card, void and a purchase
+  credit: owed 320.00, paid half, then a short close of 1.00
+  books Dr 6,736.00 = Cr 6,736.00, output tax 233.38 = 233.38, input tax 453.82 = 453.82
+
+GIFT
+  stock 7 -> 9.5 after cash, UPI (0.5), credit, card, void and a purchase
+  credit: owed 649.00, paid half, then a short close of 1.00
+  books Dr 16,385.00 = Cr 16,385.00, output tax 666.54 = 666.54, input tax 770.35 = 770.35
+
+HARDWARE
+  stock 16 -> 18.5 after cash, UPI (0.5), credit, card, void and a purchase
+  credit: owed 650.00, paid half, then a short close of 1.00
+  books Dr 12,273.00 = Cr 12,273.00, output tax 613.22 = 613.22, input tax 817.62 = 817.62
+
+every trade survived a week: 6 of 6
