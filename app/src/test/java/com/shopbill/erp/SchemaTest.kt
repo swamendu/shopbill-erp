@@ -1284,7 +1284,14 @@ class SchemaTest {
         val pic11 = com.shopbill.erp.print.ReceiptImage.render(db, saved)
         db.metaSet("rcpt.style", "0")
         val pic0 = com.shopbill.erp.print.ReceiptImage.render(db, saved)
-        assertTrue("the picture changes with the template", !pic0.sameAs(pic11))
+        // P7S38: compare the pixels, not Bitmap.sameAs - the two pictures are now the same
+        // height (the template is a picture of one size), and sameAs did not see the difference
+        fun sig(b: android.graphics.Bitmap): Int {
+            val px = IntArray(b.width * b.height)
+            b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+            return px.contentHashCode()
+        }
+        assertTrue("the picture changes with the template", sig(pic0) != sig(pic11))
 
         db.metaSet("rcpt.style", before)
         return "\nreceipt template (P7S36):\n" +
