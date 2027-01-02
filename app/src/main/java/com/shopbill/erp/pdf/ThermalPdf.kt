@@ -34,10 +34,10 @@ object ThermalPdf {
         val base = if (widthMm >= 80) 1f else 0.85f
 
         fun add(t: String, size: Float = 7f, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT, gap: Float = 1.5f) =
-            rows.add(L(text = t, size = size * base, bold = bold, align = align, gap = gap))
+            rows.add(L(text = t.uppercase(Locale.ROOT), size = size * base, bold = bold, align = align, gap = gap))
 
         fun pair(l: String, r: String, size: Float = 6.5f, bold: Boolean = false, gap: Float = 1f) =
-            rows.add(L(text = l, right = r, size = size * base, bold = bold, gap = gap))
+            rows.add(L(text = l.uppercase(Locale.ROOT), right = r.uppercase(Locale.ROOT), size = size * base, bold = bold, gap = gap))
 
         // P7S29: the same fifteen templates as the Bluetooth receipt - the PDF is the same paper
         val nm = p.name.ifBlank { "TAX INVOICE" }.uppercase()
@@ -63,6 +63,7 @@ object ThermalPdf {
         }
         for (a in p.addressLines()) add(a, 6f, false, Paint.Align.CENTER, 1f)
         if (p.phone.isNotBlank()) add("Ph: ${p.phone}", 6f, false, Paint.Align.CENTER, 1f)
+        if (p.email.isNotBlank()) add("Email: ${p.email}", 6f, false, Paint.Align.CENTER, 1f)
         if (p.gstin.isNotBlank()) add("GSTIN: ${p.gstin}", 6f, false, Paint.Align.CENTER, 2f)
         add(dash(inner), 6f, false, Paint.Align.CENTER, 2f)
         add((if (p.taxMode == "GST") "TAX INVOICE" else "BILL") + "  " + inv.number, 6.5f, true, Paint.Align.LEFT, 1f)

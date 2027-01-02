@@ -57,12 +57,20 @@ object InvoicePdf {
 
     private fun text(c: Canvas, s: String, x: Float, baseline: Float, size: Float, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT) {
         if (s.isEmpty()) return
+        val up = s.uppercase(java.util.Locale.ROOT)   // P7S33: the printed invoice is in capitals
         val p = paint(size, bold)
         p.textAlign = align
-        c.drawText(s, x, baseline, p)
+        c.drawText(up, x, baseline, p)
     }
 
     private fun wrap(s: String, size: Float, bold: Boolean, maxW: Float): List<String> {
+        if (s.isBlank()) return emptyList()
+        // measured in capitals too, so a line is wrapped the way it will be printed
+        val sUp = s.uppercase(java.util.Locale.ROOT)
+        return wrapRaw(sUp, size, bold, maxW)
+    }
+
+    private fun wrapRaw(s: String, size: Float, bold: Boolean, maxW: Float): List<String> {
         if (s.isBlank()) return emptyList()
         val p = paint(size, bold)
         val out = ArrayList<String>()

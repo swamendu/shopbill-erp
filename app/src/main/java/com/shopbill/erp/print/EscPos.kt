@@ -40,7 +40,9 @@ object EscPos {
     /** Partial cut, with feed first so the tear-off line lands below the text. */
     fun cut(): ByteArray = byteArrayOf(GS.toByte(), 'V'.code.toByte(), 66, 0)
 
-    fun text(s: String): ByteArray = (s + "\n").toByteArray(Charsets.ISO_8859_1)
+    // P7S33: whatever was typed, the paper is in capitals - shop name, items, customer,
+    // payment mode, thanks. One hook here covers every line the receipt prints.
+    fun text(s: String): ByteArray = (s.uppercase(java.util.Locale.ROOT) + "\n").toByteArray(Charsets.ISO_8859_1)
 
     /** One line with the left text and the right text pushed to the two edges. */
     fun row(left: String, right: String, width: Int = WIDTH): String {
@@ -267,7 +269,7 @@ object EscPos {
             .filter { it.isNotBlank() }
         for (l in place) for (w in wrap(l, W)) out.write(text(w))
         if (p.phone.isNotBlank()) out.write(text("Phone: " + p.phone))
-        if (p.email.isNotBlank()) out.write(text("@: " + p.email))
+        if (p.email.isNotBlank()) out.write(text("Email: " + p.email))
         if (!o.logoTop && o.logo != null) {
             out.write(alignCentre()); out.write(raster(o.logo)); out.write(feed(1)); out.write(alignLeft())
         }

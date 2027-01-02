@@ -27,8 +27,10 @@ object ReceiptImage {
         val p = db.profile()
         val style = (db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0).coerceIn(0, 14)
         val rows = ArrayList<Triple<String, Float, Int>>()   // text, size, align (0 L, 1 C, 2 R)
-        fun add(t: String, s: Float = 13f, a: Int = 0) { rows.add(Triple(t, s, a)) }
-        fun pair(l: String, r: String, s: Float = 13f) { rows.add(Triple(l + "\u0000" + r, s, 0)) }
+        fun add(t: String, s: Float = 13f, a: Int = 0) { rows.add(Triple(t.uppercase(java.util.Locale.ROOT), s, a)) }
+        fun pair(l: String, r: String, s: Float = 13f) {
+            rows.add(Triple(l.uppercase(java.util.Locale.ROOT) + "\u0000" + r.uppercase(java.util.Locale.ROOT), s, 0))
+        }
 
         val nm = p.name.ifBlank { "TAX INVOICE" }.uppercase()
         val initials = nm.split(" ").filter { it.isNotBlank() }.joinToString("") { it.take(1) }.take(2)
@@ -52,6 +54,7 @@ object ReceiptImage {
         }
         for (a in p.addressLines()) add(a, 12f, 1)
         if (p.phone.isNotBlank()) add("Ph: " + p.phone, 12f, 1)
+        if (p.email.isNotBlank()) add("Email: " + p.email, 12f, 1)
         if (p.gstin.isNotBlank()) add("GSTIN: " + p.gstin, 12f, 1)
         add("--------------------", 13f, 1)
         add("Bill No: " + inv.number, 13f, 0)
