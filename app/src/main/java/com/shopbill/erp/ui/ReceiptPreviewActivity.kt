@@ -8,7 +8,6 @@ import android.os.ParcelFileDescriptor
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
-import com.shopbill.erp.pdf.ThermalPdf
 
 /**
  * P7S30: the paper before it prints.
@@ -32,19 +31,12 @@ class ReceiptPreviewActivity : BaseActivity() {
             val style = db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0
             val styleName = com.shopbill.erp.print.EscPos.STYLES.getOrElse(style) { "Big name" }
             root.addView(Ui.tv(this, "This is what the thermal printer prints for " + inv.number +
-                " \\u2014 58 mm paper, template " + (style + 1) + " (" + styleName + ").", 12f, Ui.MUTED))
+                " \u2014 58 mm paper, template " + (style + 1) + " (" + styleName + ").", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 10f))
             try {
-                val f = ThermalPdf.render(this, db.profile(), inv, 58, style)
-                val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
-                val renderer = PdfRenderer(pfd)
-                val page = renderer.openPage(0)
-                val scale = 2
-                val bmp = Bitmap.createBitmap(page.width * scale, page.height * scale, Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(Color.WHITE)
-                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                page.close(); renderer.close(); pfd.close()
-
+                // drawn straight onto a 384-dot canvas: no PDF round trip, and it shows the
+                // same lines the printer gets
+                val bmp = com.shopbill.erp.print.ReceiptImage.render(db, inv)
                 val iv = ImageView(this)
                 iv.setImageBitmap(bmp)
                 iv.setBackgroundColor(Color.WHITE)
@@ -54,7 +46,7 @@ class ReceiptPreviewActivity : BaseActivity() {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
                 root.addView(Ui.gap(this, 10f))
-                root.addView(Ui.tv(this, "Change the template, the tagline or the logo in Thermal layout and come back \\u2014 this picture follows them.",
+                root.addView(Ui.tv(this, "Change the template, the tagline or the logo in Thermal layout and come back \u2014 this picture follows them.",
                     11f, Ui.MUTED))
             } catch (e: Exception) {
                 root.addView(Ui.tv(this, "Could not draw the preview: " + e.message, 12f, Ui.DANGER))
