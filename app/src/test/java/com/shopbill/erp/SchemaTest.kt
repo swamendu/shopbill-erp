@@ -951,17 +951,17 @@ class SchemaTest {
         assertTrue("the bill number is on the paper", text.contains("T/PR1"))
         assertTrue("the total is there in rupees", text.contains("118.00"))
         assertTrue("the tax split is there", text.contains("CGST") && text.contains("SGST"))
-        assertTrue("and the item", text.contains("Printed item"))
+        assertTrue("and the item", text.contains("PRINTED ITEM"))   // P7S33: the paper is in capitals
         // P7S9: the counter layout - big name, bill number, item table, totals, payment
         val opts = com.shopbill.erp.print.EscPos.Opts(
             tagline = "Save more, **Smile more.**", thanks = "Thank You! Visit Again!",
             showPrev = true, showChange = true, prevBalance = 252900, received = 12000)
         val b2 = com.shopbill.erp.print.EscPos.receipt(p, inv, lines, opts)
         val t2 = String(b2, Charsets.ISO_8859_1)
-        for (want in listOf("Bill No: T/PR1", "Created On:", "Bill To: Cash Sale",
-                "Item Name", "Total Items: 1", "Total Quantity:", "Sub Total",
-                "Mode of Payment", "Received", "Change", "Prv. Balance", "Thank You! Visit Again!",
-                "Save more, **Smile more.**")) {
+        for (want in listOf("BILL NO: T/PR1", "CREATED ON:", "BILL TO: CASH SALE",
+                "ITEM NAME", "TOTAL ITEMS: 1", "TOTAL QUANTITY:", "SUB TOTAL",
+                "MODE OF PAYMENT", "RECEIVED", "CHANGE", "PRV. BALANCE", "THANK YOU! VISIT AGAIN!",
+                "SAVE MORE, **SMILE MORE.**")) {
             assertTrue("the receipt should carry: " + want, t2.contains(want))
         }
         assertTrue("no Prv. Balance when the switch is off",
@@ -1209,7 +1209,7 @@ class SchemaTest {
 
         assertTrue("the default receipt prints the shop name", plain.contains("FANCY PARK"))
         assertTrue("beside: the name is not printed again as text", !beside.contains("FANCY PARK"))
-        assertTrue("beside: the tagline still prints", beside.contains("Save more"))
+        assertTrue("beside: the tagline still prints", beside.contains("SAVE MORE"))
         assertTrue("beside: the raster is in the receipt", beside.contains("v0"))
         assertTrue("beside: the total still prints", beside.contains("300.00"))
 
