@@ -34,8 +34,12 @@ class HomeActivity : BaseActivity() {
             root.addView(Ui.gap(this, 16f))
 
             // one primary action, full width: the fastest path to a bill
+            // P7S23: in an express shop the New bill button goes back to the express counter,
+            // not to the full billing form - that was a one-way trip out of express billing
+            val expressShop = db.metaGet("mode", "") == "express"
             val newBill = com.shopbill.erp.ui.design.Components.primaryButton(this, "New bill") {
-                startActivity(Intent(this, BillingActivity::class.java))
+                startActivity(Intent(this, if (expressShop) ExpressBillingActivity::class.java
+                    else BillingActivity::class.java))
             }
             root.addView(newBill, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -130,7 +134,9 @@ class HomeActivity : BaseActivity() {
             val groups: List<Pair<String, List<Triple<String, String, () -> java.lang.Class<*>>>>> = listOf(
                 "Every day" to listOf(
                     Triple("Change demo", "Trade or role") { DemoActivity::class.java },
-                    Triple("New bill", "Billing & invoice") { BillingActivity::class.java },
+                    Triple("New bill", "Billing & invoice") {
+                        if (expressShop) ExpressBillingActivity::class.java else BillingActivity::class.java
+                    },
                     Triple("Items", "Products & rates") { ItemsActivity::class.java },
                     Triple("Stock", "Purchases & levels") { StockActivity::class.java },
                     Triple("Invoices", "Reprint & share") { InvoicesActivity::class.java },

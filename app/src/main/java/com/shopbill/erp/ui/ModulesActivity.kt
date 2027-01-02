@@ -46,7 +46,7 @@ class ModulesActivity : BaseActivity() {
                 root.addView(Ui.tv(this, "Only the owner can change which modules this shop shows.", 13f, Ui.DANGER))
                 return@screen
             }
-            root.addView(Ui.tv(this, "A switch hides the tile on Home. Nothing is deleted and no bill is calculated differently \\u2014 switch it back on and everything is where it was.", 12f, Ui.MUTED))
+            root.addView(Ui.tv(this, "A switch hides the tile on Home. Nothing is deleted and no bill is calculated differently \u2014 switch it back on and everything is where it was.", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 10f))
 
             val hidden = db.hiddenModules()
@@ -66,7 +66,7 @@ class ModulesActivity : BaseActivity() {
 
             root.addView(Ui.tv(this, "Always on", 13f, Ui.INK, true))
             val core = Ui.card(this)
-            core.addView(Ui.tv(this, Modules.always.sorted().joinToString("  \\u00b7  "), 11f, Ui.MUTED))
+            core.addView(Ui.tv(this, Modules.always.sorted().joinToString("  \u00b7  "), 11f, Ui.MUTED))
             root.addView(core)
             root.addView(Ui.gap(this, 12f))
 
