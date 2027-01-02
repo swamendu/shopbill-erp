@@ -9,6 +9,9 @@ import java.util.Calendar
 
 class HomeActivity : BaseActivity() {
 
+    /** P7S26: the hidden-module list the screen was built with, to notice a change on return. */
+    private var hiddenWhenBuilt: Set<String>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen(profile.name.ifBlank { "ShopBill ERP" }, back = false, showLock = true) { root ->
@@ -134,6 +137,7 @@ class HomeActivity : BaseActivity() {
             val groups: List<Pair<String, List<Triple<String, String, () -> java.lang.Class<*>>>>> = listOf(
                 "Every day" to listOf(
                     Triple("Change demo", "Trade or role") { DemoActivity::class.java },
+                    Triple("Express bill", "Fast counter bill") { ExpressBillingActivity::class.java },
                     Triple("New bill", "Billing & invoice") {
                         if (expressShop) ExpressBillingActivity::class.java else BillingActivity::class.java
                     },
@@ -195,6 +199,7 @@ class HomeActivity : BaseActivity() {
             // P7S20: a module switched off in Modules simply is not drawn. The core - the
             // counter, items, invoices, settings, printer - has no switch and never hides.
             val hidden = db.hiddenModules()
+            hiddenWhenBuilt = hidden
             val shown = (if (com.shopbill.erp.BuildConfig.DEMO_APP) visible
                 else visible.map { g -> g.first to g.second.filter { it.first != "Change demo" } })
                 .map { g -> g.first to g.second.filter { it.first in Modules.always || it.first !in hidden } }
@@ -268,7 +273,12 @@ class HomeActivity : BaseActivity() {
             }
         else null
 
-    override fun onResume() { super.onResume() }
+    /** P7S26: a module switched off in Modules must go from Home at once, not after a restart. */
+    override fun onResume() {
+        super.onResume()
+        val now = db.hiddenModules()
+        if (hiddenWhenBuilt != null && now != hiddenWhenBuilt) recreate()
+    }
 
     override fun onBackPressed() {
         val isDemo = com.shopbill.erp.BuildConfig.DEMO_APP || db.profile().demoMode

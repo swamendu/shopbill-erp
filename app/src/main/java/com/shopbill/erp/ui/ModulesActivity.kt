@@ -15,7 +15,7 @@ import android.widget.LinearLayout
 object Modules {
     /** No switch: the counter, the catalogue, the bills, settings, the printer, backup. */
     val always = setOf(
-        "New bill", "Items", "Invoices", "Settings", "Printer", "Thermal logo",
+        "New bill", "Express bill", "Items", "Invoices", "Settings", "Printer", "Thermal logo",
         "Self check", "Books setup", "How to use", "What it does not do",
         "Connect phones", "Modules", "Change demo"
     )

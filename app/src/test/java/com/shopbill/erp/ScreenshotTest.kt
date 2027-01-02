@@ -34,6 +34,7 @@ import com.shopbill.erp.ui.StartActivity
 import com.shopbill.erp.ui.ModulesActivity
 import com.shopbill.erp.ui.ThermalLogoActivity
 import com.shopbill.erp.ui.ExpressBillingActivity
+import com.shopbill.erp.ui.ExpressFinishActivity
 import com.shopbill.erp.ui.ExpressSetupActivity
 import com.shopbill.erp.ui.PrinterActivity
 import com.shopbill.erp.ui.SelfCheckActivity
@@ -197,6 +198,7 @@ class ScreenshotTest {
         launch("33-modules", ModulesActivity::class.java)
         launchSplash("34-splash", SplashActivity::class.java)
         launch("35-header-styles", StylePickerActivity::class.java)
+        launch("36-express-printer", ExpressFinishActivity::class.java)
         launch("11-tax-rates", TaxRatesActivity::class.java)
 
         // an existing item, which is the only way to see the packs section added in P1S11

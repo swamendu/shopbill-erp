@@ -107,12 +107,17 @@ class ExpressSetupActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen("Express setup", back = true) { root ->
-            root.addView(Ui.tv(this, "Four fields and you are billing. Everything else can be turned on later from Settings.", 12f, Ui.MUTED))
+            root.addView(Ui.tv(this, "Fill the shop once. Next you pick the printer and the receipt look \u2014 then it is just billing.", 12f, Ui.MUTED))
             root.addView(Ui.gap(this, 10f))
 
             val fName = Ui.field(this, root, "Shop name", "")
             val fPhone = Ui.field(this, root, "Phone", "", numeric = true)
-            val fAddr = Ui.field(this, root, "Address (optional)", "")
+            val fAddr = Ui.field(this, root, "Address line 1", "")
+            val fAddr2 = Ui.field(this, root, "Address line 2 (optional)", "")
+            val fCity = Ui.field(this, root, "City", "")
+            val fState = Ui.field(this, root, "State", "")
+            val fPin = Ui.field(this, root, "PIN code", "", numeric = true)
+            val fEmail = Ui.field(this, root, "Email (optional)", "")
 
             val gstBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val cbGst = Ui.check(this, "GST registered", false) { v ->
@@ -124,7 +129,7 @@ class ExpressSetupActivity : BaseActivity() {
             val fGstin = Ui.field(this, gstBox, "GSTIN", "")
             root.addView(Ui.gap(this, 12f))
 
-            val go = Ui.btn(this, "Start billing", true)
+            val go = Ui.btn(this, "Next \u2014 printer and receipt", true)
             go.setOnClickListener {
                 val name = fName.text.toString().trim()
                 if (name.isBlank()) { Ui.toast(this, "Shop name is required"); return@setOnClickListener }
@@ -136,6 +141,11 @@ class ExpressSetupActivity : BaseActivity() {
                 p.name = name
                 p.phone = fPhone.text.toString().trim()
                 p.addr1 = fAddr.text.toString().trim()
+                p.addr2 = fAddr2.text.toString().trim()
+                p.city = fCity.text.toString().trim()
+                p.state = fState.text.toString().trim()
+                p.pincode = fPin.text.toString().trim()
+                p.email = fEmail.text.toString().trim()
                 p.taxMode = if (gst) "GST" else "NONGST"
                 p.gstin = if (gst) gstin else ""
                 p.businessType = "Express"
@@ -145,11 +155,8 @@ class ExpressSetupActivity : BaseActivity() {
                 p.enabledUnits = "pcs,kg,g,litre,ml,packet,box,dozen"
                 db.saveProfile(p)
                 db.metaSet("mode", "express")
-                Ui.toast(this, "Saved — add a printer from Setup when you have one")
 
-                startActivity(Intent(this, ExpressBillingActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
-                })
+                startActivity(Intent(this, ExpressFinishActivity::class.java))
                 finish()
             }
             root.addView(go, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
