@@ -34,6 +34,15 @@ object ThermalLogo {
 
     fun load(path: String, maxWidth: Int, maxHeight: Int, style: String, circle: Boolean): Raster? {
         val src = try { BitmapFactory.decodeFile(path) } catch (e: Exception) { null } ?: return null
+        return convert(src, maxWidth, maxHeight, style, circle)
+    }
+
+    /**
+     * P7S27: any picture - the chosen one, or the sample drawn from the shop's initials -
+     * through the same conversion, so the thumbnails on the screen are the printer's own
+     * output.
+     */
+    fun convert(src: Bitmap, maxWidth: Int, maxHeight: Int, style: String, circle: Boolean): Raster {
         val scale = min(maxWidth.toFloat() / src.width, maxHeight.toFloat() / src.height)
         val w = (src.width * scale).toInt().coerceAtLeast(1)
         val h = (src.height * scale).toInt().coerceAtLeast(1)

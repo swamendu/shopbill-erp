@@ -41,6 +41,24 @@ class ThermalLogoActivity : BaseActivity() {
         } catch (e: Exception) { Ui.toast(this, "Could not read that picture") }
     }
 
+
+    /** P7S27: a sample mark drawn from the shop's initials, so the thumbnails show before a picture exists. */
+    private fun sampleLogo(): android.graphics.Bitmap {
+        val bmp = android.graphics.Bitmap.createBitmap(192, 192, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawColor(android.graphics.Color.WHITE)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            textSize = 96f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        val nm = db.profile().name.ifBlank { "SHOP" }.trim().uppercase()
+        val initials = nm.split(" ").filter { it.isNotBlank() }.joinToString("") { it.take(1) }.take(2)
+        c.drawText(initials.ifBlank { "S" }, 96f, 132f, p)
+        return bmp
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen("Thermal logo", back = true) { root ->
@@ -82,33 +100,58 @@ class ThermalLogoActivity : BaseActivity() {
         box.addView(card)
         box.addView(Ui.gap(this, 10f))
 
-        // P7S23: the three styles shown on the shop's own picture - tap one to pick it.
-        // A list of names cannot be understood; three thumbnails can.
-        if (path.isNotBlank()) {
-            box.addView(Ui.tv(this, "Style \u2014 tap the one you like", 12f, Ui.MUTED))
-            val row = Ui.row(this)
-            for (st in listOf("Threshold", "Dither", "Reverse")) {
-                val cell = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = android.view.Gravity.CENTER_HORIZONTAL
-                }
-                val pr = ThermalLogo.load(path, dots, ThermalLogo.heightFor(size), st, circle)
-                if (pr != null) {
-                    val iv = ImageView(this)
-                    iv.setImageBitmap(ThermalLogo.bitmap(pr))
-                    iv.scaleType = ImageView.ScaleType.FIT_CENTER
-                    iv.setPadding(10, 10, 10, 10)
-                    iv.setBackgroundColor(if (st == style) 0xFFCFE3D6.toInt() else android.graphics.Color.WHITE)
-                    cell.addView(iv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(88f)))
-                }
-                cell.addView(Ui.tv(this, st + (if (st == style) "  \u2713" else ""), 11f,
-                    if (st == style) Ui.BRAND else Ui.MUTED, st == style))
-                cell.setOnClickListener { db.metaSet("rcpt.logoStyle", st); render() }
-                row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        // P7S27: the three styles AND the three sizes are always shown as pictures - from the
+        // shop's own picture if one is chosen, else from a sample drawn with its initials.
+        // Names alone meant nothing: you could not tell Threshold from Dither or Small from Large.
+        val base = if (path.isNotBlank()) {
+            try { android.graphics.BitmapFactory.decodeFile(path) } catch (e: Exception) { null }
+        } else null
+        val sample = base ?: sampleLogo()
+        if (path.isBlank()) box.addView(Ui.tv(this, "Sample below \u2014 the real one replaces it the moment you choose a picture.", 11f, Ui.MUTED))
+
+        box.addView(Ui.tv(this, "Style \u2014 tap the one you like", 12f, Ui.MUTED))
+        val row = Ui.row(this)
+        for (st in listOf("Threshold", "Dither", "Reverse")) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
             }
-            box.addView(row)
-            box.addView(Ui.gap(this, 10f))
+            val pr = ThermalLogo.convert(sample, dots, ThermalLogo.heightFor(size), st, circle)
+            val iv = ImageView(this)
+            iv.setImageBitmap(ThermalLogo.bitmap(pr))
+            iv.scaleType = ImageView.ScaleType.FIT_CENTER
+            iv.setPadding(10, 10, 10, 10)
+            iv.setBackgroundColor(if (st == style) 0xFFCFE3D6.toInt() else android.graphics.Color.WHITE)
+            cell.addView(iv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(88f)))
+            cell.addView(Ui.tv(this, st + (if (st == style) "  \u2713" else ""), 11f,
+                if (st == style) Ui.BRAND else Ui.MUTED, st == style))
+            cell.setOnClickListener { db.metaSet("rcpt.logoStyle", st); render() }
+            row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
+        box.addView(row)
+        box.addView(Ui.gap(this, 10f))
+
+        box.addView(Ui.tv(this, "Size \u2014 tap the one you like", 12f, Ui.MUTED))
+        val sizeRow = Ui.row(this)
+        for (sz in listOf("Small", "Medium", "Large")) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+            }
+            val pr = ThermalLogo.convert(sample, dots, ThermalLogo.heightFor(sz), style, circle)
+            val iv = ImageView(this)
+            iv.setImageBitmap(ThermalLogo.bitmap(pr))
+            iv.scaleType = ImageView.ScaleType.FIT_CENTER
+            iv.setPadding(10, 10, 10, 10)
+            iv.setBackgroundColor(if (sz == size) 0xFFCFE3D6.toInt() else android.graphics.Color.WHITE)
+            cell.addView(iv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(72f)))
+            cell.addView(Ui.tv(this, sz + "  " + ThermalLogo.heightFor(sz) + " dots" + (if (sz == size) "  \u2713" else ""),
+                10f, if (sz == size) Ui.BRAND else Ui.MUTED, sz == size))
+            cell.setOnClickListener { db.metaSet("rcpt.logoSize", sz); render() }
+            sizeRow.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        box.addView(sizeRow)
+        box.addView(Ui.gap(this, 10f))
 
         val styleIdx = (db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0)
             .coerceIn(0, com.shopbill.erp.print.EscPos.STYLES.size - 1)
@@ -124,20 +167,6 @@ class ThermalLogoActivity : BaseActivity() {
         val bPick = Ui.btn(this, if (path.isBlank()) "Choose a picture" else "Change the picture", true)
         bPick.setOnClickListener { pick.launch("image/*") }
         box.addView(bPick, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        val bStyle = Ui.btn(this, "Style: " + style + "  (tap to change)", false)
-        bStyle.setOnClickListener {
-            db.metaSet("rcpt.logoStyle", when (style) { "Threshold" -> "Dither"; "Dither" -> "Reverse"; else -> "Threshold" })
-            render()
-        }
-        box.addView(bStyle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        val bSize = Ui.btn(this, "Size: " + size + "  (tap to change)", false)
-        bSize.setOnClickListener {
-            db.metaSet("rcpt.logoSize", when (size) { "Small" -> "Medium"; "Medium" -> "Large"; else -> "Small" })
-            render()
-        }
-        box.addView(bSize, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // P7S23: where the logo sits, drawn as four tiny receipts so the choice is obvious
         box.addView(Ui.tv(this, "Where the logo sits \u2014 tap one", 12f, Ui.MUTED))
