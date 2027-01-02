@@ -79,6 +79,7 @@
         <activity android:name=".ui.ExpressBillingActivity" android:exported="false"/>
         <activity android:name=".ui.ThermalLogoActivity" android:exported="false"/>
         <activity android:name=".ui.ModulesActivity" android:exported="false"/>
+        <activity android:name=".ui.StylePickerActivity" android:exported="false"/>
         <activity android:name=".ui.TaxRatesActivity" android:exported="false"/>
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.SyncActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>

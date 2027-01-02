@@ -112,44 +112,14 @@ class ThermalLogoActivity : BaseActivity() {
 
         val styleIdx = (db.metaGet("rcpt.style", "0").toIntOrNull() ?: 0)
             .coerceIn(0, com.shopbill.erp.print.EscPos.STYLES.size - 1)
+        // P7S25: the style is chosen by looking at it - a picture of the paper, not a name
         val bHead = Ui.btn(this, "Header style: " + (styleIdx + 1) + " of " +
             com.shopbill.erp.print.EscPos.STYLES.size + " \u2014 " +
-            com.shopbill.erp.print.EscPos.STYLES[styleIdx] + "  (tap to change)", false)
+            com.shopbill.erp.print.EscPos.STYLES[styleIdx] + "  (tap to choose from pictures)", false)
         bHead.setOnClickListener {
-            val next = (styleIdx + 1) % com.shopbill.erp.print.EscPos.STYLES.size
-            db.metaSet("rcpt.style", next.toString())
-            render()
+            startActivity(android.content.Intent(this, StylePickerActivity::class.java))
         }
         box.addView(bHead, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        val bHelp = Ui.btn(this, "What does each header style look like?", false)
-        bHelp.setOnClickListener {
-            val desc = listOf(
-                "Shop name in double-width type, tagline under it",
-                "The name inside a drawn box",
-                "White on black bar - like a stamp",
-                "Double-width name over a rule of equals signs",
-                "Name, a dashed rule, then the tagline",
-                "*** FANCY PARK ***",
-                "Double-height name with a rule under it",
-                "A box around the name, city and phone",
-                "The name split over two lines, rule under",
-                ">>> FANCY PARK <<<",
-                "Name, a dotted rule, tagline",
-                "Initials in a reverse bar, name below",
-                "Big name, then Est. 2026 . Cuttack",
-                "| FANCY PARK |",
-                "Your own picture as dots, above the name")
-            val items = com.shopbill.erp.print.EscPos.STYLES.mapIndexed { i, n ->
-                (i + 1).toString() + ".  " + n + " \u2014 " + desc.getOrElse(i) { "" }
-            }.toTypedArray()
-            android.app.AlertDialog.Builder(this).setTitle("The 15 header styles")
-                .setItems(items) { _, which ->
-                    db.metaSet("rcpt.style", which.toString()); render()
-                }
-                .setNegativeButton("Close", null).show()
-        }
-        box.addView(bHelp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val bPick = Ui.btn(this, if (path.isBlank()) "Choose a picture" else "Change the picture", true)
         bPick.setOnClickListener { pick.launch("image/*") }

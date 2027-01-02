@@ -52,8 +52,9 @@ class InvoicesActivity : BaseActivity() {
         val pr = db.profile()
         // P7S24: nine items in one list was a wall. The common actions first, the
         // irreversible ones behind More.
-        val opts = arrayOf("Print on Bluetooth printer (58mm)", "View bill on screen (PDF)",
-            "Print / share A4 invoice", "Print 58mm receipt", "Print 80mm receipt",
+        val opts = arrayOf("Print on Bluetooth printer (thermal)", "View bill on screen (PDF)",
+            "A4 invoice \u2014 Android print / PDF", "58mm receipt \u2014 Android print / PDF",
+            "80mm receipt \u2014 Android print / PDF",
             "Share PDF on WhatsApp", "More \u2014 void or return\u2026")
         if (pr.demoMode) {
             AlertDialog.Builder(this).setTitle(number + "  \u00B7  demo")
